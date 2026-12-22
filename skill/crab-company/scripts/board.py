@@ -248,6 +248,15 @@ def link(x, text=None):
     return ""
 
 
+SHOW = re.compile(r"\.(png|jpe?g|gif|webp|svg|mp4|mov|mp3|wav|m4a|pdf|html?)$|^https?://", re.I)
+
+
+def find_link(x, text=None):
+    """来源里写了好几处的，先挑能直接看的（图、视频、网页、文件夹），没有就挑第一个打得开的。"""
+    ok = [y for y in (z.strip() for z in re.split(r"[；;、，,\n]", str(x or ""))) if link(y)]
+    return link(x, text) or link(next((y for y in ok if SHOW.search(y) or Path(y).expanduser().is_dir()), ok[0] if ok else ""), text)
+
+
 chat_url = co.chat_url
 
 
@@ -341,10 +350,10 @@ def card(pic, title, sub, key, head, opts, foot, go):
 
 
 def go_do(s, k, at=""):
-    """「去完成」去哪：写明的去处；要看的东西和外面来的线索，去那个东西；别的去办这件事的对话；都没有就去项目页。"""
+    """「去完成」去哪：写明的去处；外面来的线索去那个东西；别的去办这件事的对话。要看的成品没有自己的对话，就直接打开成品；都没有就去项目页。"""
     t, chat = _("去完成"), chat_url(co.ask_chat(s, k))
-    return (link(k["link"], t) or (link(k["source"], t) if k["kind"] == "look" or k.get("lead") else "")
-            or (f'<a href="{chat}">{t}</a>' if chat else link(k["source"], t) or (f'<a href="#p/{E(k["project"])}">{t}</a>' if k["project"] in s["projects"] and k["project"] != at else "")))
+    return (link(k["link"], t) or (link(k["source"], t) if k.get("lead") else "")
+            or (f'<a href="{chat}">{t}</a>' if chat else find_link(k["source"], t) or (f'<a href="#p/{E(k["project"])}">{t}</a>' if k["project"] in s["projects"] and k["project"] != at else "")))
 
 
 def ask_card(s, row, at=""):

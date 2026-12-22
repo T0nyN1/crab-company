@@ -4,7 +4,7 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 - `role`: only a job description, called when needed. Department heads work this way by default; the partner sends a subagent to play the part, and it leaves when done.
 - `subagent`: the default for staff. By default they nest at most three deep.
-- `chat`: its own chat. Only for roles the user wants to watch or steer in person, such as an art team or the lead of a project that is changing fast.
+- `chat`: its own chat. Only for roles the user wants to watch or steer in person, such as an art team or the lead of a project that is changing fast. Do work the user has to look at in such a chat: "Do it" on the board goes straight there, and changes can be asked for on the spot. Work done by a subagent has no chat to go to, so the board can only open the result itself.
 - `external`: an outside AI.
 
 | Role | Handles | Does not handle | Can hire |

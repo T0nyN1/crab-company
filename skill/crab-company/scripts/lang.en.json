@@ -1140,5 +1140,6 @@
  "规矩里的工具名是 Claude 的叫法，对照表在 {}": "The rules use Claude's tool names; the translation table is in {}",
  "别的命令和规矩看：{} manual": "For other commands and rules: {} manual",
  "收尾由部门的领导办，合伙人只指派。派一个子代理当{}的领导，把用户的原话原样给它，让它先跑 co.py project close <编号> --as <部门> --look": "The department head wraps projects up; the partner only assigns it. Send a subagent as the head of {}, pass on the user's exact words, and have it start with co.py project close <id> --as <department> --look",
- "那个部门": "that department"
+ "那个部门": "that department",
+ "里面有要用户亲自看的活，先给负责人开一个自己的对话（`{} chat open {} --as {}`），在里面做，用户点「去完成」就到那里看、当场提意见。现在开不了对话的，再{}": "Some of this work has to be looked at by the user, so first open a chat for the lead (`{} chat open {} --as {}`) and do it there: \"Do it\" on the board then takes the user to that chat, where they can comment on the spot. If you cannot open a chat now: {}"
 }

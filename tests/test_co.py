@@ -1562,7 +1562,7 @@ class Board(Base):
     def test_do_it_goes_where_it_gets_done(self):
         self.firm(p1=1, p2=1); f = Path(self.tmp.name, "小样.html"); f.write_text("x"); chat = "claude://claude.ai/epitaxy/"
         a, web, look = self.ask("local_a"), self.ask("local_a", "p1", "--link", "https://pay.example.com/x"), self.ask("local_a", kind="look", source=str(f))
-        self.assertEqual((self.goes(a), self.goes(web)), (chat + "local_a", "https://pay.example.com/x")); self.assertTrue(self.goes(look).startswith("file://"))      # 要看的东西直接打开
+        self.assertEqual((self.goes(a), self.goes(web)), (chat + "local_a", "https://pay.example.com/x")); self.assertEqual(self.goes(look), chat + "local_a")      # 要看的东西，去做它的那个对话
         self.run_("bind", "--id", "p1", "--session", "local_new"); self.assertEqual(self.goes(a), chat + "local_new"); self.assertIn("去处理：" + chat + "local_new", self.run_("today"))      # 换了负责人，跟着换
         old = self.ask("local_b", "p2")
         with co.edit() as s:
@@ -1572,6 +1572,18 @@ class Board(Base):
         self.assertEqual((co.load()["asks"][a]["link"], co.load()["asks"][a]["urgency"]), (chat + "local_new", "later"))
         for bad in ((a,), (a, "--link", "here"), (a, "--due", "明天"), ("A999", "--urgency", "now")):
             self.run_("ask", "set", *bad, "--as", "partner", code=2)
+
+    def test_finished_work_is_looked_at_where_it_was_made(self):
+        self.firm(); pics = Path(self.tmp.name, "头像 v3"); pics.mkdir(); py = Path(self.tmp.name, "cut.py"); py.write_text("x"); chat = "claude://claude.ai/epitaxy/"
+        self.run_("bind", "--id", "partner", "--session", "local_boss"); self.as_session("local_boss")
+        def made(sid, src=f"{py}；{pics}/"):
+            t = self.task(judge="user", path=str(len(co.load()["tasks"]))); self.assertIn("chat open p1 --as game", self.run_("project", "tell", "p1", "--as", "game", "--text", "x"))
+            self.as_session(sid); self.run_("task", "start", t, "--manual"); self.run_("task", "submit", t, "--summary", "s", "--source", src); self.as_session("local_boss"); return co.load()["tasks"][t]["ask"]
+        a = made("local_boss"); self.assertEqual(self.goes(a), f"file://{board.quote(str(pics))}")                    # 上级对话里的子代理做的：没有对话可去，打开成品，不去合伙人那里；挑文件夹，不挑脚本
+        self.assertNotIn("local_boss", self.run_("today")); self.assertEqual(self.goes(made("local_boss", "没写路径")), "#p/p1")
+        self.assertEqual(self.goes(made("local_art")), chat + "local_art")                                            # 哪个对话做的去哪个
+        self.run_("bind", "--id", "p1", "--session", "local_lead"); self.assertEqual(self.goes(a), chat + "local_lead"); self.assertNotIn("chat open", co.reach(co.load(), "p1"))      # 负责人后来有了自己的对话，就去那里
+        self.assertEqual(self.goes(self.ask("local_boss", "partner")), chat + "local_boss")                           # 合伙人自己提的，还是去合伙人
 
     def test_every_to_do_looks_the_same(self):
         self.firm(p1=1, p2=1); self.ask("S", "p1", "--urgency", "now"); self.ask("S", "p1", "--urgency", "later", "--option", "甲", "--option", "乙", kind="choice"); self.ask("S", kind="look")

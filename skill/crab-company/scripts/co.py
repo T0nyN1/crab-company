@@ -231,10 +231,15 @@ def chat_url(sid):
 
 
 def ask_chat(s, k):
-    """这件事去哪个对话办：提出它的岗位现在的对话；没有就是提出它的那个对话；再没有，往上找最近一个有对话的。"""
-    i = k.get("by") or k["project"]
+    """这件事去哪个对话办：提出它的岗位现在的对话；没有就是提出它的那个对话；再没有，往上找最近一个有对话的。
+    要用户看的成品，只去做它的那个对话。合伙人和部门只是转达的，去了也看不到东西，返回空。"""
+    i = s["tasks"].get(k.get("accept") or "", {}).get("owner") or k.get("by") or k["project"]
     up = [s["org"][x] for x in ([i, *ancestors(s, i)] if i in s["org"] else ["partner"])]
-    own, *above = [n.get("session") if n["status"] != "left" else "" for n in up]
+    if k["kind"] == "look" and k["project"]:
+        up, boss = [n for n in up if n["level"] not in (*BOSSES, "user")], {n["session"] for n in s["org"].values() if n["level"] in BOSSES and n.get("session")}
+        boss -= {n["session"] for n in up if n.get("session")}  # 兼着这个项目的岗位，就是做它的对话
+        k = {**k, "chat": "" if k.get("chat") in boss else k.get("chat")}
+    own, *above = [n.get("session") if n["status"] != "left" else "" for n in up] or [""]
     return own or k.get("chat") or next((x for x in above if x), "")
 
 
@@ -1877,7 +1882,10 @@ def reach(s, pid, extra=""):
     chat, cmd = s["org"][pid].get("session"), f"{ai.cli()} project brief {pid}{extra}"
     if chat and chat != session():
         return _("负责人有自己的对话（{}）：发消息请它先跑 `{}`，照着办", chat, cmd)
-    return _("派一个子代理当负责人，让它先跑 `{}`，照着办。你只收它最后那几行", cmd)
+    way = _("派一个子代理当负责人，让它先跑 `{}`，照着办。你只收它最后那几行", cmd)
+    if any(t["project"] == pid and t["judge"] == "user" and t["state"] in ("todo", "doing", "blocked") for t in s["tasks"].values()):
+        way = _("里面有要用户亲自看的活，先给负责人开一个自己的对话（`{} chat open {} --as {}`），在里面做，用户点「去完成」就到那里看、当场提意见。现在开不了对话的，再{}", ai.cli(), pid, s["projects"][pid]["dept"], way)
+    return way
 
 
 def cmd_project_tell(a):
