@@ -947,6 +947,12 @@ class HandsOff(Base):
         self.run_("task", "start", t["id"]); self.run_("project", "tell", "p1", "--as", "p1", "--done", "N001", "--text", "登记了"); self.assertIn("拆好了", self.run_("task", "submit", t["id"], "--summary", "拆好了", "--source", "f"))
         self.run_("project", "set", "p1", "--as", "game", "--state", "paused"); self.assertIn("--state active", self.run_("project", "tell", "p1", "--as", "game", "--text", "x", code=2))
 
+    def test_without_autorun_only_what_the_user_asked_for(self):
+        self.firm(auto=False); a, b = self.task(path="a"), self.task(path="b"); row = lambda o, t: next(x for x in o.splitlines() if x.startswith(f"- {t} "))
+        o = self.run_("project", "brief", "p1"); self.assertTrue(all("等用户说开工" in row(o, t) for t in (a, b))); self.assertNotIn("**这一轮做**", o); self.assertIn("没开自动运行", o)
+        o = self.run_("project", "brief", "p1", "--task", a); self.assertIn("**这一轮做**", row(o, a)); self.assertIn("等用户说开工", row(o, b)); self.assertIn("task start <编号> --manual", o)
+        self.run_("project", "set", "p1", "--as", "game", "--auto", "on", "--quote", "开"); o = self.run_("project", "brief", "p1"); self.assertIn("**这一轮做**", row(o, b)); self.assertNotIn("没开自动运行", o)
+
     def test_words_from_the_board_become_a_handover(self):
         self.firm()
         with co.edit() as s:

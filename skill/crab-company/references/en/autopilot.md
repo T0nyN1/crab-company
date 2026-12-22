@@ -26,7 +26,8 @@ The lead follows `project brief`, and none of it leaves the group:
 
 ## Work the user asks for in person
 If they tell the partner, the partner hands it over with `project tell` and calls the lead. If they tell the project's own chat, the lead registers it directly.
-Auto-run does not need to be on: after the lead's `task add`, use `task start <id> --manual`, and `run codex <id> --manual` for outside AI. Without `--manual` it exits with 5 because auto-run is off. Review works as usual, and nobody accepts their own work.
+- In a project without auto-run, **only what the user said to start gets done**. Tasks registered earlier that the user has not mentioned show "waits for the user's go-ahead" in `project brief`; do not do them along the way. When the user says "start T006", hand over those words, or use `project brief <project> --task T006`.
+- Auto-run does not need to be on: after the lead's `task add`, use `task start <id> --manual`, and `run codex <id> --manual` for outside AI. Without `--manual` it exits with 5 because auto-run is off. Review works as usual, and nobody accepts their own work.
 
 ## Out of work
 When a project is on auto-run and has no open tasks, `tick begin` gives its lead a task to work out the next step and split it up. Projects that are still ideas go to the department for a feasibility check.
