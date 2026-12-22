@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import co
+import lang
 from lang import _
 
 KINDS = (".png", ".jpg", ".jpeg", ".webp", ".svg")
@@ -26,6 +27,7 @@ NAMES = {"icon": r"(?<![a-z])(icon|logo|favicon|图标)(?![a-z])", "cover": r"(?
 SIZE = {"icon": (192, 60_000), "cover": (800, 160_000)}  # 缩到多大；原图不到这么多字节就直接用
 PAINTS = ("#2f6be4", "#c2480a", "#0a7d5f", "#cb2a7b", "#5b3fd6", "#8a6300", "#0b7da0", "#84102c", "#55770a", "#a033cc", "#1b3670", "#6b4530", "#566270")  # 首字图标的颜色，两两分得开，白字看得清
 COLOR = r"#[0-9a-fA-F]{6}"
+HAN = "[\u3400-\u9fff]"
 
 
 def home(p):
@@ -166,14 +168,29 @@ def same_icon(p, others):
                 return q
 
 
+def letter(p, own=""):
+    """一个项目用哪个字，跟着看板的语言走。
+    中文：名字里第一个汉字，名字没有汉字就看目标。别的语言：前两个词的首字母，名字不是字母开头就看编号。
+    own 是项目自己写明的字或表情，写的是汉字时只在中文看板上用。"""
+    n, zh = p["name"], lang.now == "zh"
+    if own and (zh or not re.search(HAN, own)):
+        return own
+    if zh:
+        for t in (n, p.get("goal") or ""):
+            if c := re.search(HAN, re.sub(r"（[^）]*）|\([^)]*\)|[的一]", "", t)):  # 括号里多半是「暂名」这类备注；「一」单放着像一条横线
+                return c[0]
+    w = re.findall(r"[A-Za-z0-9]+", n if re.match(r"[A-Za-z]", n) or zh else p["id"])
+    if not w:
+        return next((c for c in n if c.isalnum()), n[:1])
+    return w[0] if len(w) == 1 and w[0].isupper() and len(w[0]) < 4 else "".join(x[0] for x in w[:2]).upper()
+
+
 def letters(ps, own):
-    """没有图标时用什么：{项目: (字, 颜色)}。中文用名字的首字，拼写文字用前两个词的首字母，own 是项目自己写明的字或表情。
+    """没有图标时用什么：{项目: (字, 颜色)}。own 是各项目自己写明的字或表情。
     颜色按登记的先后轮着拿，字一样的一定拿到不同的颜色，新加项目不会让别人的变样。"""
     out, used = {}, set()
     for i, p in enumerate(ps):
-        n = p["name"]
-        w = re.findall(r"[A-Za-z0-9]+", n) if re.match(r"[A-Za-z]", n) else []
-        m = own.get(p["id"]) or ((w[0] if len(w) == 1 and w[0].isupper() and len(w[0]) < 4 else "".join(x[0] for x in w[:2]).upper()) if w else next((c for c in n if c.isalnum()), n[:1]))
+        m = letter(p, own.get(p["id"]))
         every = ((m + str(k or ""), PAINTS[(i + j) % len(PAINTS)]) for k in itertools.chain([0], itertools.count(2)) for j in range(len(PAINTS)))
         out[p["id"]] = next(x for x in every if x not in used)
         used.add(out[p["id"]])

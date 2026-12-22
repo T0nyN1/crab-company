@@ -1390,9 +1390,15 @@ class Looks(Base):
     def test_no_two_icons_look_the_same(self):
         P = lambda *ns: [{"id": f"{i}", "name": n} for i, n in enumerate(ns)]
         m = looks.letters(P("小猫认字", "小猫钓鱼", "Night Bus Map", "AI 画册", "Lantern", "「纸」船", "…"), {"4": "🏮"})
-        self.assertEqual([x for x, _ in m.values()], ["小", "小", "NB", "AI", "🏮", "纸", "…"]); self.assertEqual(len({c for _, c in m.values()}), 7)
+        self.assertEqual([x for x, _ in m.values()], ["小", "小", "NB", "画", "🏮", "纸", "…"]); self.assertEqual(len({c for _, c in m.values()}), 7)
         many = P(*["小猫"] * 60, *["像素"] * 40); a = looks.letters(many, {}); self.assertEqual(len(set(a.values())), 100)                       # 颜色用完了就加数字，还是不重
         self.assertEqual({k: a[k] for k in list(a)[:70]}, looks.letters(many[:70], {}))                                                     # 后来的不影响先来的
+
+    def test_letters_follow_the_language_of_the_board(self):
+        ps = [{"id": i, "name": n, "goal": g} for i, n, g in (("cat-words", "小猫认字", "x"), ("bus", "Night Bus Map", "Lean 证明夜车"), ("album", "AI 的一本画册（暂名）", ""), ("toy", "Lantern (草稿)", "a lantern"), ("ship", "纸船", ""), ("tea", "茶", ""), ("纸", "「纸」", ""))]
+        own = {"ship": "船", "tea": "T1"}; pick = lambda: [x for x, _ in looks.letters(ps, own).values()]
+        self.assertEqual(pick(), ["小", "证", "本", "L", "船", "T1", "纸"])
+        lang.use("en"); self.addCleanup(lang.use, "zh"); self.assertEqual(pick(), ["CW", "NB", "AI", "L", "S", "T1", "纸"]); self.assertEqual(len(set(looks.letters(ps, own).values())), 7)
 
     def test_one_picture_serves_one_project(self):
         self.run_("project", "set", "p2", "--as", "p2", "--dir", self.dir); f = self.pic("icon.png"); ps = lambda: list(co.load()["projects"].values()); icons = lambda: [bool(v["icon"]) for v in looks.pictures(ps()).values()]
