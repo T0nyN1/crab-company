@@ -82,6 +82,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 | 其他 AI | 「使用 crab-company」 | 通用接法：能读取 `~/.agents/skills` 中的 skill、能在本机运行 Python 即可，尚未逐一验证 |
 
 - **由谁运行，谁就是主人。** 任务默认交给主人的子代理完成，另外几家作为外包，承接适合它们的任务。
+- **整个部门或项目组可以交给另一家 AI。** 例如软件部由 ChatGPT 负责，其余由 Claude 负责。两边同时工作，各自执行、验收并使用自己的额度，进度和汇报集中在同一个看板。
 - **随时更换。** 所有 AI 共用一份账本。今天用 ChatGPT 打开，明天用 Claude 打开，看到的是同一家公司、同样的进度。
 - **额度分别计算。** 主人用到停线后停工，已允许外包的任务由其他 AI 接着完成。
 
@@ -102,7 +103,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 </tr>
 <tr>
 <td valign="top"><b>🧩 skill 即插件</b><br>把 skill 挂到部门，部门内的项目都会遵循，新项目自动继承。</td>
-<td valign="top"><b>🤝 多家 AI 分工</b><br>Claude、ChatGPT、Gemini 都可以运行公司，也都可以承接外包。标记为私密的项目不会外发。</td>
+<td valign="top"><b>🤝 多家 AI 协作</b><br>Claude、ChatGPT、Gemini 都可以运行公司，也可以承接单项任务，或负责整个部门、项目组。标记为私密的项目不会外发。</td>
 <td valign="top"><b>🌏 中英双语</b><br>看板、规则和命令同步切换。新增语言只需补充一份对照表和一套规则。</td>
 </tr>
 <tr>

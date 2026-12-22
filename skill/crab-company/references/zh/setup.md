@@ -44,7 +44,7 @@
 - 命令里先看脚本在不在，这一步别去掉：找不到文件时 python 的退出码也是 2，正好等于「拦下」，会卡住所有对话。
 
 ## 外包、情报组、换一家 AI
-请别家 AI 干活：`workers.md`。公司换到 ChatGPT、Gemini 或别的 AI 里跑：装到那一家（`./install.sh`），账本还是同一本，见 `hosts.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
+请别家 AI 干活：`workers.md`。公司换到 ChatGPT、Gemini 或别的 AI 里跑，或者把一整个部门、项目交给它：装到那一家（`./install.sh`），账本还是同一本，见 `hosts.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
 
 ## 换电脑、备份、搬家、不用了
 - 公司的东西都在 `CrabProjects` 里：`company/` 是账本、看板和公司的记忆，`projects/<编号>/` 是每个项目的说明、记忆和交接。位置记在 `~/.config/crab-company/home`。

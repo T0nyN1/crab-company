@@ -44,7 +44,7 @@ If you are not Claude, see "The guard" in `hosts.md`. In Claude, by default the 
 - The command first checks that the script exists. Keep that check: when python cannot find a file it also exits with 2, which means "block", and every chat would be stuck.
 
 ## Outsourcing, the intel desk, switching AI
-Hiring another AI: `workers.md`. Running the company in ChatGPT, Gemini or another AI: install it there (`./install.sh`); the ledger stays the same, see `hosts.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
+Hiring another AI: `workers.md`. Running the company in ChatGPT, Gemini or another AI, or handing it a whole department or project: install it there (`./install.sh`); the ledger stays the same, see `hosts.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
 
 ## New computer, backup, moving, stopping
 - Everything is in `CrabProjects`: `company/` holds the ledger, the board and the company's memory, `projects/<id>/` holds each project's description, memory and handovers. The location is stored in `~/.config/crab-company/home`.

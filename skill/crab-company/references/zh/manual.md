@@ -21,6 +21,7 @@
 | 开新对话、给对话起名、换人、找以前的对话、接管旧对话 | `references/zh/chats.md` |
 | 部门或项目该用哪个 skill，要挂、换、停 | `references/zh/skills.md` |
 | 请别家 AI 当外包，接新的 AI，Duet | `references/zh/workers.md` |
+| 整个部门、项目组交给另一家 AI，几家一起上班 | `references/zh/hosts.md`「整组交给另一家」 |
 | 你不是 Claude：工具名怎么换、要先放行什么、守卫怎么装 | `references/zh/hosts.md` |
 | 收到 Duet 的消息、从邮件或 Slack 里找新的事 | `references/zh/duet.md` |
 | 第一次用、要打开自动运行、守卫要管到所有对话 | `references/zh/setup.md` |
@@ -78,7 +79,7 @@
 | `issue <编号> --as --decision` | 处理上报 |
 | `project add\|check\|approve\|set` | 立项全程，见 intake.md |
 | `project dissolve\|close\|restore` | 停工、收尾（归档、放弃、移出公司）、恢复，**只由部门的领导跑**；`close` 加 `--look` 只看不动。见 intake.md 第 4 节 |
-| `project tell <编号> --as <上级> --text` | 上级交办：只说要什么结果。负责人用同一条加 `--done <交办编号>` 回一声 |
+| `project tell <项目\|部门> --as <上级> --text` | 上级交办：只说要什么结果。接的人用同一条加 `--done <交办编号>` 回一声 |
 | `project brief <编号> [--task T001]` | 负责人上岗先看这个：交办、手上的活、组里的人、这一轮怎么走完 |
 | `project set <编号> --as --icon --cover` | 换看板上的图标、封面，见 intake.md |
 | `project move <编号…> --as <共同的上级> --to <部门>` | 给项目换部门，能一次写几个。团队、对话、任务都跟着走，部门的 skill 换成新部门的 |
@@ -92,5 +93,6 @@
 | `usage --used 15 --resets <ISO 时间>` | 记用量，算现在能跑几件 |
 | `tick begin\|end` | 值班上锁、交班 |
 | `run claude\|codex\|gemini <任务>` `worker codex on\|off` | 请外包；停用、启用 |
+| `give <岗位…> --as <上级> --to claude\|codex\|gemini --quote` `call <岗位>` | 把部门、项目组、组交给另一家 AI；从这边把那家的负责人叫起来跑一轮。见 hosts.md |
 | `grant add\|use` `site` | 一次性授权、允许用的网站 |
 | `config <项> <值> --quote` | 改设置：cap、concurrency、max_attempts、autopilot、codex_model、lang 等 |

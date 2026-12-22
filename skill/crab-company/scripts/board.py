@@ -365,10 +365,11 @@ def open_rows(s, ids):
     """要开的新对话，一个一行：去开、复制提示词。"""
     out = ""
     for i in ids:
-        p, text = co.home_project(s, i), co.chat_prompt(s, i)
-        go = f'<a href="{E(co.new_chat_url((p or {}).get("dir"), text))}">{_("去开")}</a>' if co.boss_ai(s) == "claude" else ""
+        p, text, k, d = co.home_project(s, i), co.chat_prompt(s, i), co.ai_of(s, i), co.work_dir(s, i)
+        url = co.new_chat_url(k, d, text)
+        go = f'<a href="{E(url)}">{_("去开") if k == co.main_ai(s) else _("去 {} 开", ai.name(k))}</a>' if url else ""
         out += (f'<div class="nw">{pico(p) if p else ico(i, s["org"][i]["name"])}<div class="m"><b>{E(co.chat_title(s, i, s["org"][i]["ticket"]["tag"]))}</b>'
-                f'<small>{E(((p or {}).get("dir") or "").replace(str(Path.home()), "~", 1))}</small></div>{go}<button type="button" data-copy="{E(text)}">{_("复制提示词")}</button></div>')
+                f'<small>{E(d.replace(str(Path.home()), "~", 1) + ("" if url else " · " + _("在 {} 里开", ai.name(k))))}</small></div>{go}<button type="button" data-copy="{E(text)}">{_("复制提示词")}</button></div>')
     return f'<div class="news">{out}</div>'
 
 
@@ -378,7 +379,7 @@ def open_card(s, row, at=""):
     ids = [i for i in k["opens"] if not at or (co.home_project(s, i) or {}).get("id") == at]
     if not ids:
         return ""
-    foot = _("发出去以后，这一行会自己消失") if co.boss_ai(s) == "claude" else _("新开一个对话，把提示词贴进去")
+    foot = _("发出去以后，这一行会自己消失") if all(co.new_chat_url(co.ai_of(s, i), "/", "") for i in ids) else _("没有「去开」的，新开一个对话，把提示词贴进去")
     opts = [] if at else [(_("{} 选 {}：{}", k["id"], 1, k["options"][0]), k["options"][0], "")]
     return (f'<article class="ask wide"><div class="t"><span class="ico" style="--h:#c8430f">{I["send"]}</span><div><b>{E(_("开 {} 个新对话", len(ids)))}</b>'
             f'<small>{E(_("提示词都写好了，点「去开」，看一眼再发出去"))}</small></div></div>{open_rows(s, ids)}<div class="f"><span>{E(foot)}</span>'
@@ -575,6 +576,11 @@ def projects(s, V, kept=()):
     return out + f'<div class="card" id="none" hidden>{_("没有对得上的项目，换个词，或去掉筛选")}</div>' + boxes(kept)
 
 
+def can_give(s):
+    """能交给哪几家：没停用的，和合伙人那家。"""
+    return {k: n for k, n in ai.NAMES.items() if s["workers"][k]["on"] or k == co.main_ai(s)}
+
+
 def org_data(s, V):
     """人事树：合伙人往下。解散的、暂停的项目不画。"""
     skip = {p["id"] for p in s["projects"].values() if V[p["id"]]["g"] == "off"}
@@ -584,12 +590,13 @@ def org_data(s, V):
         if n["level"] == "user" or n["status"] == "left" or any(i in skip for i in [n["id"], *co.ancestors(s, n["id"])]):
             continue
         p, up = s["projects"].get(n["id"]), [n["id"], *co.ancestors(s, n["id"])]
-        out[n["id"]] = {"n": p["name"] if p else n["name"], "r": role[n["level"]], "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
+        k, main = co.ai_of(s, n["id"]), co.main_ai(s)
+        out[n["id"]] = {"n": p["name"] if p else n["name"], "r": (f"{ai.name(k)} · " if k != main else "") + role[n["level"]], "k": k, "to": n["level"] in ("dept", "project") and not (p and not p["share"]), "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
                         "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), ""),
                         "h": [[co.past_title(s, n["id"], x), x["session"]] for x in n.get("past", [])[::-1] if x.get("state") != "gone"]}
     out["x"] = {"n": _("外包"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
     for k, n in ai.NAMES.items():
-        if k == co.boss_ai(s):
+        if k == co.main_ai(s):
             continue
         b = ai.GOOD[k] + ("" if ai.tool(k) else _("。这台电脑没装它的命令行，要你贴一下简报") if k == "gemini" else _("。这台电脑没装它的命令行，现在请不了"))
         out["x-" + k] = {"n": n, "r": _("能用") if s["workers"][k]["on"] else _("停用中"), "p": "x", "s": "", "b": b, "l": "x", "d": ""}
@@ -604,7 +611,7 @@ def project_data(s, y, V, act):
     for p in s["projects"].values():
         d, v = y.get(p["src"], {}), V[p["id"]]
         ts = [t for t in s["tasks"].values() if t["project"] == p["id"] and not t.get("plan")]
-        flow = d.get("flow") or ([{"name": _("公司派的活"), "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": ai.name(t.get("worker") or co.who_does(s, t["workers"][0])), "do": t["done_when"],
+        flow = d.get("flow") or ([{"name": _("公司派的活"), "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": ai.name(t.get("worker") or co.who_does(s, t["workers"][0], t["owner"])), "do": t["done_when"],
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         held = d.get("next_s") == "wait" and v["g"] != "off"
         step, done = step_card(s, p, d) if held else "", said(s, p, d)
@@ -625,9 +632,10 @@ def others(s, plan):
 
 def usage(s, plan, tip):
     auto = [p for p in s["projects"].values() if p["auto"]]
-    W = sum(p["weight"] for p in auto) or 1
-    used = lambda p: (lambda n: _("这周用了 {0:.0f} 万 token", n / 1e4, n / 1e3))(co.spent(s, p["id"], plan.get("week_start") or "0"))
-    rows = "".join(f'<tr><td>{E(p["name"])}</td><td class="d">{_("分到 {:.0f}%", p["weight"] / W * 100)}</td><td class="d">{used(p)}</td></tr>' for p in auto)
+    who = {p["id"]: co.ai_of(s, p["id"]) for p in auto}  # 各家的额度各分各的
+    W = lambda k: sum(p["weight"] for p in auto if who[p["id"]] == k) or 1
+    used = lambda p: (lambda n: _("这周用了 {0:.0f} 万 token", n / 1e4, n / 1e3))(co.spent(s, p["id"], co.usage_plan(s, who[p["id"]]).get("week_start") or "0", who[p["id"]]))
+    rows = "".join(f'<tr><td>{E(p["name"])}{E("（" + ai.name(who[p["id"]]) + "）") if co.split_up(s) else ""}</td><td class="d">{_("分到 {:.0f}%", p["weight"] / W(who[p["id"]]) * 100)}</td><td class="d">{used(p)}</td></tr>' for p in auto)
     return (f'<div class="card"><p class="say">{E(tip)}</p><div class="small">{stale(plan)}</div><div class="chart big"></div>{others(s, plan)}<div class="btns" style="margin-top:12px"><button type="button" data-go="set">{_("改停线")}</button></div></div><h3>{_("额度分给谁")}</h3>'
             + (f'<div class="card"><table>{rows}</table></div>' if rows else f'<div class="card">{_("还没有项目开「自动跑」，所以公司现在不会自己花额度。")}<div class="btns" style="margin-top:10px"><button type="button" data-go="projects">{_("去挑项目")}</button></div></div>'))
 
@@ -704,6 +712,8 @@ const again=msg=>{const s={on:1,msg,y:$('.main').scrollTop,wy:scrollY};for(const
 try{const t=localStorage.getItem('co.theme');if(t)root.dataset.theme=t}catch(e){}
 const H=new Date().getHours();$('#hey').textContent=(H<5?'«晚上好»':H<11?'«早上好»':H<13?'«中午好»':H<18?'«下午好»':'«晚上好»')+(ME&&'«，»'+ME);const OLD=$('#hi').textContent;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),chatUrl=s=>!s||s.startsWith('gemini:')?'':s.startsWith('codex:')?'codex://threads/'+encodeURIComponent(s.slice(6)):'claude://claude.ai/epitaxy/'+encodeURIComponent(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// 这一摊归哪家 AI：点了就换
+const whose=id=>{const n=ORG[id];return n?.to?`<details class="more"><summary>«谁来做：»${esc(AIS[n.k])}</summary><div class="btns">${Object.entries(AIS).filter(([k])=>k!==n.k).map(([k,v])=>`<button type="button" aria-pressed="false" data-k="H-${esc(id)}" data-say="«「${esc(n.n)}」交给 ${v}»">«交给 ${v}»</button>`).join('')}</div><div class="note">«整组的活、验收和额度都换到那一家，账本和看板不变»</div></details>`:''};
 const ico=(d,n)=>`<span class="ico" style="--h:${HUE[d]||(d==='boss'?'linear-gradient(135deg,#ff9a2e,#f0561f)':'#5b5a68')}">${d==='boss'?ICON.user:ICON[d]||esc((n||'')[0])}</span>`;
 // 换页，每页有自己的网址
 let cur='home',at='';
@@ -756,7 +766,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  function run(){cancelAnimationFrame(raf);clearTimeout(late);const from={...cam},a=Object.fromEntries(Object.entries(els).map(([k,e])=>[k,{...e.c}])),t0=performance.now(),D=still||document.hidden?0:460;
   const end=()=>{for(const k in els)if(!tgt[k]){els[k].b.remove();els[k].l?.remove();delete els[k]}put1()},mix=(o,f,t,p)=>{for(const q in t)o[q]=f[q]+(t[q]-f[q])*p};
   const step=now=>{const r=D?Math.min(1,(now-t0)/D):1,p=1-Math.pow(1-r,3);mix(cam,from,ct,p);for(const k in els)if(els[k].t&&a[k])mix(els[k].c,a[k],els[k].t,p);put1();if(r<1)raf=requestAnimationFrame(step);else{clearTimeout(late);end()}};if(D){raf=requestAnimationFrame(step);late=setTimeout(()=>{cancelAnimationFrame(raf);step(t0+D)},D+90)}else step(t0)}
- function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${chatUrl(n.s)?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>${n.h?.length?`<details class="more" style="flex:1 0 100%"><summary>«顾问» ${n.h.length}</summary><div class="btns" style="max-height:24vh;overflow:auto">${n.h.map(([t,i])=>chatUrl(i)?`<a href="${chatUrl(i)}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('')}</div></details>`:''}`}
+ function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${chatUrl(n.s)?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>${n.h?.length?`<details class="more" style="flex:1 0 100%"><summary>«顾问» ${n.h.length}</summary><div class="btns" style="max-height:24vh;overflow:auto">${n.h.map(([t,i])=>chatUrl(i)?`<a href="${chatUrl(i)}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('')}</div></details>`:''}${n.l==='dept'?`<div style="flex:1 0 100%">${whose(sel)}</div>`:''}`;show()}
  let drag=0,from=null;box.onpointerdown=e=>{if(e.target.closest('.wh,.tb'))return;drag=0;from={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y}};
  box.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;drag=Math.max(drag,Math.hypot(dx,dy));if(drag>6){cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};cam.x=from.cx+dx;cam.y=from.cy+dy;ct={...cam};put1()}};
  addEventListener('pointerup',()=>{from=null});
@@ -771,7 +781,7 @@ function project(id,tab){const p=PROJ[id],mates=Object.values(ORG).filter(n=>n.p
  $('#hi').textContent=p.dn;$('#title').textContent=p.n;$('#tic').innerHTML=p.ic;
  $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a>${p.cv}<nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
   +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="«「${esc(p.n)}」打开自动运行»" data-off="«「${esc(p.n)}」关掉自动运行»"><i></i>«自动跑»</button><div class="note">«打开后，公司有额度就接着做它，遇到要你定的才停»</div>`)
-  +(chatUrl(p.s)?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'');
+  +(chatUrl(p.s)?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'')+(p.g==='off'?'':whose(id));
  const v=$('#v-p'),pct=p.pct,strip=p.flow.length>1?`<div class="hd"><h2>«走到哪了»</h2><a class="small" href="${h('flow')}">«看每一步»</a></div><div class="strip">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length;return`<a href="${h('flow')}" class="${i===curPhase(p)?'cur':''}"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small">${n===f.steps.length?'«做完了»':n+'/'+f.steps.length}</span><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div></a>`}).join('')}</div>`:'';
  const p0=p.fb.filter(b=>b.sev==='P0');
  if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>«接下来：»${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">«这一版走了 ${Math.round(pct)}%»</small></div>`}</div>`
@@ -828,7 +838,7 @@ function whys(){mem.set('why',why);$$('.why').forEach(x=>{const k=x.dataset.w;x.
 document.addEventListener('input',e=>{const x=e.target;if(x.classList.contains('why')){const k=x.dataset.w;if(x.value)why[k]={q:x.dataset.q,t:x.value};else delete why[k];show()}});
 $$('.sw').forEach(b=>b.dataset.now=b.getAttribute('aria-checked'));
 // 已经处理掉的事，从攒着的答复里去掉
-Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`«停线调到 ${cap.dataset.now}%»`:k==='auto'?bag.auto.startsWith('«打开»')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('«打开»')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:k[0]==='K'||$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
+Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`«停线调到 ${cap.dataset.now}%»`:k==='auto'?bag.auto.startsWith('«打开»')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('«打开»')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:/^H-/.test(k)?ORG[id]?.to&&!bag[k].endsWith(AIS[ORG[id].k]):k[0]==='K'||$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
 Object.keys(why).forEach(k=>{const q=k[0]==='S'?PROJ[k.slice(2)]?.head:$$('.why').find(x=>x.dataset.w===k)?.dataset.q;if(!q||q!==why[k].q)delete why[k]});
 let bye=0;function show(){const n=Object.keys(full()).length;clearTimeout(bye);$('.bagw').classList.toggle('none',!n);$$('[data-say]').forEach(b=>press(b,b.dataset.k in bag?bag[b.dataset.k]===b.dataset.say:b.dataset.cur));$$('.sw').forEach(b=>b.setAttribute('aria-checked',(b.dataset.now==='true')!==(b.dataset.k in bag)));
  if(cap){cap.value=bag.cap?parseInt(bag.cap.match(/\d+/)[0]):cap.dataset.now;$('#capv').textContent=cap.value}
@@ -911,4 +921,4 @@ def render(s, y, ev, plan):
             f'<main class="main"><div class="head"><div class="ttl"><span id="tic"></span><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
             + "".join(f'<section class="view" id="v-{k}" aria-label="{VIEWS[k]}">{v}</section>' for k, v in body.items())
             + f'<section class="view" id="v-p" aria-label="{_("项目详情")}"></section>'
-            + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, act))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")
+            + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},AIS={js(can_give(s))},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, act))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")

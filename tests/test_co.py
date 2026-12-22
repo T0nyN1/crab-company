@@ -716,9 +716,10 @@ class Chats(Base):
 
     def test_other_ais_paste_the_prompt(self):
         self.firm()
-        with mock.patch.dict(os.environ, {"CO_HOST": "codex"}):
-            self.run_("chat", "open", "p1", "--as", "partner"); h = board.render(co.load(), {}, [], co.usage_plan(co.load()))
-        self.assertNotIn("claude://code/new", h); self.assertIn("data-copy=", h); self.assertIn("把提示词贴进去", h)
+        for host, link in (("codex", "codex://threads/new?prompt="), ("gemini", "")):
+            with mock.patch.dict(os.environ, {"CO_HOST": host}):
+                self.run_("chat", "open", "p1", "--as", "partner"); h = board.render(co.load(), {}, [], co.usage_plan(co.load())); text = self.run_("chat", "prompt", "p1")
+            self.assertNotIn("claude://code/new", h); self.assertIn("data-copy=", h); self.assertIn(link or "把提示词贴进去", h); self.assertIn("请用户把这个对话的标题", text); self.assertNotIn("search_session_transcripts", text)
 
     def test_bosses_hear_that_the_manual_changed(self):
         self.firm(); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.run_("bind", "--id", "p1", "--session", "L"); real = co.rules
@@ -882,6 +883,117 @@ class Chats(Base):
         self.assertEqual([(x["session"], x["keep"]) for x in art["past"] + o["p1"]["past"]], [("local_s", True), ("local_x", True)])
         self.assertEqual([(k["name"], k["session"]) for k in co.kids(s, art["id"])], [("藤蔓", "local_y")])      # 这几天还在干活的，照常在岗
         self.assertIn("→ p1·美术组·树根（顾问）", out); self.assertIn("现在没有要做的", self.run_("chat", "next"))
+
+
+class Shared(Base):
+    """几家 AI 一起上班：一整个部门、项目组归另一家。"""
+
+    def setUp(self):
+        super().setUp(); self.firm(p1=1, p2=1); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人")
+        p = mock.patch.object(ai, "tool", lambda k: "/bin/" + k if k in ("claude", "codex") else ""); p.start(); self.addCleanup(p.stop)
+        self.run_("usage", "--ai", "codex", "--used", 10, "--resets", RESET)
+        for i in ("p1", "p2"):
+            self.run_("task", "add", "--as", i, "--project", i, "--title", "活" + i, "--brief", "x", "--done-when", "x", "--path", i)
+
+    def on(self, k, sid):
+        """换到 k 这家的一个对话里。"""
+        self.as_session(sid)
+        for x in ("CODEX_THREAD_ID", "CO_HOST"):
+            os.environ.pop(x, None)
+        os.environ["CO_HOST"] = k
+        if k == "codex":
+            os.environ["CODEX_THREAD_ID"] = sid
+
+    def give(self, i="p1", k="codex", **kw):
+        return self.run_("give", i, "--as", "partner", "--to", k, "--quote", "这个用 ChatGPT", **kw)
+
+    def test_giving_needs_the_users_word(self):
+        self.run_("give", "p1", "--as", "partner", "--to", "codex", code=3); self.assertFalse(co.split_up(co.load()))
+        out = self.give(); s = co.load(); self.assertEqual([co.ai_of(s, i) for i in ("p1", "p2", "game", "partner")], ["codex", "claude", "claude", "claude"])
+        self.assertEqual(co.opening(s)["opens"], ["p1"]); self.assertIn("归 ChatGPT 了", out); self.assertIn("本来就归", self.give())
+        self.give("partner", code=2); self.give("game"); self.assertEqual(co.ai_of(co.load(), "p2"), "codex")                          # 整个部门跟着走
+        self.give("p2", "claude"); self.assertEqual(co.ai_of(co.load(), "p2"), "claude"); self.give("game", "claude"); self.give("p1", "claude"); self.assertFalse(any(n.get("ai") for i, n in co.load()["org"].items() if i in ("game",)))
+
+    def test_private_or_half_done_work_stays(self):
+        self.run_("project", "set", "p2", "--as", "game", "--private"); self.give("p2", code=3); self.assertIn("p2", self.give("game")); s = co.load()
+        self.assertEqual((co.ai_of(s, "p1"), co.ai_of(s, "p2")), ("codex", "claude"))                                                  # 部门交出去，私密的留下
+        self.give("game", "claude"); self.run_("task", "start", "T001"); self.give("p1", code=5)                                       # 做到一半的不交
+
+    def test_each_ai_runs_its_own_shift(self):
+        self.give(); self.run_("config", "autopilot", "on", "--quote", "开"); self.on("claude", "B"); out = self.run_("tick", "begin")
+        self.assertIn("call p1 --task T001", out); self.assertIn("project brief p2 --task T002", out)                                   # 那边没人值班，这边替它叫
+        self.on("codex", "X"); out = self.run_("tick", "begin"); self.assertIn("project brief p1 --task T001", out); self.assertNotIn("T002", out)   # 两边能同时值班
+        self.on("claude", "B"); out = self.run_("next"); self.assertNotIn("T001", out); self.assertIn("归 ChatGPT 的项目由它自己值班", out)
+        self.run_("task", "start", "T001", code=4); self.run_("project", "brief", "p1", code=4)                                        # 不替别家做
+        self.on("codex", "X"); self.run_("project", "brief", "p2", code=4); self.run_("task", "start", "T001"); self.assertEqual(co.load()["tasks"]["T001"]["worker"], "codex")
+        self.run_("tick", "end"); self.assertEqual(list(co.load()["leases"]), ["claude"])
+        self.on("gemini", ""); self.assertIn("没有归 Gemini", self.run_("tick", "begin", code=5))
+
+    def test_quota_is_counted_per_ai(self):
+        self.give(); self.on("codex", "X")
+        with co.edit() as s:
+            s["spend"] += [{"t": NOW, "project": "p1", "task": "T001", "worker": k, "tokens": n} for k, n in (("codex", 500), ("claude", 70))]
+        s = co.load(); self.assertEqual((co.spent(s, "p1"), co.spent(s, "p1", None, "claude")), (500, 70))
+        self.on("claude", "B"); self.run_("usage", "--ai", "codex", "--used", 95, "--resets", RESET); self.assertEqual(co.pick(co.load(), 5, "codex"), []); self.assertEqual([t["id"] for t, _w in co.pick(co.load(), 5)], ["T002"])
+
+    def test_words_travel_through_the_ledger(self):
+        self.give("game"); self.on("claude", "B"); self.assertIn("call game", self.run_("project", "tell", "game", "--as", "partner", "--text", "先做跳跃"))
+        self.run_("project", "tell", "p1", "--as", "partner", "--text", "手感要轻"); self.on("codex", "X"); code = self.ticket("p1")
+        self.assertIn("手感要轻", self.run_("bind", "--id", "p1", "--ticket", code)); self.assertNotIn("手感要轻", self.run_("list", "tasks")); self.assertIn("手感要轻", self.run_("context"))   # 随便跑一条就带到，只带一次
+        self.on("codex", ""); os.environ.pop("CODEX_THREAD_ID"); out = self.run_("flow", "tell", "--as", "game"); self.assertIn("先做跳跃", out); self.assertIn("归 ChatGPT 负责", out)
+        self.run_("project", "tell", "game", "--as", "game", "--done", "N001", "--text", "转给 p1"); self.assertNotIn("先做跳跃", self.run_("flow", "tell", "--as", "game"))
+
+    def ticket(self, i):
+        with co.edit() as s:
+            s["org"][i]["ticket"] = {"code": "abc", "tag": "", "handover": "", "text": ""}
+        return "abc"
+
+    def test_opening_a_chat_there_moves_the_group(self):
+        code = self.ticket("p1"); self.on("codex", "X"); self.run_("bind", "--id", "p2", code=3); self.assertFalse(co.split_up(co.load()))      # 没有接岗码，也没有用户的话
+        self.run_("bind", "--id", "p1", "--ticket", code); s = co.load(); self.assertEqual((co.ai_of(s, "p1"), co.main_ai(s), s["org"]["p1"]["session"]), ("codex", "claude", "codex:X"))
+        self.on("codex", "Y"); self.run_("bind", "--id", "game", "--quote", "游戏部以后用 ChatGPT"); self.assertEqual(co.ai_of(co.load(), "p2"), "codex")
+        out = self.run_("context"); self.assertIn("合伙人在 Claude，这里是 ChatGPT", out); self.assertIn("归 ChatGPT：", out)
+        self.run_("bind", "--id", "partner", "--replace", "--quote", "合伙人也换过来"); self.assertEqual(co.main_ai(co.load()), "codex")
+
+    def test_waking_a_lead_in_the_other_ai(self):
+        self.give(); got = {}; self.on("claude", "B"); fresh = mock.patch.object(ai, "ask_codex", lambda: None); fresh.start(); self.addCleanup(fresh.stop)
+        def run(cmd, **k):
+            got.update(cmd=cmd, say=k["input"], env=k["env"]); Path(cmd[cmd.index("-o") + 1]).write_text("做完了 T001", "utf-8"); return mock.Mock(returncode=0)
+        with mock.patch.object(co.subprocess, "run", run):
+            self.assertIn("做完了 T001", self.run_("call", "p1", "--task", "T001"))
+        c = got["cmd"]; self.assertEqual((c[c.index("-s") + 1], c[c.index("--add-dir") + 1]), ("workspace-write", str(co.ROOT))); self.assertIn("project brief p1 --task T001", got["say"]); self.assertFalse([x for x in c if "bypass" in x or "danger" in x or "approve" in x])
+        self.assertFalse([k for k in got["env"] if k.startswith("CLAUDE_CODE")]); self.assertNotIn("called", co.load()["org"]["p1"]); self.run_("call", "p2", code=2)
+        with co.edit() as s:
+            old, s["usage"] = s["usage"], {}
+        self.run_("call", "p1", code=6)                                                                                                # 额度没查到就不白叫一趟
+        with co.edit() as s:
+            s["usage"] = old
+        with mock.patch.object(co.subprocess, "run", lambda *a, **k: mock.Mock(returncode=1)):
+            self.run_("call", "p1", code=2); self.run_("call", "p1", code=2)
+        self.assertFalse(co.load()["workers"]["codex"]["on"]); self.run_("call", "p1", code=2)                                          # 连着两次没跑起来就停用，上报
+        self.assertEqual([i["to"] for i in co.load()["issues"].values()], ["partner"])
+
+    def test_a_chat_in_use_is_not_interrupted(self):
+        code = self.ticket("p1"); self.on("codex", "X"); self.run_("bind", "--id", "p1", "--ticket", code); self.on("claude", "B"); got = {}
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CODEX_HOME": d}), mock.patch.object(ai, "ask_codex", lambda: None):
+            f = Path(d) / "sessions/2026/01/01/rollout-1-X.jsonl"; f.parent.mkdir(parents=True); f.write_text("{}", "utf-8"); self.run_("call", "p1", code=5)
+            os.utime(f, (1, 1))
+            def run(cmd, **k):
+                got["cmd"] = cmd; Path(cmd[cmd.index("-o") + 1]).write_text("好了", "utf-8"); return mock.Mock(returncode=0)
+            with mock.patch.object(co.subprocess, "run", run):
+                self.run_("call", "p1")
+        self.assertEqual(got["cmd"][-3:], ["resume", "X", "-"])                                                                        # 接着那边的对话说，不另开
+
+    def test_board_shows_who_runs_it(self):
+        self.give("game"); s = co.load(); d = board.org_data(s, {"p1": {"g": "go"}, "p2": {"g": "go"}}); self.assertIn("ChatGPT", d["p1"]["r"]); self.assertNotIn("ChatGPT", d["partner"]["r"])
+        h = board.render(s, {}, [], co.usage_plan(s)); self.assertIn("codex://threads/new?prompt=", h); self.assertIn("去 ChatGPT 开", h)
+        for x in ("CO_HOST", "CLAUDE_CODE_HOST_SESSION_ID"):
+            os.environ.pop(x, None)
+        self.assertTrue(app.do(co.load(), "H-game", "「游戏部」交给 Claude")["ok"]); self.assertEqual(co.ai_of(co.load(), "p1"), "claude")
+
+    def test_old_ledgers_keep_their_shift(self):
+        d = json.loads(co.STATE.read_text("utf-8")); d.pop("leases"); d["lease"] = {"session": "Z", "since": NOW, "until": "2099-01-01 00:00"}; co.STATE.write_text(json.dumps(d), "utf-8")
+        self.run_("config", "autopilot", "on", "--quote", "开"); self.assertIn("有人在值班", self.run_("tick", "begin", code=5))
 
 
 class Hosts(Base):

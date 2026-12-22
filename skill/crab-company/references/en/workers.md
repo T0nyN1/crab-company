@@ -1,6 +1,6 @@
 # In-house and outsourcing
 
-The subagents of the AI that runs the company are **in-house**. The other AIs are **outsourcing**. If the company runs in ChatGPT, Claude is outsourcing, and the other way round. The first line of `context` says who runs it and who can be hired.
+The subagents of the AI that runs a project are **in-house**. The other AIs are **outsourcing**. If ChatGPT runs it, Claude is outsourcing, and the other way round. This page is about single tasks; to hand over a whole project group or department, see `hosts.md`.
 
 Before hiring a provider for the first time, tell the user that project content will be sent to them. One without a command line tool cannot be hired; ask the user before installing it. To leave one out: `worker <name> off`.
 

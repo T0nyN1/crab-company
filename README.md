@@ -82,6 +82,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 | Any other AI | "Use crab-company" | Shared method: it needs to read skills from `~/.agents/skills` and run Python on your computer. Not verified one by one |
 
 - **Whichever AI runs the company is the host.** Its subagents do the work by default, and the other AIs are contractors for the tasks that suit them.
+- **A whole department or project group can be run by another AI.** For example, ChatGPT runs the software department and Claude runs the rest. Both work at the same time, each doing and reviewing its own work on its own quota, and all progress and reports arrive on one board.
 - **Switch at any time.** All AIs share one ledger. Open it with ChatGPT today and Claude tomorrow, and you see the same company and the same progress.
 - **Quotas are counted separately.** When the host reaches the stop line it rests, and the other AIs carry on with the tasks you allowed to be outsourced.
 
@@ -102,7 +103,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 </tr>
 <tr>
 <td valign="top"><b>🧩 Skills as plugins</b><br>Attach a skill to a department and all its projects follow it. New projects inherit it automatically.</td>
-<td valign="top"><b>🤝 AIs that work together</b><br>Claude, ChatGPT and Gemini can each run the company or be hired by it. Projects marked private are never sent out.</td>
+<td valign="top"><b>🤝 AIs that work together</b><br>Claude, ChatGPT and Gemini can each run the company, take single tasks, or run a whole department or project group. Projects marked private are never sent out.</td>
 <td valign="top"><b>🌏 English and Chinese</b><br>The board, rules and commands switch together. A new language needs one table and one set of rules.</td>
 </tr>
 <tr>

@@ -79,7 +79,7 @@ DEFAULT = {
             "partner": {"id": "partner", "name": "合伙人", "level": "partner", "parent": "user", "kind": "chat", "status": "on"}},
     "projects": {}, "tasks": {}, "asks": {}, "issues": {}, "grants": {}, "sites": {},
     "v": 2, "host": "", "workers": {k: {"name": n, "on": True} for k, n in ai.NAMES.items()},
-    "usage": {}, "usage_log": [], "spend": [], "lease": None, "last_tick": "", "seq": {}, "notes": {}, "refresh": {}, "inbox": [], "memory": {}, "logins": {}, "skills": {},
+    "usage": {}, "usage_log": [], "spend": [], "leases": {}, "last_tick": "", "seq": {}, "notes": {}, "refresh": {}, "inbox": [], "memory": {}, "logins": {}, "skills": {},
 }
 
 
@@ -111,13 +111,47 @@ def put(path, text):
 
 
 def boss_ai(s):
-    """公司现在跑在哪家 AI 里。看板自己看不出来，就用上一次动账本的那家。"""
-    return ai.host() or s.get("host") or "claude"
+    """正在跑这条命令的是哪家 AI。看板自己看不出来，就用合伙人那家，或上一次动账本的那家。"""
+    return ai.host() or (main_ai(s) if split_up(s) else s.get("host") or "claude")
 
 
-def who_does(s, w):
-    """活给谁做。own 是自己人：谁在跑公司就是谁的子代理。"""
-    return boss_ai(s) if w == "own" else w
+# 部门、项目组、组都能指定归哪家 AI（岗位上的 ai），手下的跟着它。一个都没指定，就是谁打开公司活归谁。
+
+def split_up(s):
+    return any(n.get("ai") and n["status"] != "left" for n in s["org"].values())
+
+
+def head_ai(s):
+    """合伙人的对话在哪家 AI 里。"""
+    sid = s["org"]["partner"].get("session")
+    return ai.maker(sid) if sid else s.get("main") or s.get("host") or "claude"
+
+
+def main_ai(s):
+    """没指定归属的岗位归哪家。"""
+    return head_ai(s) if split_up(s) else boss_ai(s)
+
+
+def ai_of(s, i, rest=""):
+    """这个岗位的活归哪家 AI：离得最近的一级说了算，都没指定就归 rest。私密的项目只归标记它的那家。"""
+    up = [i, *ancestors(s, i)]
+    only = next((s["projects"][x].get("only", "claude") for x in up if x in s["projects"] and not s["projects"][x]["share"]), "")
+    return only or next((s["org"][x]["ai"] for x in up if s["org"][x].get("ai")), "") or rest or main_ai(s)
+
+
+def who_does(s, w, i):
+    """活给谁做。own 是自己人：这个岗位归哪家，就是哪家的子代理。"""
+    return ai_of(s, i) if w == "own" else w
+
+
+def lease(s):
+    """这家现在的值班。分了家的各值各的，没分的全公司一把锁。"""
+    return s["leases"].get(boss_ai(s) if split_up(s) else "all") or s["leases"].get("all")
+
+
+def on_duty(s, k):
+    x = s["leases"].get(k)
+    return bool(x) and now() < parse_ts(x["until"])
 
 
 # ---------- 读写 ----------
@@ -146,6 +180,8 @@ def load():
         for p in s["projects"].values():
             if not p["share"]:
                 p["only"] = "claude"
+    if x := s.pop("lease", None):
+        s["leases"]["all"] = x
     s["workers"] = {k: {"on": True, **{x: v for x, v in s["workers"].get(k, {}).items() if x != "how"}, "name": n} for k, n in ai.NAMES.items()}
     off_list(s)
     return s
@@ -274,7 +310,7 @@ def cmd_today(a):
         if k["options"]:
             print("    " + "  ".join(f"{i}. {o}" for i, o in enumerate(k["options"], 1)) + (_("  （建议：{}）", k['best']) if k["best"] else ""))
         for i in k.get("opens") or []:
-            print("    - " + chat_title(s, i, s["org"][i]["ticket"]["tag"]) + _("（{}）", (home_project(s, i) or {}).get("dir") or _("任意文件夹")))
+            print("    - " + chat_title(s, i, s["org"][i]["ticket"]["tag"]) + _("（{}）", work_dir(s, i) + (_("，在 {} 里开", ai.name(ai_of(s, i))) if ai_of(s, i) != main_ai(s) else "")))
         if k.get("opens"):
             print(_("    看板待办里点「去开」；要看提示词：{} chat prompt <岗位>", ai.cli()))
             continue
@@ -310,7 +346,7 @@ def draw():
         sys.path.insert(0, str(SCRIPT.parent))
         import board
         s, y = load(), load_sync()
-        put(BOARD, board.render(s, y, read_events(400), usage_plan(s)))
+        put(BOARD, board.render(s, y, read_events(400), usage_plan(s, main_ai(s))))
         put(BULLETIN, bulletin(s, y))
         folders(s)
     except Exception as e:  # 看板画坏了不能连累账本
@@ -520,8 +556,8 @@ def act_as(s, who):
     if not me:
         return n
     mine = [x["id"] for x in s["org"].values() if x.get("session") == me and x["status"] != "left"]
-    if s["lease"] and s["lease"]["session"] == me:
-        mine.append("partner")
+    if (x := lease(s)) and x["session"] == me:  # 值班的临时当这一家的头
+        mine += ["partner"] if boss_ai(s) == main_ai(s) else [n["id"] for n in s["org"].values() if n.get("ai") == boss_ai(s) and n["status"] != "left"]
     if who in mine:
         return n
     if n.get("session"):
@@ -608,10 +644,16 @@ def cmd_bind(a):
                 need_quote(a.quote, _("定谁当合伙人"))
             else:
                 act_as(s, a.id)
+        k, up = ai.maker(sid), s["org"]["partner"].get("session")
+        if n["level"] != "partner" and (up or split_up(s)) and k != ai_of(s, a.id, head_ai(s)):  # 用户在另一家开了对话来接，这一摊就归那家
+            i = next((x for x in [a.id, *ancestors(s, a.id)] if s["org"][x]["level"] != "staff"), a.id)
+            assign(s, i, k, a.id, a.quote or (_("在 {} 里用接岗码上岗", ai.name(k)) if ok else ""))
         was = retire(n, tk.get("handover", "") if ok else "") if old else None
         n["past"] = [x for x in n.get("past", []) if x["session"] != sid]
         tag = a.tag if a.tag is not None else tk.get("tag", "") if ok else n.get("tag", "")
         n.update(session=sid, kind="chat", tag=tag, was=a.was or n.get("was", ""))
+        if n["level"] == "partner":
+            s["main"] = k
         n.pop("ticket", None)  # 岗位有人了，没用上的提示词也作废
         log(s, a.id, _("「{}」绑到对话 {}", n['name'], sid))
         old = "" if not was else rename(s, a.id, was) + ("" if post(s, was["session"]) else _("。它现在是顾问，先别删"))
@@ -722,9 +764,16 @@ def chat_boss(s, a):
     return n
 
 
-def new_chat_url(folder, text):
-    """点了就在 App 里打开一个新对话，文件夹和提示词都填好，由用户发出去。只有 Claude 有这种链接。"""
-    return f"claude://code/new?q={quote(text, safe='')}" + (f"&folder={quote(str(Path(folder).expanduser()), safe='')}" if folder else "")
+def new_chat_url(k, folder, text):
+    """点了就在那家的 App 里打开一个新对话，文件夹和提示词都填好，由用户发出去。没有这种链接的返回空。"""
+    way = {"claude": ("claude://code/new", "q", "folder"), "codex": ("codex://threads/new", "prompt", "path")}.get(k)
+    return f"{way[0]}?{way[1]}={quote(text, safe='')}&{way[2]}={quote(str(Path(folder).expanduser()), safe='')}" if way else ""
+
+
+def work_dir(s, i):
+    """这个岗位在哪个文件夹里干活：项目自己的；没有就用公司给它的那个；不归哪个项目的，在公司的文件夹。"""
+    p = home_project(s, i)
+    return (p["dir"] or str(place(s, i))) if p else str(ROOT)
 
 
 def home_project(s, i):
@@ -734,19 +783,26 @@ def home_project(s, i):
 
 def chat_prompt(s, i):
     """新对话的整段提示词。每次现拼，岗位和项目后来变了也是新的。"""
-    n, p, me = node(s, i), home_project(s, i), ai.cli()
+    n, p, k = node(s, i), home_project(s, i), ai_of(s, i)
+    me, here = ai.cli(k), lambda x: ai.maker(x) == k  # 对话在不在同一家，不在就发不了消息、翻不了记录
     tk, t = n["ticket"], chat_title(s, i, n["ticket"]["tag"])
     boss = next((s["org"][x] for x in ancestors(s, i) if s["org"][x].get("session")), None)
     now_ = {"n": 0, "session": n["session"]} if n.get("session") else None
     out = [_("你是「{}」。先做两件事，再开始干活：", t),
-           _("1. 把这个对话的标题改成「{}」：set_session_title，session_id 填 self。一个字都别改，用户和别的对话都按它找你。", t),
-           _("2. 跑 {}，照它打印的办。", f"{me} bind --id {i} --ticket {tk['code']}"), ""]
+           _("1. 把这个对话的标题改成「{}」：set_session_title，session_id 填 self。一个字都别改，用户和别的对话都按它找你。", t) if k == "claude" else _("1. 请用户把这个对话的标题改成「{}」，一个字都别改，用户和别的对话都按它找你。", t),
+           _("2. 跑 {}，照它打印的办。", f"{me} bind --id {i} --ticket {tk['code']}"),
+           *([] if k == "claude" else [_("说「写不了」的，先读 {} 的「先放行」。规矩里的工具名是 Claude 的叫法，也在那里对照着换。", f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")]), ""]
     out += [_("管什么：{}", n["brief"])] if n.get("brief") else []
     out += [_("只动这些文件：{}", _("、").join(n["scope"]))] if n.get("scope") else []
     out += [_("项目目录：{}。这个对话没开在这里的，跟用户说一声，读写都用完整路径。", p["dir"])] if p and p["dir"] else []
     out += [_("公司给这个项目的文件夹：{}（说明、记忆、交接都在里面）", place(s, i))] if p else []
-    out += [_("上级：「{}」（{}）。有事用 SendMessage 发到这个编号，别按标题发。", chat_title(s, boss["id"]), boss["session"])] if boss else []
-    if last := now_ or (n.get("past") or [None])[-1]:
+    if boss:
+        out.append(_("上级：「{}」（{}）。有事用 SendMessage 发到这个编号，别按标题发。", chat_title(s, boss["id"]), boss["session"]) if here(boss["session"])
+                   else _("上级：「{}」，在 {} 里，你给它发不了消息。它交办的写在账本里，你每次跑公司的命令都会看到；你有事用 route 上报。", chat_title(s, boss["id"]), ai.name(ai.maker(boss["session"]))))
+    if (last := now_ or (n.get("past") or [None])[-1]) and not here(last["session"]):
+        hand = tk["handover"] or last.get("handover", "")
+        out.append(_("上一任在 {} 里，你问不到它：读交接{}和记忆，还缺什么就列出来告诉用户。", ai.name(ai.maker(last["session"])), _("（{}）", hand) if hand else ""))
+    elif last:
         hand = tk["handover"] or last.get("handover", "")
         out.append(_("顾问：上一任 {}{}。先读交接和记忆；还缺什么，先用 search_session_transcripts、list_events 翻它的记录；翻不到再发消息问，一次问齐，答案写进记忆。它回一次话要把整段旧对话重读一遍。",
                      last["session"] if last.get("state") != "gone" else _("（对话已删）"), _("，交接在 {}", hand) if hand else ""))
@@ -754,10 +810,10 @@ def chat_prompt(s, i):
     if x := skill_lines(s, i):
         out.append(x)
     if p and p["id"] == i:  # 接手一个项目：先弄清现状，再动手
-        old = [x["session"] for m in subtree(s, i) for x in s["org"][m].get("past", []) if x.get("state") != "gone"][-8:]
+        old = [x["session"] for m in subtree(s, i) for x in s["org"][m].get("past", []) if x.get("state") != "gone" and here(x["session"])][-8:]
         out += ["", _("先接手，再干活："),
                 _("1. 看现状：{}。", f"{me} project brief {i}" if p["state"] in STARTED else f"{me} show {i}"),
-                _("2. 翻以前的对话{}：用 search_session_transcripts 搜项目名（include_archived 打开），再用 list_events 看最后一段。弄清做到哪、为什么这么做、用户定过什么规矩、什么没收尾。只看，不给它们发消息，不改名，不删。", _("（账本里记着 {}）", _("、").join(old)) if old else ""),
+                _("2. 翻以前的对话{}：用 search_session_transcripts 搜项目名（include_archived 打开），再用 list_events 看最后一段。弄清做到哪、为什么这么做、用户定过什么规矩、什么没收尾。只看，不给它们发消息，不改名，不删。", _("（账本里记着 {}）", _("、").join(old)) if old else "") if k == "claude" else _("2. 以前的对话在别家，你翻不到。从项目文件夹里的说明、提交记录和交接，弄清做到哪、为什么这么做、用户定过什么规矩、什么没收尾。"),
                 _("3. 说做完的，去文件里看一眼在不在；对不上的以文件为准。没提交的改动是之前的成果：不切分支、不还原、不清理。"),
                 _("4. 接手的人必须知道、项目文件里又没写的，用 {} 记；现在到哪，用 {} 更新。", f"{me} memory add", f"{me} project set {i} --note"),
                 _("5. 告诉用户：做到哪（三句以内）、用户定过的规矩和出处、没收尾的和对不上的、建议先做哪件。{}", _("说完接着做，不用等。") if tk.get("text") or p["auto"] else _("然后停下来，等用户说开工。"))]
@@ -803,15 +859,16 @@ def cmd_chat_open(a):
             n["ticket"] = {"code": secrets.token_hex(3), "tag": n.get("tag", "") if a.tag is None else a.tag, "handover": a.handover or n.get("handover", ""), "text": a.text or ""}
             log(s, a.as_, _("给「{}」开新对话", n['name']))
         k = open_ask(s, *ids, by=a.as_)
-        rows = [(i, chat_title(s, i, s["org"][i]["ticket"]["tag"]), (home_project(s, i) or {}).get("dir", ""), s["org"][i]) for i in ids]
-        text = chat_prompt(s, ids[0])
+        rows = [(i, chat_title(s, i, s["org"][i]["ticket"]["tag"]), work_dir(s, i), s["org"][i], ai_of(s, i)) for i in ids]
+        text, me = chat_prompt(s, ids[0]), boss_ai(s)
     print(_("待办 {} 挂上了，新对话一上岗它就自己销掉：", k))
-    for i, t, d, n in rows:
-        print(_("- 标题：{}", t) + _("；短名：{}", i[:24]) + (_("；文件夹：{}", d) if d else ""))
+    for i, t, d, n, w in rows:
+        print(_("- 标题：{}", t) + _("；短名：{}", i[:24]) + _("；文件夹：{}", d) + (_("；归 {}，在它那边开", ai.name(w)) if w != me else ""))
         if n.get("session") and not n["ticket"]["handover"]:
             print(_("  现任还没写交接。不急的话先跑 chat handover {}，等它写好再开新的，新的人少走弯路", i))
     print(_("用户只要提示词、要自己开的：到此为止，回一句「在看板的待办里，点去开」，不再问要不要代开。"))
-    print(_("没说自己开的：现在就用 start_session 开，标题、短名、文件夹照上面填，提示词用{}，一个字不改。没有这个工具，用户放行过操作电脑的就用电脑开。", _("下面整段") if len(ids) == 1 else _(" {} chat prompt <岗位> 打印的整段", ai.cli())))
+    if any(w == me for *_x, w in rows):
+        print(_("没说自己开的：现在就用 start_session 开，标题、短名、文件夹照上面填，提示词用{}，一个字不改。没有这个工具，用户放行过操作电脑的就用电脑开。", _("下面整段") if len(ids) == 1 else _(" {} chat prompt <岗位> 打印的整段", ai.cli())))
     print(_("被拒绝、没有权限：不换条路绕，待办已经在那里，告诉用户去点，转去做别的。"))
     if len(ids) == 1:
         print("--------\n" + text)
@@ -1263,7 +1320,7 @@ def cmd_project_add(a):
             Path(a.dir).mkdir(parents=True, exist_ok=True)
             s["org"][a.id]["scope"] = [a.dir]
         s["projects"][a.id] = {"id": a.id, "name": a.name, "dept": a.as_, "dir": a.dir or "", "goal": a.goal, "state": a.state,
-                               "size": "solo", "weight": 1, "auto": False, "share": not a.private, **({"only": boss_ai(s)} if a.private else {}), "judge": "", "budget": 0,
+                               "size": "solo", "weight": 1, "auto": False, "share": not a.private, **({"only": ai_of(s, a.as_)} if a.private else {}), "judge": "", "budget": 0,
                                "src": a.src or "", "note": a.note or "", "check": {}, "created": ts()}
         log(s, a.as_, _("登记项目「{}」", a.name))
         ks = [k["id"] for k in skills_for(s, a.id)]
@@ -1362,7 +1419,7 @@ def cmd_project_set(a):
                 p[k] = v
                 ch.append(f"{k}={v}")
         if a.private:
-            p["share"], p["only"] = False, boss_ai(s)
+            p["share"], p["only"] = False, ai_of(s, p["id"])
             ch.append(_("内容不给外部 AI"))
         if a.share:
             need_quote(a.quote, _("让外部 AI 看一个项目的内容"))
@@ -1737,14 +1794,14 @@ def skill_places(s, k):
 
 def skill_lines(s, i, worker="own"):
     """写进简报的一段。没有命令行、只能贴简报的外包读不到本机的文件，不写。"""
-    ks, worker = skills_for(s, i), who_does(s, worker)
-    if not ks or worker != boss_ai(s) and worker == "gemini" and not ai.tool(worker):
+    ks, home, worker = skills_for(s, i), ai_of(s, i), who_does(s, worker, i)
+    if not ks or worker != home and worker == "gemini" and not ai.tool(worker):
         return ""
     have, out = installed(s), []
     for k in ks:
         f = have.get(k["id"], ("", ""))[1]
         out.append(_("- {}：{}", k['id'], k['what']) + (_("（{}）", f) if f else _("。现在找不到它，先按普通做法做，汇报里说一声")))
-    how = _("动手前先用 Skill 工具加载，加载不了就直接读括号里的文件") if worker == boss_ai(s) == "claude" else _("动手前先读括号里的文件")
+    how = _("动手前先用 Skill 工具加载，加载不了就直接读括号里的文件") if worker == home == "claude" else _("动手前先读括号里的文件")
     return _("""要用的 skill（{}，照它的做法来。和别的规矩撞上时：公司的安全规矩最大，其次是项目自己的说明，再是 skill）：
 """, how) + "\n".join(out)
 
@@ -1921,15 +1978,17 @@ def need_answer(s, p):
 
 def add_plans(s):
     """给没活的、有交办没回的项目各派一件「想下一步」。负责人有自己的对话的，提醒去那边说，一天一次。"""
-    out = []
+    out, mine = [], covers(s)
     for p in s["projects"].values():
         fresh = need_answer(s, p)
         if not fresh and not need_plan(s, p):
             continue
         new = p["state"] in ("idea", "check")
         who = p["dept"] if new else p["id"]
-        chat = s["org"][who].get("session")
-        if chat and chat != session():
+        chat, k = s["org"][who].get("session"), ai_of(s, who)
+        if k not in mine:
+            continue
+        if chat and chat != session() and k == boss_ai(s):
             if p.get("poked", "") < ts(now() - dt.timedelta(hours=23)):
                 p["poked"] = ts()
                 out.append(_("「{}」有交办还没回：{}", p["name"], reach(s, p["id"])) if fresh else _("「{}」没活了，负责人有自己的对话（{}）：发消息请它照 autopilot.md「没活了」登记任务", p['name'], chat))
@@ -1966,57 +2025,196 @@ def told(p):
     return [x for x in p.get("told", []) if not x.get("done")]
 
 
-def tell(s, pid, who, text):
-    p = proj(s, pid)
-    if p["state"] in ("paused", "done", "archived"):
-        raise Stop(2, _("项目现在是「{}」。要接着做，先把它改回来：`{} project set {} --as {} --state active`", P_STATES[p["state"]], ai.cli(), pid, p["dept"]))
-    i = new_id(s, "N")
-    p["told"] = [x for x in p.get("told", []) if x.get("done")][-20:] + told(p) + [{"id": i, "from": who, "text": text, "t": ts()}]
-    p.pop("rest", None)
-    log(s, "partner" if who == "user" else who, _("交办 {} 给「{}」：{}", i, p["name"], text), True)
-    return i
+def desk(s, i):
+    """上级交办放在哪：项目记在项目上，别的岗位记在岗位上。"""
+    return s["projects"].get(i) or node(s, i)
 
 
-def reach(s, pid, extra=""):
-    """怎么把话送到项目负责人手上。"""
-    if s["projects"][pid]["state"] not in STARTED:
+def told_lines(s, i):
+    d = desk(s, i)
+    return [_("上级交办，还没回的（办完 project tell {} --as {} --done <编号> --text …）：", i, i)] + ["  " + _("- {}（{}，{}）{}", x["id"], _("用户") if x["from"] == "user" else node(s, x["from"])["name"], x["t"], x["text"]) for x in told(d)] if told(d) else []
+
+
+def fresh_told(s):
+    """上级在别家 AI 里，发不了消息：这个岗位的对话随便跑一条命令，就把新的交办带给它，一条只带一次。"""
+    me = session()
+    return [(n["id"], x) for n in s["org"].values() if me and n.get("session") == me and n["status"] != "left" for x in told(desk(s, n["id"])) if not x.get("seen")]
+
+
+def tell(s, i, who, text):
+    d = desk(s, i)
+    if d.get("state") in ("paused", "done", "archived"):
+        raise Stop(2, _("项目现在是「{}」。要接着做，先把它改回来：`{} project set {} --as {} --state active`", P_STATES[d["state"]], ai.cli(), i, d["dept"]))
+    k = new_id(s, "N")
+    d["told"] = [x for x in d.get("told", []) if x.get("done")][-20:] + told(d) + [{"id": k, "from": who, "text": text, "t": ts()}]
+    d.pop("rest", None)
+    log(s, "partner" if who == "user" else who, _("交办 {} 给「{}」：{}", k, d["name"], text), True)
+    return k
+
+
+def reach(s, i, extra=""):
+    """怎么把话送到项目负责人、部门领导手上。"""
+    p, k = s["projects"].get(i), ai_of(s, i)
+    if p and p["state"] not in STARTED:
         return _("还没立项，先记着，立项以后负责人会看到")
-    chat, cmd = s["org"][pid].get("session"), f"{ai.cli()} project brief {pid}{extra}"
-    if chat and chat != session():
+    chat, cmd = s["org"][i].get("session"), f"{ai.cli(k)} " + (f"project brief {i}{extra}" if p else f"flow tell --as {i}")
+    if chat and chat == session():
+        return _("就是这个对话，照 `{}` 办", cmd)
+    if k != boss_ai(s):  # 归别家 AI
+        if on_duty(s, k):
+            return _("它归 {}，那边正在值班，会自己看到", ai.name(k))
+        if ai.can_lead(k) and (not chat or k == "codex"):
+            return _("它归 {}。在后台跑 `{} call {}{}`，把那边的负责人叫起来，办完会打印最后几行", ai.name(k), ai.cli(), i, extra)
+        return _("它归 {}，这边叫不动。话已经记在账本上，它下次跑公司的命令就会看到；等不及的，挂一条 ask 请用户去那边说一声「有交办」", ai.name(k))
+    if chat:
         return _("负责人有自己的对话（{}）：发消息请它先跑 `{}`，照着办", chat, cmd)
     way = _("派一个子代理当负责人，让它先跑 `{}`，照着办。你只收它最后那几行", cmd)
-    if any(t["project"] == pid and t["judge"] == "user" and t["state"] in ("todo", "doing", "blocked") for t in s["tasks"].values()):
-        way = _("里面有要用户亲自看的活，在负责人自己的对话里做，用户点「去完成」才到得了那里。{}。用户在场的，等对话开好再做；值班时不等，{}", _("新对话已经挂了待办，等用户开") if s["org"][pid].get("ticket") else _("先跑 `{} chat open {} --as {}`，照它打印的开", ai.cli(), pid, s["projects"][pid]["dept"]), way)
+    if p and any(t["project"] == i and t["judge"] == "user" and t["state"] in ("todo", "doing", "blocked") for t in s["tasks"].values()):
+        way = _("里面有要用户亲自看的活，在负责人自己的对话里做，用户点「去完成」才到得了那里。{}。用户在场的，等对话开好再做；值班时不等，{}", _("新对话已经挂了待办，等用户开") if s["org"][i].get("ticket") else _("先跑 `{} chat open {} --as {}`，照它打印的开", ai.cli(), i, p["dept"]), way)
     return way
 
 
 def cmd_project_tell(a):
-    """上级交办：要什么结果。怎么做、谁来做、做得对不对，是项目组的事。"""
+    """上级交办：要什么结果。怎么做、谁来做、做得对不对，是项目组的事。给部门也用这条。"""
     with edit() as s:
-        p = proj(s, a.id)
+        d = desk(s, a.id)
+        if a.id not in s["projects"] and d["level"] != "dept":
+            raise Stop(2, _("交办给部门或项目，组里的活由负责人登记"))
         act_as(s, a.as_)
         if len(a.text) > room(400):
             raise Stop(2, _("压到 400 字以内，细节给来源"))
         if a.done:
             if a.as_ != a.id:
-                raise Stop(4, _("交办的事由项目负责人回"))
-            x = next((x for x in told(p) if x["id"] == a.done), None)
+                raise Stop(4, _("交办的事由接的人自己回"))
+            x = next((x for x in told(d) if x["id"] == a.done), None)
             if not x:
                 raise Stop(2, _("没有这条交办，或者已经回过"))
             x.update(done=ts(), reply=a.text)
-            log(s, a.as_, _("「{}」回了 {}：{}", p["name"], a.done, a.text), True)
+            log(s, a.as_, _("「{}」回了 {}：{}", d["name"], a.done, a.text), True)
             msg = _("回好了")
         else:
             if a.as_ not in ancestors(s, a.id):
-                raise Stop(4, _("交办由项目的上级来，组里的活直接 task add"))
+                raise Stop(4, _("交办由它的上级来，组里的活直接 task add"))
             msg = tell(s, a.id, a.as_, a.text) + "\n" + reach(s, a.id)
     print(msg)
+
+
+# ---------- 几家 AI 一起上班：一整个部门、项目组、组归另一家 ----------
+
+def assign(s, i, k, by, quote):
+    """i 和它手下的活从此归 k 这家。账本、规矩、看板还是同一套。"""
+    n = node(s, i)
+    if n["level"] not in ("dept", "project", "team"):
+        raise Stop(2, _("合伙人换一家：在那边开对话，再 bind partner --replace") if n["level"] == "partner" else _("员工跟着组走，指定它所在的组"))
+    if k == ai_of(s, i, head_ai(s)):
+        return ""
+    if not s["workers"][k]["on"]:
+        raise Stop(2, _("{} 停用着，先 worker {} on", ai.name(k), k))
+    if any(x in s["projects"] and not s["projects"][x]["share"] for x in [i, *ancestors(s, i)]):
+        raise Stop(3, _("「{}」标了私密，不给别家看。要换，请用户亲口说，再 project set --share", n["name"]))
+    if busy := [t["id"] for t in s["tasks"].values() if t["state"] == "doing" and under(s, t["owner"], i)]:
+        raise Stop(5, _("还有活做到一半：{}。做完或退回再交，免得两家同时改一批文件", _("、").join(busy)))
+    need_quote(quote, _("把「{}」交给 {}", n["name"], ai.name(k)))
+    s["main"] = head_ai(s)
+    n.pop("ai", None)
+    if k != ai_of(s, i, head_ai(s)):
+        n["ai"] = k
+    n.pop("ticket", None)
+    log(s, by, _("「{}」归 {} 负责（用户说的：{}）", n["name"], ai.name(k), quote), True)
+    return k
+
+
+def cmd_give(a):
+    with edit() as s:
+        act_as(s, a.as_)
+        for i in a.ids:
+            if a.as_ not in ancestors(s, i) and i != "partner":
+                raise Stop(4, _("{} 不归 {} 管", i, a.as_))
+        moved, far = [i for i in a.ids if assign(s, i, a.to, a.as_, a.quote)], []
+        for i in moved:
+            n = s["org"][i]
+            far += [f"{chat_title(s, m)}（{m}）" for m in subtree(s, i) if s["org"][m].get("session") and ai.maker(s["org"][m]["session"]) != ai_of(s, m)]
+            if n["level"] != "project" or s["projects"][i]["state"] in STARTED:
+                n["ticket"] = {"code": secrets.token_hex(3), "tag": n.get("tag", ""), "handover": n.get("handover", ""), "text": ""}
+        k = open_ask(s, *[i for i in moved if s["org"][i].get("ticket")], by=a.as_)
+        secret = [p["name"] for p in s["projects"].values() if moved and not p["share"] and any(under(s, p["id"], i) for i in moved)]
+    if not moved:
+        return print(_("本来就归 {}", ai.name(a.to)))
+    print(_("归 {} 了：{}。活、验收、额度都算它的，账本和看板还是这一份", ai.name(a.to), _("、").join(moved)))
+    if secret:
+        print(_("标了私密的不跟着走：{}", _("、").join(secret)))
+    if far:
+        print(_("这几个对话还在原来那家：{}。先跑 chat handover 请它们写交接，再让新的接手", _("、").join(far)))
+    if k:
+        print(_("待办 {}：用户在 {} 里把它的对话开起来，就能直接在那边管", k, ai.name(a.to)))
+    print(_("不开也行：值班时从这边叫得动它") if ai.can_lead(a.to) else _("不开它不会动：这边叫不动 {}", ai.name(a.to)))
+
+
+def cmd_call(a):
+    """从这边把别家的负责人叫起来跑一轮。它自己读账本、自己记，回来只打印最后几行。"""
+    s = load()
+    n, k, p = node(s, a.id), ai_of(s, a.id), home_project(s, a.id)
+    if k == boss_ai(s):
+        raise Stop(2, _("它就归这边的 {}：{}", ai.name(k), reach(s, a.id)))
+    not_here(s, a.id)
+    for t in a.task or []:
+        get_task(s, t)
+    if not s["workers"][k]["on"] or not ai.can_lead(k):
+        raise Stop(2, _("{} 停用着，或者没装命令行，叫不起来", ai.name(k)))
+    s = load() if check_usage(k) else s  # 它在沙箱里查不了额度，这边先查好
+    if usage_plan(s, k)["mode"] == "unknown":
+        raise Stop(6, _("没查到 {} 的额度，它开不了工。看它的额度页，再 usage --ai {} --used <百分比> --resets <重置时间>", ai.name(k), k))
+    if usage_plan(s, k)["mode"] == "stop":
+        raise Stop(5, _("{} 用量到线了：", ai.name(k)) + usage_plan(s, k)["why"])
+    if on_duty(s, k):
+        raise Stop(5, _("{} 那边正在值班，会自己看到", ai.name(k)))
+    thread = (n.get("session") or "").partition(":")[2] if ai.maker(n.get("session")) == k else ""
+    if ai.busy(k, thread):
+        raise Stop(5, _("「{}」的对话正用着，它跑下一条公司的命令就会看到，不去打断", n["name"]))
+    me, co, extra = ai.name(boss_ai(s)), ai.cli(k), "".join(f" --task {t}" for t in a.task or [])
+    if n["level"] == "project":
+        do = _("你是「{}」的负责人。先跑 `{}`，照它写的把这一轮走完，最后只回它要的那四行。", p["name"], f"{co} project brief {a.id}{extra}")
+    elif n["level"] == "dept":
+        do = _("你是「{}」的领导。先跑 `{}`，照它写的把交办和上报办完，最后回三行：定了什么、转给了谁、要用户定什么。", n["name"], f"{co} flow tell --as {a.id}")
+    elif a.task:
+        do = _("以「{}」的身份，照 `{}` 检查，用 `{}` 记下结果，最后回一句结论。", a.id, f"{co} task brief {a.task[0]}", f"{co} task review {a.task[0]} --as {a.id}")
+    else:
+        raise Stop(2, _("叫组里的人要写明哪件活：--task"))
+    text = _("""{}
+你是被 {} 那边从后台叫起来的，用户看不到你说的话：要用户做的、要用户定的，都用 `ask add` 挂上看板。规矩里的工具名是 Claude 的叫法，对照表在 {}。不提交、不推送、不发布、不装东西。""", do, me, f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")
+    folder = Path(work_dir(s, a.id)).expanduser()
+    if not folder.is_dir():
+        raise Stop(2, _("项目目录不存在：{}", folder))
+    with edit() as s:
+        boss = next((x for x in ancestors(s, a.id) if x != "user" and not s["org"][x].get("session")), None)
+        act_as(s, boss) if boss else act_as(s, n["parent"])
+        x = s["org"][a.id]
+        if x.get("called", "") > ts(now() - dt.timedelta(seconds=a.timeout)):
+            raise Stop(5, _("已经叫起来了，还没回（{}）", x["called"]))
+        x["called"] = ts()
+        log(s, "partner", _("叫 {} 那边的「{}」跑一轮", ai.name(k), x["name"]))
+    out = RUNS / f"call-{a.id}"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "brief.md").write_text(text, "utf-8")
+    last = out / "out.md"
+    cmd, say, prints = ai.lead(k, str(folder), str(ROOT), last, s["config"].get(k + "_model", ""), thread, text)
+    err, crashed, ans = outside(cmd, say, prints, folder, last, out / "log.txt", a.timeout, ai.name(k))
+    with edit() as s:
+        s["org"][a.id].pop("called", None)
+        s["workers"][k]["fails"] = 0 if ans else s["workers"][k].get("fails", 0)
+        why = "" if ans else ai_down(s, k, a.id, err or _("没有回话"), out / "log.txt") or _("它自己没跑起来，看日志；模型用不了就 config {}_model 换一个", k) if crashed else _("这一轮没跑完")
+        log(s, a.id, _("「{}」跑完一轮：{}", s["org"][a.id]["name"], ans.splitlines()[0][:80] if ans else err))
+    if why:
+        raise Stop(2, _("{}，{}。日志：{}", err or _("没有回话"), why, out / "log.txt"))
+    print(ans)
 
 
 def cmd_project_brief(a):
     """给负责人看的：现在什么情况，这一轮在组里怎么走完。"""
     s, co = load(), ai.cli()
     p, n = proj(s, a.id), node(s, a.id)
+    if ai.host() and ai_of(s, a.id) != ai.host():
+        raise Stop(4, _("「{}」的活不在这边做。{}", p["name"], reach(s, a.id)))
     if p["state"] in ("idea", "check"):
         raise Stop(2, _("「{}」还没立项，没有要负责人做的。可行性由部门招的调研员去查", p["name"]))
     shut, manual = shut_out(s), not p["auto"]
@@ -2028,7 +2226,7 @@ def cmd_project_brief(a):
         if t["state"] == "todo" and manual and t["id"] not in (a.task or []):  # 没开自动运行：用户点过头的才做
             do = _("等用户说开工")
         elif t["state"] == "todo" and (not a.task or t["id"] in a.task):
-            w = next((w for w in (who_does(s, x) for x in t["workers"]) if w not in shut and not why_not(s, t, w, manual)), None)
+            w = next((w for w in (who_does(s, x, t["owner"]) for x in t["workers"]) if w not in shut and not why_not(s, t, w, manual)), None)
             do = _("现在不能做：{}", why_not(s, t, None, manual) or _("用量到线了")) if not w else _("**这一轮做**") if w == boss_ai(s) else _("**这一轮做**，外包：`{} run {} {}{}`", co, w, t["id"], " --manual" if manual else "")
         elif t["state"] == "review":
             do = _("等用户看") if t["judge"] == "user" else _("**这一轮验收**")
@@ -2181,7 +2379,7 @@ def clash(s, t, u):
 def why_not(s, t, worker=None, manual=False):
     p = s["projects"][t["project"]]
     if t["state"] != "todo":
-        return _("状态是「{}」", T_STATES[t['state']])
+        return _("状态是「{}」", T_STATES[t['state']]) + (_("（{}）", t["ask"]) if t["state"] == "waiting" and t.get("ask") else "")
     if p["state"] not in LIVE:
         return _("项目「{}」", P_STATES[p['state']])
     if not p["auto"] and not manual:
@@ -2192,9 +2390,9 @@ def why_not(s, t, worker=None, manual=False):
     for u in s["tasks"].values():
         if u["state"] == "doing" and u["id"] != t["id"] and clash(s, t, u):
             return _("和正在做的 {} 会改到同一批文件", u['id'])
-    if p["budget"] and spent(s, t["project"], None) >= p["budget"]:
+    if p["budget"] and spent(s, t["project"], None, ai_of(s, t["project"])) >= p["budget"]:
         return _("项目预算用完了")
-    if worker and not p["share"] and not (worker == boss_ai(s) == p.get("only", "claude")):
+    if worker and not p["share"] and worker != p.get("only", "claude"):
         return _("这个项目的内容不许给外部 AI，只在 {} 里做", ai.name(p.get("only", "claude")))
     return ""
 
@@ -2206,11 +2404,11 @@ def get_task(s, i):
 
 
 def start(s, t, worker, manual):
-    me, worker = boss_ai(s), who_does(s, worker)
+    me, home, worker = boss_ai(s), ai_of(s, t["owner"]), who_does(s, worker, t["owner"])
     plan = usage_plan(s, worker)
     if not s["workers"].get(worker, {"on": True})["on"]:
         raise Stop(2, _("执行者 {} 没开", worker))
-    if worker not in [who_does(s, w) for w in t["workers"]]:
+    if worker not in [who_does(s, w, t["owner"]) for w in t["workers"]]:
         raise Stop(2, _("{} 只写了给 {}", t['id'], _("、").join(_("自己人") if w == "own" else w for w in t['workers'])))
     if plan["mode"] == "stop":
         raise Stop(5, _("{} 用量到线了：", ai.name(worker)) + plan["why"])
@@ -2219,6 +2417,8 @@ def start(s, t, worker, manual):
     r = why_not(s, t, worker, manual)
     if r:
         raise Stop(5 if r == _("项目没开自动运行") else 2, _("{} 现在不能做：{}", t['id'], r))
+    if home != me:
+        raise Stop(4, _("{} 归 {} 那边的组做，不在这边开工。{}", t["id"], ai.name(home), reach(s, t["project"], f" --task {t['id']}")))
     t.update(state="doing", worker=worker, started=ts(), attempts=t["attempts"] + 1)
     if t.get("plan"):
         t.update(base=dict(s["seq"]), was=s["projects"][t["project"]]["state"])
@@ -2231,7 +2431,7 @@ def only_boss(s, duty=True):
     """这个对话只当合伙人或部门（duty：临时值班的也算），没有兼项目组里的岗位。"""
     me = session()
     mine = [n["level"] for n in s["org"].values() if me and n.get("session") == me and n["status"] != "left"]
-    return all(x in BOSSES for x in mine) if mine else bool(duty and me and s["lease"] and s["lease"]["session"] == me)
+    return all(x in BOSSES for x in mine) if mine else bool(duty and me and (lease(s) or {}).get("session") == me)
 
 
 def only_partner(s):
@@ -2314,34 +2514,34 @@ def cmd_task_review(a):
     print(msg)
 
 
-def spent(s, project=None, since=None):
+def spent(s, project=None, since=None, who=None):
     return sum(x["tokens"] for x in s["spend"] if (project is None or x["project"] == project) and (since is None or x["t"] >= since)
-               and x["worker"] == boss_ai(s))
+               and x["worker"] == (who or boss_ai(s)))
 
 
-def shut_out(s):
+def shut_out(s, me=""):
     """现在请不动的：到线的、停用的、没装的。"""
-    me = boss_ai(s)
-    return ({me} if usage_plan(s)["mode"] in ("stop", "unknown") else set()) | {k for k in s["workers"] if not s["workers"][k]["on"] or k != me and (not ai.tool(k) or usage_plan(s, k)["mode"] == "stop")}
+    me = me or boss_ai(s)
+    return ({me} if usage_plan(s, me)["mode"] in ("stop", *(["unknown"] if me == boss_ai(s) else [])) else set()) | {k for k in s["workers"] if not s["workers"][k]["on"] or k != me and (not ai.tool(k) or usage_plan(s, k)["mode"] == "stop")}
 
 
-def pick(s, n):
-    """按权重分额度：谁离应得的份额最远，下一件就给谁。返回 [(任务, 执行者)]，执行者是 own 或外包的名字。"""
-    plan, me = usage_plan(s), boss_ai(s)
-    shut = shut_out(s)
+def pick(s, n, me=""):
+    """按权重分额度：谁离应得的份额最远，下一件就给谁。只挑归 me 这家的。返回 [(任务, 执行者)]，执行者是 own 或外包的名字。"""
+    me = me or boss_ai(s)
+    plan, shut = usage_plan(s, me), shut_out(s, me)
     since = plan.get("week_start") or "0"
     live = {p["id"] for p in s["projects"].values() if p["auto"] and p["state"] in LIVE}
     planning = {t["project"] for t in s["tasks"].values() if t.get("plan") and t["state"] in ("todo", "doing")}
-    used = {i: spent(s, i, since) for i in live}
+    used = {i: spent(s, i, since, me) for i in live}
     out, taken = [], []
     while len(out) < n:
         cand = []
         for t in s["tasks"].values():
             if t["project"] in planning and not t.get("plan"):
                 continue  # 正在重新想下一步，旧的活先别动
-            if t["project"] not in live or any(t["id"] == x[0]["id"] for x in out) or any(clash(s, t, u) for u in taken):
+            if t["project"] not in live or ai_of(s, t["owner"]) != me or any(t["id"] == x[0]["id"] for x in out) or any(clash(s, t, u) for u in taken):
                 continue
-            for w in (who_does(s, x) for x in t["workers"]):
+            for w in (who_does(s, x, t["owner"]) for x in t["workers"]):
                 if w not in shut and not why_not(s, t, w):
                     cand.append((t, "own" if w == me else w))
                     break
@@ -2359,12 +2559,21 @@ def pick(s, n):
     return out
 
 
+def covers(s):
+    """这一轮值班管到哪几家：自己这家。合伙人这边值班的，再带上没人值班、又能从这里叫起来的别家。"""
+    me = boss_ai(s)
+    far = {ai_of(s, p["id"]) for p in s["projects"].values() if p["auto"] and p["state"] in LIVE} - {me} if me == main_ai(s) else set()
+    return [me, *sorted(k for k in far if s["workers"].get(k, {}).get("on") and ai.can_lead(k) and not on_duty(s, k))]
+
+
 def cmd_next(a):
     s = load()
-    plan = usage_plan(s)
-    got = pick(s, a.n or plan["slots"] or 1)
-    print(_("用量：{}", plan['why']))
-    check = [t for t in s["tasks"].values() if t["state"] == "review" and t["judge"] != "user" and s["projects"][t["project"]]["auto"] and s["projects"][t["project"]]["state"] in LIVE]
+    cov, got = covers(s), []
+    for k in cov:
+        plan = usage_plan(s, k)
+        got += pick(s, a.n or plan["slots"] or 1, k)
+        print(_("用量：{}", plan['why']) if k == cov[0] else _("{} 的用量：{}", ai.name(k), plan["why"]))
+    check = [t for t in s["tasks"].values() if t["state"] == "review" and t["judge"] != "user" and s["projects"][t["project"]]["auto"] and s["projects"][t["project"]]["state"] in LIVE and ai_of(s, t["project"]) in cov]
     for pid in dict.fromkeys(t["project"] for t in [t for t, _w in got] + check):  # 一个项目叫一次负责人，组里的事由它走完
         p, mine = s["projects"][pid], [t for t, _w in got if t["project"] == pid]
         done = [t["id"] for t in check if t["project"] == pid]
@@ -2376,6 +2585,8 @@ def cmd_next(a):
         print("  → " + reach(s, pid, "".join(f" --task {t['id']}" for t in mine)))
     if not got and not check:
         print(_("现在没有能自动做的活"))
+    if away := sorted({ai_of(s, p["id"]) for p in s["projects"].values() if p["auto"] and p["state"] in LIVE} - set(cov)) if cov[0] == main_ai(s) else []:
+        print(_("归 {} 的项目由它自己值班，这边不叫", _("、").join(ai.name(k) for k in away)))
 
 
 # ---------- 待用户处理 ----------
@@ -2660,14 +2871,14 @@ def cmd_config(a):
 def cmd_tick(a):
     if a.what == "begin":
         s = load()
-        if s["config"]["autopilot"] and s["workers"]["codex"]["on"] and usage_plan(s, "codex")["mode"] == "unknown":
+        if s["config"]["autopilot"] and s["workers"]["codex"]["on"] and usage_plan(s, "codex")["mode"] == "unknown" and boss_ai(s) in ("codex", main_ai(s)):
             check_usage("codex")
     with edit() as s:
-        me = session() or _("终端")
-        L = s["lease"]
+        me, k = session() or _("终端"), boss_ai(s) if split_up(s) else "all"
+        L, main = lease(s), boss_ai(s) == main_ai(s)
         if a.what == "end":
             if L and L["session"] == me:
-                s["lease"] = None
+                s["leases"] = {x: v for x, v in s["leases"].items() if v is not L}
                 log(s, "partner", _("值班结束：") + (a.note or ""))
             print(_("交班了"))
             return
@@ -2675,15 +2886,18 @@ def cmd_tick(a):
             raise Stop(5, _("自动运行没开。用户说开，才用 config autopilot on --quote 打开"))
         if L and L["session"] != me and now() < parse_ts(L["until"]):
             raise Stop(5, _("有人在值班（{}，到 {}），这次直接结束", L['session'], L['until']))
+        if not main and not any(ai_of(s, p["id"]) == k and p["state"] != "archived" for p in s["projects"].values()):
+            raise Stop(5, _("没有归 {} 的项目，不用值班", ai.name(k)))
         s["last_tick"] = ts()
-        s["lease"] = {"session": me, "since": ts(), "until": ts(now() + dt.timedelta(minutes=s["config"]["lease_minutes"]))}
+        s["leases"].pop("all", None)
+        s["leases"][k] = {"session": me, "since": ts(), "until": ts(now() + dt.timedelta(minutes=s["config"]["lease_minutes"]))}
         late = []
         for t in s["tasks"].values():
-            if t["state"] == "doing" and (now() - parse_ts(t["started"])).total_seconds() > 6 * 3600:
+            if t["state"] == "doing" and (main or ai_of(s, t["owner"]) == k) and (now() - parse_ts(t["started"])).total_seconds() > 6 * 3600:
                 late.append(_("{}：{}", t['id'], back(s, t, _("超过 6 小时没交活，当作断了"))))
         log(s, "partner", _("开始值班"))
         late += add_plans(s)
-    print("\n".join([usage_plan(s)["why"]] + late + heard_lines(s) + login_lines(s) + chat_lines(s)))
+    print("\n".join([usage_plan(s)["why"]] + late + (heard_lines(s) + login_lines(s) if main else []) + chat_lines(s)))
     cmd_next(argparse.Namespace(n=None))
 
 
@@ -2750,7 +2964,7 @@ def lore(s, t, worker):
     """这件活用得上的记忆：自己组、项目、部门、公司，各取最近 8 条。外部 AI 只给到项目这一级。"""
     out = []
     for i in [t["owner"]] + ancestors(s, t["owner"]):
-        if s["org"][i]["level"] in ("staff", "user") or (who_does(s, worker) != boss_ai(s) and s["org"][i]["level"] in ("dept", "partner")):
+        if s["org"][i]["level"] in ("staff", "user") or (who_does(s, worker, t["owner"]) != ai_of(s, t["owner"]) and s["org"][i]["level"] in ("dept", "partner")):
             continue
         out += [_("- {}（{}）", x['text'], s['org'][i]['name']) for x in s["memory"].get(i, [])[-8:]]
     return "\n".join(out) or _("- 无")
@@ -2785,17 +2999,38 @@ def brief(s, t, worker="own"):
 """, t['id'], t['title'], p['name'], p['goal'], t['brief'], t['done_when'], places(t) or _("不改任何文件，只给结论"), notes, lore(s, t, worker), skill_lines(s, t["owner"], worker) or _("要用的 skill：没有"))
 
 
+def outside(cmd, say, prints, folder, last, logf, seconds, who):
+    """跑别家的命令行。返回 (哪里不对, 是不是它自己没跑起来, 它最后的回话)。"""
+    env = {k: v for k, v in os.environ.items() if not re.search(r"^CLAUDE(?!_CONFIG_DIR)|^CODEX_(?!HOME)|^ANTIGRAVITY|^GEMINI_CLI|^CO_(?!HOME$)|TOKEN|SECRET|API_KEY|PASSWORD", k)}
+    err, crashed = "", False
+    last.unlink(missing_ok=True)
+    try:
+        with open(logf, "w", encoding="utf-8") as lf, open(last if prints else os.devnull, "w", encoding="utf-8") as of:
+            r = subprocess.run(cmd, input=say, text=True, encoding="utf-8", cwd=str(folder), stdout=of if prints else lf, stderr=lf if prints else subprocess.STDOUT, env=env, timeout=seconds)
+        if r.returncode:
+            said = [x.strip() for f in (logf, last) if f.exists() for x in f.read_text("utf-8", "replace").splitlines() if x.strip()]
+            crashed, err = True, _("{} 退出码 {}", who, r.returncode) + (_("：{}", said[-1][:200]) if said else "")
+    except subprocess.TimeoutExpired:
+        err = _("{} 跑了 {} 秒没完", who, seconds)
+    return err, crashed, "" if err else last.read_text("utf-8").strip() if last.exists() else ""
+
+
 def worker_down(s, t, w, err):
-    """外部 AI 自己出故障：不算这件活试错一次。连着两次就先停用，报给合伙人。"""
+    """外部 AI 自己出故障：不算这件活试错一次。"""
     t["state"], t["attempts"] = "todo", t["attempts"] - 1
+    return ai_down(s, w, t["owner"], err, RUNS / t["id"] / "log.txt") or _("这次不算试错")
+
+
+def ai_down(s, w, who, err, logf):
+    """连着两次没跑起来就先停用，报给合伙人。"""
     x = s["workers"][w]
     x["fails"] = x.get("fails", 0) + 1
     if x["fails"] < 2:
-        return _("这次不算试错")
+        return ""
     x["on"] = False
     i = new_id(s, "I")
-    s["issues"][i] = {"id": i, "from": t["owner"], "scope": "dept", "to": "partner", "cc": [], "state": "open", "t": ts(),
-                      "text": _("{} 连着 {} 次没跑起来（{}），先停用。修好后 co.py worker {} on", x['name'], x['fails'], err, w), "source": str(RUNS / t["id"] / "log.txt")}
+    s["issues"][i] = {"id": i, "from": who, "scope": "dept", "to": "partner", "cc": [], "state": "open", "t": ts(),
+                      "text": _("{} 连着 {} 次没跑起来（{}），先停用。修好后 co.py worker {} on", x['name'], x['fails'], err, w), "source": str(logf)}
     return _("连着 {} 次，先停用 {}，{} 报给合伙人", x['fails'], w, i)
 
 
@@ -2831,21 +3066,10 @@ def cmd_run(a):
         print(_("""简报写好了：{}
 这台电脑没有 Gemini 的命令行（agy），只能用它的 App：用户允许操作电脑就打开它贴进去，否则请用户贴。结果存 {}，再 task submit""", out / 'brief.md', out / 'out.md'))
         return
-    env = {k: v for k, v in os.environ.items() if not re.search(r"^CLAUDE(?!_CONFIG_DIR)|^CODEX_(?!HOME)|^ANTIGRAVITY|^GEMINI_CLI|^CO_|TOKEN|SECRET|API_KEY|PASSWORD", k)}
     last = out / "out.md"
-    last.unlink(missing_ok=True)
     folder = str(Path(p["dir"]).expanduser())
     cmd, say, prints = ai.command(a.worker, folder, bool(t["paths"]), last, s["config"].get(a.worker + "_model", ""), a.timeout, text)
-    err, crashed = "", False
-    try:
-        with open(out / "log.txt", "w", encoding="utf-8") as lf, open(last if prints else os.devnull, "w", encoding="utf-8") as of:
-            r = subprocess.run(cmd, input=say, text=True, encoding="utf-8", cwd=folder, stdout=of if prints else lf, stderr=lf if prints else subprocess.STDOUT, env=env, timeout=a.timeout)
-        if r.returncode:
-            said = [x.strip() for f in (out / "log.txt", last) if f.exists() for x in f.read_text("utf-8", "replace").splitlines() if x.strip()]
-            crashed, err = True, _("{} 退出码 {}", who, r.returncode) + (_("：{}", said[-1][:200]) if said else "")
-    except subprocess.TimeoutExpired:
-        err = _("{} 跑了 {} 秒没完", who, a.timeout)
-    ans = last.read_text("utf-8").strip() if last.exists() else ""
+    err, crashed, ans = outside(cmd, say, prints, folder, last, out / "log.txt", a.timeout, who)
     with edit() as s:
         t = s["tasks"][a.id]
         if err or not ans:
@@ -3245,6 +3469,15 @@ def stale_manual(cmd):
     return _("手册改过了，你读的是旧的。先跑 {} manual 重读一遍，后面照新的办", ai.cli())
 
 
+def new_mail(cmd):
+    if not STATE.exists() or not session() or not (got := fresh_told(load())):
+        return ""
+    with edit() as s:
+        for i, x in fresh_told(s):
+            next(y for y in told(desk(s, i)) if y["id"] == x["id"])["seen"] = ts()
+    return "" if cmd in ("context", "flow") else _("上级有新的交办：{}", "；".join(f"{x['id']} {x['text']}" for _i, x in got)) + _("。看全部：{} context", ai.cli())
+
+
 def cmd_manual(a):
     """当前语言的手册。没建账本就先建，手册还用不上。"""
     s = load()
@@ -3273,7 +3506,11 @@ def as_head(s, n, name):
     out = [_("【你现在是「{}」的领导，编号 {}】规矩里写部门办的，都由你亲自办，别再派一个部门领导。命令里的 --as 写 {}", n["name"], n["id"], n["id"])]
     if not n.get("session"):
         out.append(_("你是上级派来的，问不到用户：要用户拿主意的，写成选择题带回去。办完回一句：结果是什么，有没有卡住的"))
+    if ai_of(s, n["id"]) != main_ai(s):
+        out.append(_("这个部门归 {} 负责，合伙人在 {} 里，互相发不了消息：它交办的在下面，你有事用 route 上报", ai.name(ai_of(s, n["id"])), ai.name(main_ai(s))))
     out.append(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里拆活、做、测、验收、查状态，都用 project tell 交给项目组"))
+    out += told_lines(s, n["id"])
+    out += [_("没处理的上报（issue <编号> --as {} --decision …）：", n["id"])] + [f"  {i['id']} {i['text']}（{i['source']}）" for i in rise] if (rise := [i for i in s["issues"].values() if i["state"] == "open" and i["to"] == n["id"]]) else []
     out.append(_("你管的项目：") + (_("、").join(_("{}「{}」（{}）", p["id"], p["name"], P_STATES[p["state"]]) for p in s["projects"].values() if p["dept"] == n["id"] and not p.get("end")) or _("没有")))
     return "\n".join(out)
 
@@ -3315,6 +3552,14 @@ def cmd_context(a):
     if ai.host() and s.get("host") != ai.host():
         with contextlib.suppress(Stop), edit() as s:
             pass
+    if split_up(s):
+        own = [n for n in s["org"].values() if n.get("ai") and n["status"] != "left"]
+        if boss_ai(s) != main_ai(s):
+            print(_("合伙人在 {}，这里是 {}。各管各的，用同一本账", ai.name(main_ai(s)), ai.name(boss_ai(s))))
+        for k in dict.fromkeys(n["ai"] for n in own):
+            print(_("归 {}：{}", ai.name(k), _("、").join(spot_name(s, n["id"]) for n in own if n["ai"] == k)))
+        if boss_ai(s) != main_ai(s):
+            print(_("别的都归合伙人那边，这里不动。要接哪一摊，用户说了才 give <岗位> --as <上级> --to {} --quote", boss_ai(s)))
     print(_("公司跑在：{}；外包：{}", ai.name(boss_ai(s)), _("、").join(ai.name(k) + ("" if ai.tool(k) else _("（没装命令行）")) for k in ai.NAMES if k != boss_ai(s) and s["workers"][k]["on"]) or _("没有")))
     print(_("看板：{}", BOARD))
     print(_("公告板：{}", BULLETIN))
@@ -3325,6 +3570,8 @@ def cmd_context(a):
         if me and n.get("session") == me and n["status"] != "left":
             print(_("这个对话的标题应该是：{}", chat_title(s, n["id"])))
             if n["level"] != "partner" and (x := skill_lines(s, n["id"])):
+                print(x)
+            for x in told_lines(s, n["id"]):
                 print(x)
     print(_("自动运行：{}；{}", _("开") if s['config']['autopilot'] else _("关"), usage_plan(s)['why']))
     print(_("项目 {} 个：", len(p)) + _("、").join(f"{v} {sum(1 for x in p.values() if x['state'] == k)}" for k, v in P_STATES.items()
@@ -3520,6 +3767,8 @@ def build():
     x = c("move", cmd_task_move, tk); x.add_argument("id"); as_(x); x.add_argument("--to", required=True, help=_("挪到哪个项目")); x.add_argument("--owner")
     x = c("brief", cmd_task_brief, tk); x.add_argument("id")
     x = c("next", cmd_next); x.add_argument("-n", type=int)
+    x = c("give", cmd_give); x.add_argument("ids", nargs="+"); as_(x); x.add_argument("--to", required=True, choices=list(ai.NAMES)); x.add_argument("--quote", default="")
+    x = c("call", cmd_call); x.add_argument("id"); x.add_argument("--task", action="append"); x.add_argument("--timeout", type=int, default=5400)
 
     mm = sub.add_parser("memory").add_subparsers(dest="sub", required=True)
     x = c("show", cmd_mem_show, mm); x.add_argument("id")
@@ -3582,8 +3831,9 @@ def main(argv=None):
     try:
         a.fn(a)
         with contextlib.suppress(OSError, ValueError, LookupError, Stop):
-            if x := stale_manual(a.cmd):
-                print("⚠️ " + x, file=sys.stderr)
+            for x in (stale_manual(a.cmd), new_mail(a.cmd)):
+                if x:
+                    print("⚠️ " + x, file=sys.stderr)
         return 0
     except Stop as e:
         print(f"✋ {e}", file=sys.stderr)

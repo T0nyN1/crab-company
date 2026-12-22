@@ -1,6 +1,9 @@
 # Running the company in another AI
 
-Whoever runs the company is the host. The host's subagents do the work and are called **in-house**; the other AIs are **outsourcing**, hired with `co.py run` (`workers.md`). There is one ledger: open it with ChatGPT today and Claude tomorrow, and it is the same company.
+There is one ledger: open it with ChatGPT today and Claude tomorrow, and it is the same company. Several AIs can work together in two ways:
+
+- **Outsourcing**: one task goes to another AI, the project stays with you (`co.py run`, see `workers.md`).
+- **Handing over a whole group**: a department, project group or team is run by another AI, and both sides work at the same time. See the next section.
 
 There is also one set of rules, and its tool names are Claude's. If you are not Claude, translate them with this table. "Ask the user" means you have no such tool: say exactly what to click, and never pretend it was done.
 
@@ -20,6 +23,16 @@ There is also one set of rules, and its tool names are Claude's. If you are not 
 - Chat ids: ChatGPT's are stored as `codex:id`. Drop the `codex:` when you use one. Gemini may not provide an id; then do not bind a role, and carry on from `project.md` and the memory.
 - Each AI can only message its own chats. If an old chat belongs to another AI, hand it over there; `chat next` reminds you.
 - Quotas are counted separately under one stop line. When the host reaches it, only outsourced work goes out; when an outsourced AI reaches it, it gets no more work.
+
+## Handing a whole group to another AI
+Every department, project group and team can be given to an AI, and everyone below follows. Whatever is not assigned stays with the partner.
+
+1. When the user says "use ChatGPT for this project": `co.py give <role…> --as <manager> --to codex --quote "their words"`. "Run by" on the board's project and people pages does the same. Private projects stay behind; work in progress has to finish first.
+2. The board gets a to-do. The user clicks "Open in ChatGPT", and once that chat is on duty it runs the group. Opening this skill over there and naming the part to take over works too: `bind --id <role> --quote "their words"`.
+3. Whoever runs a group does its work, reviews it and pays with its own quota. Each AI touches only its own part; the script blocks the rest.
+4. **The two sides cannot message each other, so words go through the ledger.** Managers hand work down with `project tell` (for departments too), and the other side sees it whenever it runs a company command. Reports go up with `route`.
+5. **Each AI has its own shift**, with its own lock, and they can run at the same time. If nobody is on shift over there, the partner's shift calls for it: run `co.py call <project>` in the background, as `next` prints. It wakes that AI's command line as the lead and prints the last few lines when done. It can only write to the project folder and `CrabProjects`, and anything that needs extra approval fails. ChatGPT and Claude can be woken this way; Gemini needs a chat the user keeps open.
+6. To take it back, run `give` again with `--to` set to the partner's AI. To move the partner itself, open a chat over there and run `bind --id partner --replace --quote "their words"`.
 
 ## Allow first
 The first time, these will ask for approval or simply fail. Explain why each is needed, change settings only after the user agrees, and never use options that skip approvals.

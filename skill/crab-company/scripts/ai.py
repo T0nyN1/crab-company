@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from lang import Words, _
@@ -44,19 +45,19 @@ def name(k):
     return NAMES.get(k) or _("这个 AI")
 
 
-def base():
-    """这个 skill 在哪，写进提示词里给别的对话用。先用装好的链接；没装就用脚本真正在的地方。"""
+def base(k=""):
+    """这个 skill 在哪，写进提示词里给别的对话用；k 是给哪家看，不写就是自己这家。先用装好的链接；没装就用脚本真正在的地方。"""
     p, home = Path(sys.argv[0] or ".").expanduser().absolute(), Path.home()
-    if f"/skills/{SKILL}/scripts/" in p.as_posix():
+    if f"/skills/{SKILL}/scripts/" in p.as_posix() and k in ("", host()):
         d = p.parents[1]
     else:
-        spots = [LINKS[host()]] if host() in LINKS else [*LINKS.values()]
+        spots = [LINKS[k or host()]] if (k or host()) in LINKS else [*LINKS.values()]
         d = next((home / x / SKILL for x in spots if (home / x / SKILL).exists()), Path(__file__).resolve().parents[1])
     return f"~/{d.relative_to(home).as_posix()}" if home in d.parents else str(d)
 
 
-def cli():
-    return f"python3 {base()}/scripts/co.py"
+def cli(k=""):
+    return f"python3 {base(k)}/scripts/co.py"
 
 
 # ---------- 对话 ----------
@@ -93,6 +94,26 @@ def command(who, folder, write, last, model, seconds, text):
         return [exe, "-p", "--output-format", "text", "--no-session-persistence", "--strict-mcp-config", *pick("--model"), "--permission-mode", "acceptEdits" if write else "default",
                 "--tools", "Read,Grep,Glob" + (",Edit,Write" if write else "")], text, True
     return [exe, "-p", text, "--output-format", "text", *pick("--model"), "--mode", "accept-edits" if write else "plan", "--print-timeout", f"{seconds}s"], "", True
+
+
+def can_lead(who):
+    """能不能从别家的对话里把它叫起来，当一个组的负责人。要能跑命令，又不用人在旁边点同意。"""
+    return who in ("codex", "claude") and bool(tool(who))
+
+
+def lead(who, folder, more, last, model, thread, text):
+    """请另一家来当负责人的命令。返回的和 command 一样。能跑命令，只能写项目文件夹和公司的文件夹；要额外批准的一律不成，不跳过审批。"""
+    exe = tool(who) or TOOLS[who]
+    pick = lambda flag: [flag, model] if model else []
+    if who == "codex":
+        return [exe, "exec", "-s", "workspace-write", "-C", folder, "--add-dir", more, *pick("-m"), "--skip-git-repo-check", "--color", "never", "-o", str(last), *(["resume", thread] if thread else []), "-"], text, False
+    return [exe, "-p", "--output-format", "text", *pick("--model"), "--permission-mode", "acceptEdits", "--add-dir", more, "--allowedTools", f"Bash({cli('claude')}:*)"], text, True
+
+
+def busy(who, thread, minutes=10):
+    """那边的对话是不是正用着：记录刚写过就算。两头同时往一个对话里写会乱。"""
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    return who == "codex" and bool(thread) and any(time.time() - f.stat().st_mtime < minutes * 60 for f in home.glob(f"sessions/*/*/*/*{thread}.jsonl"))
 
 
 def ask_codex(seconds=20):

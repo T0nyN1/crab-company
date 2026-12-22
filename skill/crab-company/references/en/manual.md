@@ -21,6 +21,7 @@ When you send a subagent as a department head to start, hand over or wrap up a p
 | Opening or naming a chat, handing over, finding or taking in old chats | `references/en/chats.md` |
 | Which skill a department or project should use: attach, swap, stop | `references/en/skills.md` |
 | Hiring another AI, adding a new one, Duet | `references/en/workers.md` |
+| Handing a whole department or project group to another AI, several AIs working at once | `references/en/hosts.md`, "Handing a whole group to another AI" |
 | You are not Claude: tool names, what to allow first, installing the guard | `references/en/hosts.md` |
 | A message from Duet, or looking for new things in mail or Slack | `references/en/duet.md` |
 | First run, turning on auto-run, making the guard cover every chat | `references/en/setup.md` |
@@ -78,7 +79,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `issue <id> --as --decision` | Decide on a report |
 | `project add\|check\|approve\|set` | From idea to approval, see intake.md |
 | `project dissolve\|close\|restore` | Stop, wrap up (archive, give up, take out) and restore. **Only the department head runs these**; `close` with `--look` changes nothing. See section 4 of intake.md |
-| `project tell <id> --as <manager> --text` | Hand something over: only the result you want. The lead answers with the same command plus `--done <handover id>` |
+| `project tell <project\|department> --as <manager> --text` | Hand something over: only the result you want. Whoever takes it answers with the same command plus `--done <handover id>` |
 | `project brief <id> [--task T001]` | What a lead reads first: handovers, open tasks, the people in the group, how to run this round |
 | `project set <id> --as --icon --cover` | Change the icon or cover on the board, see intake.md |
 | `project move <id…> --as <shared superior> --to <department>` | Move one or more projects to another department. Team, chats and tasks go along; department skills become the new department's |
@@ -92,5 +93,6 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `usage --used 15 --resets <ISO time>` | Record usage, work out how many jobs can run now |
 | `tick begin\|end` | Lock a shift, hand it over |
 | `run claude\|codex\|gemini <task>` `worker codex on\|off` | Hire an outside AI; switch one off or on |
+| `give <role…> --as <manager> --to claude\|codex\|gemini --quote` `call <role>` | Hand a department, project group or team to another AI; wake that AI's lead from here for one round. See hosts.md |
 | `grant add\|use` `site` | One-time permissions, websites that may be used |
 | `config <key> <value> --quote` | Change settings: cap, concurrency, max_attempts, autopilot, codex_model, lang and more |

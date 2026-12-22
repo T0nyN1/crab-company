@@ -32,6 +32,7 @@ from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import ai  # noqa: E402
 from lang import _, langs  # noqa: E402
 MINE = ("app.py", "co.py", "ai.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
 OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv", ".gif", ".svg", ".mp4", ".mov", ".mp3", ".wav", ".m4a"}
@@ -68,6 +69,8 @@ def do(s, k, text):
     pid = k[2:]
     if k.startswith("P-") and pid in s["projects"] and turn:
         return co_run("project", "set", pid, "--as", "partner", "--auto", turn, quote)
+    if k.startswith("H-") and (to := next((x for x, n in ai.NAMES.items() if text.endswith(" " + n)), "")):
+        return co_run("give", pid, "--as", "partner", "--to", to, quote)
     if m := re.fullmatch(r"K([-+])(.+)@([^@]+)", k):
         return co_run("skill", "use" if m[1] == "+" else "stop", m[2], "--as", "partner", "--at", m[3])
     if m := re.fullmatch(r"K([01]):(.+)", k):

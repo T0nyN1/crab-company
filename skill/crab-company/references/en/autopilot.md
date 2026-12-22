@@ -10,6 +10,7 @@ While there is quota and something to do, keep going and do not stop to ask. Onl
 4. **Call the leads** on the `co.py next` list, one per project, together where possible. The shift only calls people and shares out quota. It does not assign staff and does not look at the results. Do what the line under each entry says:
    - The lead has no chat of its own: send a subagent as the lead and let it run `project brief <project> --task …`.
    - The lead has its own chat: send it a message asking it to run that.
+   - Run by another AI: run the `co.py call <project>` it prints in the background. An AI that is on its own shift is not listed.
    - Not approved yet: hire a researcher (a subagent) and let it start and hand in the task itself.
 5. A lead comes back with four lines: what got done, where it stopped, what waits for the user, what a manager must decide. Do not check the first two, the ledger has them; see that the last two are posted. If it says it has nobody to review, call someone for it with the exact words it gives you. Do not review it yourself.
 6. When everyone on the list has been called and `tick begin` said old chats still need handing over, run `co.py chat next` once, see `chats.md`. Go back to step 1. Check usage in every round.

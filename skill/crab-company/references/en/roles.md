@@ -23,6 +23,8 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 **If the lead has no chat of its own**: send a subagent as the lead and let it run `project brief <project>`. The whole round happens there and you only get its last few lines. Do not take the tasks it splits back to do yourself, and do not check it all again.
 
+**If a department or project group is run by another AI**: the duties are the same, but a chat or background run of that AI holds the role, and words go through the ledger. See `hosts.md`, "Handing a whole group to another AI".
+
 You can only hire and let go your own direct reports; the script blocks anything else. To say something about someone else's people, `route` it to their manager.
 
 ## Who decides (reports)
