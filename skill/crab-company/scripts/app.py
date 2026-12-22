@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import shutil
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -176,6 +177,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, {"msg": "没有这个"})
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        """自带的写法会反查本机域名，有的 Mac 上要等几十秒。这里用不到那个名字，跳过。"""
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 def already(port, home):
     """这个端口上是不是已经开着同一本账的看板。"""
     try:
@@ -217,7 +225,7 @@ def main():
         return print(f"READY http://127.0.0.1:{port}/", flush=True)
     for q in (port, port + 1, port + 2, 0):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", q), Handler)
+            srv = Server(("127.0.0.1", q), Handler)
             break
         except OSError:
             continue

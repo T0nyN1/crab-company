@@ -818,6 +818,11 @@ class App(Base):
     def do(self, d):
         return json.loads(self.req("do", d, X_Co=self.token)[1])
 
+    def test_start_skips_host_name_lookup(self):
+        import app
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("不该反查")):
+            app.Server(("127.0.0.1", 0), app.Handler).server_close()
+
     def test_reason_reaches_whoever_redoes_it(self):
         t = self.task(judge="user"); self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f")
         k = co.load()["tasks"][t]["ask"]
