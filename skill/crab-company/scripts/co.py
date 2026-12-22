@@ -2420,25 +2420,45 @@ def site_of(s, x):
     return ".".join(b[-3:] if len(b) > 2 and len(b[-1]) == 2 and b[-2] in ("com", "co", "net", "org", "edu", "gov") else b[-2:])
 
 
-def login_text(x):
+def in_app(x):
+    """登录在 App 自带的浏览器里。那里的登录各个对话不一定通用，所以要记住是哪个对话。"""
+    return x["where"] in ("内置浏览器", lang.table("en").get("内置浏览器"))
+
+
+def login_at(s, x):
+    """登录在哪儿，说给人听。"""
+    if not in_app(x) or not x.get("chat"):
+        return x["where"]
+    who = next((o["name"] for o in s["org"].values() if o.get("session") == x["chat"]), "")
+    return _("「{}」那个对话的内置浏览器", who) if who else _("对话 {} 的内置浏览器", x["chat"])
+
+
+def login_elsewhere(x):
+    """登录在别的对话里，自己这边看不到。"""
+    return bool(in_app(x) and x.get("chat") and session() and x["chat"] != session())
+
+
+def login_text(s, x):
     if x["state"] == "down":
         return _("{} 要登录，{} 在等用户。别打开登录页，用到它的活先放着", x['site'], x['ask'])
     if x["state"] == "said":
-        return _("{}：用户 {} 说登录好了。去{}看一眼，真好了就 login ok", x['site'], x['t'], x['where'])
-    return _("{}：{} 确认过是登录着的，在{}", x['site'], x['t'], x['where'])
+        if login_elsewhere(x):
+            return _("{}：用户 {} 说登录好了，在{}。请那个对话看一眼，真好了由它 login ok", x['site'], x['t'], login_at(s, x))
+        return _("{}：用户 {} 说登录好了。去{}看一眼，真好了就 login ok", x['site'], x['t'], login_at(s, x))
+    return _("{}：{} 确认过是登录着的，在{}", x['site'], x['t'], login_at(s, x)) + (_("。你这边没登录的话，把要办的发给那个对话办，别请用户再登录一次") if login_elsewhere(x) else "")
 
 
 def login_lines(s):
-    return [login_text(x) for x in s["logins"].values() if x["state"] != "ok"]
+    return [login_text(s, x) for x in s["logins"].values() if x["state"] != "ok"]
 
 
 def cmd_login_show(a):
     s = load()
     if a.site:
         x = s["logins"].get(site_of(s, a.site))
-        print(login_text(x) if x else _("没有记录。先看一眼登录着没有，再 login ok 或 login need"))
+        print(login_text(s, x) if x else _("没有记录。先看一眼登录着没有，再 login ok 或 login need"))
     else:
-        print("\n".join(login_text(x) for x in s["logins"].values()) or _("还没有记录"))
+        print("\n".join(login_text(s, x) for x in s["logins"].values()) or _("还没有记录"))
 
 
 def cmd_login_need(a):
@@ -2447,14 +2467,24 @@ def cmd_login_need(a):
         act_as(s, a.as_)
         d = site_of(s, a.site)
         x = s["logins"].setdefault(d, {"site": d, "state": "", "where": a.where or _("内置浏览器"), "ask": "", "t": "", "wait": []})
+        moved = []
+        if a.move:  # 换个对话或换个浏览器登录：原来那条待办收掉，等着的活带过来
+            old = s["asks"].get(x["ask"], {})
+            if old.get("state") == "open":
+                old.update(state="done", answer=_("换个地方登录"), quote="", done=ts())
+                moved = old["tasks"]
+            x.update(where=a.where or x["where"], chat="", ask="")
         if a.where and a.where != x["where"]:
-            raise Stop(2, _("{} 固定在{}登录。换一个浏览器，用户就得多登录一次", d, x['where']))
+            raise Stop(2, _("{} 固定在{}登录。换一个浏览器，用户就得多登录一次。用户同意换的，加 --move", d, x['where']))
+        if x["state"] in ("ok", "said") and login_elsewhere(x):
+            raise Stop(2, _("{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。非在你这里办不可、用户也同意再登录一次的，加 --move", d, login_at(s, x)))
         first = s["asks"].get(x["ask"], {}).get("state") != "open"
         if first:
-            inside = x["where"] in ("内置浏览器", lang.table("en").get("内置浏览器"))  # 登录页开在这个对话里；别的浏览器就直接去那个网站
+            x["chat"] = session() if in_app(x) else ""  # 登录页开在这个对话里；别的浏览器就直接去那个网站
             page = re.split(r"[?#]", a.site)[0] if re.match(r"https?://", a.site) else f"https://{d}"
-            x["ask"] = make_ask(s, "self", _("登录 {}（在{}里）。登录这一次，所有对话都能接着用", d, x['where']), _("{}发现登录过期", s['org'][a.as_]['name']), "now",
-                                link=a.link or (chat_url(session()) if inside else page), login=d, by=a.as_)
+            x["ask"] = make_ask(s, "self", _("登录 {}（在{}里）。用到它的事都由这个对话办，不用去别的对话再登录", d, login_at(s, x)) if in_app(x) else _("登录 {}（在{}里）。登录这一次，所有对话都能接着用", d, x['where']), _("{}发现登录过期", s['org'][a.as_]['name']), "now",
+                                link=a.link or (chat_url(session()) if in_app(x) else page), login=d, by=a.as_)
+            s["asks"][x["ask"]]["tasks"] += moved
             log(s, a.as_, _("{} 登录过期，{} 等用户登录", d, x['ask']))
         x.update(state="down", t=ts())
         k = s["asks"][x["ask"]]
@@ -2471,7 +2501,7 @@ def cmd_login_need(a):
             if i not in k["tasks"]:
                 k["tasks"].append(i)
     print(_("{}：你是第一个发现的。在{}把登录页打开一次，停在那里等用户，别的对话不会再开", k['id'], x['where']) if first else
-          _("{} 已经在等用户登录了。别打开登录页，转去做别的", k['id']))
+          _("{} 已经在等用户登录了。别打开登录页，转去做别的", k['id']) + (_("。登录好以后，把要办的发给登录着的那个对话") if login_elsewhere(x) else ""))
 
 
 def cmd_login_ok(a):
@@ -2488,8 +2518,10 @@ def cmd_login_ok(a):
             if s["tasks"][i]["state"] == "waiting":
                 s["tasks"][i]["state"] = "todo"
         others = [w for w in x["wait"] if w != me]
-        x.update(state="ok", t=ts(), wait=[])
-    print(_("记下了") + (_("。这些对话也在等，告诉它们可以接着做：{}", _("、").join(others)) if others else ""))
+        x.update(state="ok", t=ts(), wait=[], chat=(me or x.get("chat", "")) if in_app(x) else "")
+        here = in_app(x)
+    print((_("记下了，用到 {} 的活以后都由这个对话办", d) if here else _("记下了"))
+          + ((_("。这些对话也在等，告诉它们把要办的发到这里：{}", _("、").join(others)) if here else _("。这些对话也在等，告诉它们可以接着做：{}", _("、").join(others))) if others else ""))
 
 
 def cmd_site(a):
@@ -2885,7 +2917,7 @@ def build():
 
     lg = sub.add_parser("login").add_subparsers(dest="sub", required=True)
     x = c("show", cmd_login_show, lg); x.add_argument("site", nargs="?")
-    x = c("need", cmd_login_need, lg); x.add_argument("site"); as_(x); x.add_argument("--task", action="append"); x.add_argument("--where"); x.add_argument("--link")
+    x = c("need", cmd_login_need, lg); x.add_argument("site"); as_(x); x.add_argument("--task", action="append"); x.add_argument("--where"); x.add_argument("--link"); x.add_argument("--move", action="store_true", help=_("换到这个对话或 --where 写的浏览器登录，用户要多登录一次，先问过用户"))
     x = c("ok", cmd_login_ok, lg); x.add_argument("site"); as_(x)
 
     ak = sub.add_parser("ask").add_subparsers(dest="sub", required=True)

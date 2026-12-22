@@ -915,9 +915,9 @@ class Lang(Base):
 
 
 class Login(Base):
-    def need(self, sid, *a, code=0):
+    def need(self, sid, *a, code=0, who="game"):
         self.as_session(sid)
-        return self.run_("login", "need", "https://member.example.com/x", "--as", "game", *a, code=code)
+        return self.run_("login", "need", "https://member.example.com/x", "--as", who, *a, code=code)
 
     def test_many_chats_one_login(self):
         self.firm(); a, b = self.task(path="a"), self.task(path="b")
@@ -930,9 +930,8 @@ class Login(Base):
         self.assertEqual((s["tasks"][a]["state"], s["tasks"][a]["attempts"]), ("waiting", 0))
         self.assertIn("别打开登录页", self.run_("login", "show", "www.example.com")); self.assertIn("要登录", self.run_("context"))
         self.need("S4", "--where", "Chrome", code=2)                                       # 换浏览器就得多登录一次
-        out = self.run_("login", "ok", "example.com", "--as", "game")
-        for sid in ("S1", "S2", "S3"):
-            self.assertIn(sid, out)
+        self.as_session("S1"); out = self.run_("login", "ok", "example.com", "--as", "game")
+        self.assertIn("发到这里：S2、S3", out)
         s = co.load()
         self.assertEqual((s["asks"]["A001"]["state"], s["tasks"][a]["state"], s["tasks"][b]["state"]), ("done", "todo", "todo"))
         self.assertNotIn("要登录", self.run_("context"))
@@ -946,7 +945,19 @@ class Login(Base):
         self.firm(); self.need("S1"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
         self.run_("ask", "answer", "A001", "--quote", "办好了")
         self.assertIn("看一眼", self.run_("login", "show", "example.com"))
-        self.assertIn("第一个", self.need("S2")); self.assertEqual(len(co.load()["asks"]), 2)  # 其实没登录上，再请一次
+        self.assertIn("由它来跑", self.need("S2", code=2)); self.assertIn("第一个", self.need("S1")); self.assertEqual(len(co.load()["asks"]), 2)  # 只有开着登录页的那个对话看得出没登录上，由它再请一次
+
+    def test_sign_in_stays_with_the_chat_that_has_it(self):
+        self.firm(); y, z = self.task(), self.task(path="z"); self.run_("hire", "--as", "partner", "--id", "pub", "--name", "发布部", "--level", "dept", "--kind", "role", "--brief", "x")
+        with co.edit() as s:
+            s["org"]["pub"]["session"] = "local_pub"
+        self.need("local_pub", who="pub"); k = co.load()["asks"]["A001"]; self.assertIn("「发布部」那个对话", k["title"]); self.assertNotIn("所有对话", k["title"])
+        self.assertIn("发给登录着的那个对话", self.need("local_b", "--task", y))
+        self.as_session("local_pub"); self.run_("login", "ok", "example.com", "--as", "pub"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com"))
+        o = self.need("local_b", code=2); self.assertIn("「发布部」", o); self.assertEqual(len(co.load()["asks"]), 1); self.assertIn("发给那个对话办", self.run_("login", "show", "example.com"))     # 不再请用户登录第二次
+        self.need("local_pub", "--task", z, who="pub"); self.need("local_b", "--where", "Chrome", "--move"); s = co.load(); a, b = s["asks"]["A002"], s["asks"]["A003"]                       # 用户同意换到 Chrome：旧的收掉，等着的活跟过来
+        self.assertEqual((a["state"], b["state"], b["tasks"], b["link"]), ("done", "open", a["tasks"], "https://member.example.com/x")); self.assertIn("所有对话", b["title"])
+        self.as_session("local_b"); self.run_("login", "ok", "example.com", "--as", "game"); self.as_session("local_c"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com")); self.need("local_c")  # Chrome 里的谁都看得到
 
 
 class Usage(Base):

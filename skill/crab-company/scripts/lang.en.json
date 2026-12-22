@@ -347,7 +347,6 @@
  "没有能用的授权（用过了、过期了、网站或对话不对），要重新问用户": "No permission to use (already used, expired, or the wrong website or chat). Ask the user again",
  "没有记录。先看一眼登录着没有，再 login ok 或 login need": "No record. Check whether it is signed in, then login ok or login need",
  "还没有记录": "No records yet",
- "{} 固定在{}登录。换一个浏览器，用户就得多登录一次": "{0} is always signed in through {1}. Another browser would make the user sign in again",
  "登录 {}（在{}里）。登录这一次，所有对话都能接着用": "Sign in to {0} (in {1}). Do it once and every chat can carry on",
  "{}发现登录过期": "{0} found the sign-in expired",
  "{} 登录过期，{} 等用户登录": "{0} sign-in expired, {1} waits for the user",
@@ -998,5 +997,17 @@
  "改好了。只许动：{}": "Changed. May touch: {}",
  "整个项目文件夹": "the whole project folder",
  "能改的文件或文件夹，可以写几个；. 是整个项目，不写就是只看不改": "file or folder it may change, can be repeated; . is the whole project; without it the task is read-only",
- "能改的文件或文件夹，可以写几个，会换掉原来写的": "file or folder it may change, can be repeated; replaces what was there"
+ "能改的文件或文件夹，可以写几个，会换掉原来写的": "file or folder it may change, can be repeated; replaces what was there",
+ "「{}」那个对话的内置浏览器": "the built-in browser of the chat “{}”",
+ "对话 {} 的内置浏览器": "the built-in browser of chat {}",
+ "{}：用户 {} 说登录好了，在{}。请那个对话看一眼，真好了由它 login ok": "{0}: the user said at {1} it is signed in, in {2}. Ask that chat to check; if it really is, that chat runs login ok",
+ "。你这边没登录的话，把要办的发给那个对话办，别请用户再登录一次": ". If it is not signed in on your side, send the work to that chat; do not ask the user to sign in again",
+ "换个地方登录": "signing in somewhere else",
+ "{} 固定在{}登录。换一个浏览器，用户就得多登录一次。用户同意换的，加 --move": "{} is always signed in with {}. Another browser would cost the user one more sign-in. If the user agreed to switch, add --move",
+ "{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。非在你这里办不可、用户也同意再登录一次的，加 --move": "{} is signed in in {}; not being signed in on your side does not mean it expired. Send the work to that chat. If it really expired there, that chat runs login need. If it has to be done in yours and the user agreed to sign in once more, add --move",
+ "登录 {}（在{}里）。用到它的事都由这个对话办，不用去别的对话再登录": "Sign in to {0} (in {1}). That chat then does everything that needs it, so you need not sign in in others",
+ "。登录好以后，把要办的发给登录着的那个对话": ". Once it is signed in, send your work to the chat that has the sign-in",
+ "记下了，用到 {} 的活以后都由这个对话办": "Noted. Work that needs {} is done in this chat from now on",
+ "。这些对话也在等，告诉它们把要办的发到这里：{}": ". These chats were waiting too; tell them to send their work here: {}",
+ "换到这个对话或 --where 写的浏览器登录，用户要多登录一次，先问过用户": "sign in in this chat, or in the browser given with --where; costs the user one more sign-in, so ask first"
 }
