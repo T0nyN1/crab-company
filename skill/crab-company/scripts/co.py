@@ -838,7 +838,7 @@ def ready_ask(s):
         if k:
             k.update(state="done", answer=_("都删了"), quote="", done=ts())
         return
-    new = dict(title=_("{} 个旧对话已经交接完，可以删了，能腾出本机空间。在侧边栏搜「可删除」自己删；或者跟合伙人说一声，由它列好名单等你确认", len(rs)),
+    new = dict(title=_("{} 个旧对话用不着了，可以删，能腾出本机空间。在侧边栏搜「可删除」自己删；或者跟合伙人说一声，由它列好名单等你确认", len(rs)),
                source=_("、").join(past_title(s, n["id"], x) for n, x in rs[:3]) + (_(" 等 {} 个", len(rs)) if len(rs) > 3 else ""))
     if k:
         k.update(new)
@@ -1327,13 +1327,123 @@ def cmd_project_move(a):
         print(_("这些负责人有自己的对话，告诉它们重新看一遍 context：{}", _("、").join(chats)))
 
 
+ENDS = ("pack", "drop", "keep", "stay")  # 解散以后怎么收尾：归档、放弃、移出公司、挽留
+
+
+def end_options(p):
+    """[(怎么收尾, 给用户看的说法)]。要移走哪个文件夹、多大，写在选项里，用户点的就是它。"""
+    d = Path(p["dir"]).expanduser() if p["dir"] else None
+    out = [("keep", _("移出公司：文件原样不动，看板上不再出现")), ("stay", _("挽留，再试一次"))]
+    if not d or not fenced(d) and not d.is_dir():
+        return [("drop", _("放弃：从看板上撤掉")), *out]
+    import wrapup
+    n = "" if fenced(d) else sh(["du", "-sk", str(d)], 20).split("\t")[0]
+    w = _("「{}」", d.name) + (_("（{}）", wrapup.human(int(n) * 1024)) if n.isdigit() else "")
+    return [("pack", _("归档：源码打包留着，原文件夹{}移到废纸篓", w)), ("drop", _("放弃：文件夹{}移到废纸篓，从看板上撤掉", w)), *out]
+
+
+def end(s, p, how, extra=()):
+    """用户定了怎么收尾：撤掉项目组，待办和对话一起了结。文件夹由 tidy 收拾。"""
+    p["end"], p["extra"] = how, list(extra)
+    for i in p.get("team") or subtree(s, p["id"]):
+        n = s["org"][i]
+        n["status"] = "left"
+        if how == "keep":  # 用户自己接着用，对话不算顾问
+            n["session"] = ""
+        elif n.get("session"):
+            retire(n)
+        for x in n.get("past", []) if how == "drop" else []:
+            if x["state"] in ("", "asked", "handed") and not x["keep"]:
+                x["state"] = "ready"  # 项目都不要了，不用写交接
+    for k in s["asks"].values():
+        if k["state"] == "open" and k["project"] == p["id"]:
+            k.update(state="done", answer=_("项目结束了"), quote="", done=ts())
+    log(s, "user", {"pack": _("「{}」归档了", p["name"]), "drop": _("「{}」放弃了", p["name"]), "keep": _("「{}」移出公司，文件没动", p["name"])}[how], True)
+
+
+def revive(s, p):
+    p["state"] = p.pop("was", "active")
+    p["auto"], p["replan"] = p.pop("was_auto", False), True  # 先想清楚这次换什么做法，再接着干
+    for i in p.pop("team", [p["id"]]):
+        s["org"][i]["status"] = "on"
+    for t in s["tasks"].values():
+        if t["project"] == p["id"] and t["state"] == "dropped" and "was" in t:
+            t["state"] = t.pop("was")
+
+
+def untidy(s):
+    """用户定了收尾，文件夹还没收拾完的。"""
+    return [p for p in s["projects"].values() if p.get("end") in ("pack", "drop") and not p.get("gone")]
+
+
+def tidy(pid):
+    """照用户定的收尾收拾文件夹：归档的先打包、验过再移走，放弃的直接移走。只进废纸篓。返回一句话。"""
+    import wrapup
+    s = load()
+    p = s["projects"][pid]
+    how, d, got = p["end"], Path(p["dir"]).expanduser() if p["dir"] else None, ""
+    if how not in ("pack", "drop") or p.get("gone"):
+        return ""
+    if os.environ.get("CO_NO_FILES"):
+        return _("这是演示，没有动文件")
+    try:
+        gone = {"t": ts(), "from": str(d or ""), "size": 0}
+        if d and d.is_dir():
+            keep = [(_("公司的账本"), ROOT), (_("这个 skill"), SCRIPT.parent)] + [(_("「{}」", x["name"]), x["dir"]) for x in s["projects"].values() if x["id"] != pid and x["dir"] and x.get("end") not in ("pack", "drop")]
+            if why := wrapup.unsafe(d, keep):
+                raise wrapup.Bad(why)
+            if how == "pack":
+                f = Path(p["pack"]["file"]) if p.get("pack") else ROOT / "archive" / f"{pid}-{now():%Y-%m-%d}.zip"
+                head = [p["name"], _("原来在：{}", d), _("归档时间：{}", ts()), _("结束的理由：{}", (p.get("archived") or {}).get("reason", "")), _("目标：{}", p["goal"])]
+                box = {**wrapup.pack(d, f, head, p.get("extra", [])), "t": ts()}
+                with edit() as s:
+                    s["projects"][pid]["pack"] = box
+                got = _("打包好了：{}（{}，{} 个文件）。", f, wrapup.human(box["size"]), box["n"])
+                if box["left"]:
+                    got += _("没带上 {}：{}。", wrapup.human(box["left_size"]), _("、").join(r for r, _n in box["left"][:5]))
+            gone["size"] = wrapup.weigh(d)
+            wrapup.trash(d)
+            got += _("{} 移到废纸篓了，清空之前还能放回来", d)
+        else:
+            got = _("本机没有它的文件夹，只从看板上撤掉了")
+        mine = ROOT / "projects" / pid
+        if how == "drop" and mine.is_dir():
+            wrapup.trash(mine)
+    except (wrapup.Bad, OSError) as e:
+        with edit() as s:
+            s["projects"][pid]["stuck"] = str(e)
+        raise Stop(2, _("{}还没收拾完：{}。账本已经记下，处理好以后跑 {} project close {} --as {}", got, e, ai.cli(), pid, p["dept"]))
+    with edit() as s:
+        p = s["projects"][pid]
+        p.pop("stuck", None)
+        p["gone"], p["dir"] = gone, ""
+    return got
+
+
+def tidy_now(p):
+    """看板 app 里点的：打包可能要几分钟，放到后台做；碰不了的文件夹留给合伙人。"""
+    if not os.environ.get("CO_APP") or os.environ.get("CO_NO_FILES"):
+        return tidy(p["id"])
+    if p["dir"] and fenced(p["dir"]):
+        return ""
+    subprocess.Popen([sys.executable, "-B", str(SCRIPT), "project", "close", p["id"], "--as", p["dept"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return ""
+
+
 def cmd_dissolve(a):
-    """解散 = 停工 + 归档。不删任何文件和对话，用户随时能挽留。"""
+    """解散 = 停工。文件怎么收尾由用户定；用户已经说了的，带 --how 和 --quote 一次办完。"""
+    if a.quote is not None:
+        need_quote(a.quote, _("收尾"))
+        if not a.how:
+            raise Stop(2, _("写明怎么收尾：--how pack|drop|keep"))
+    o = [] if a.quote else end_options(proj(load(), a.id))
     with edit() as s:
         p = proj(s, a.id)
         act_as(s, a.as_)
         if a.as_ != p["dept"]:
             raise Stop(4, _("解散由 {} 定；你可以 route --scope project 把理由报上去", p['dept']))
+        if p["state"] == "archived":
+            raise Stop(2, _("已经解散了。用户定了怎么收尾，就用 project close"))
         was_auto = p["auto"]
         p["was"], p["state"], p["auto"] = p["state"], "archived", False
         p["archived"] = {"t": ts(), "reason": a.reason}
@@ -1346,10 +1456,68 @@ def cmd_dissolve(a):
         for i in s["issues"].values():
             if i["state"] == "open" and under(s, i["from"], a.id):
                 i.update(state="closed", decision=_("项目解散了：{}", a.reason), closed=ts())
-        k = make_ask(s, "choice", _("「{}」解散了：{}", p['name'], a.reason), a.source or p["dir"], "later", project=a.id, dissolve=True,
-                     options=[_("同意归档"), _("挽留，再试一次")])
         log(s, a.as_, _("解散「{}」：{}", p['name'], a.reason), True)
-    print(_("已停工归档，文件都在 {}。{} 告诉用户，可以挽留", p['dir'] or _("原处"), k))
+        if a.quote:
+            p["said_end"] = a.quote
+            end(s, p, a.how, a.keep_file or [])
+        else:
+            k = make_ask(s, "choice", _("「{}」解散了：{}", p['name'], a.reason), a.source or p["dir"], "later", project=a.id, dissolve=True,
+                         options=[x for _k, x in o], ends=[x for x, _t in o], best=dict(o).get(a.how, ""))
+    if a.quote:
+        return print(tidy_now(p) or _("办好了"))
+    print(_("已停工，文件都没动，在 {}。{} 请用户定：归档、放弃、移出公司，还是挽留", p['dir'] or _("原处"), k))
+
+
+def cmd_project_close(a):
+    """已经解散的项目收尾：用户说了怎么办就照办；没收拾完的接着收拾。"""
+    if a.how:
+        need_quote(a.quote, _("收尾"))
+    with edit() as s:
+        p = proj(s, a.id)
+        act_as(s, a.as_)
+        if a.as_ != p["dept"] and a.as_ not in ancestors(s, p["dept"]):
+            raise Stop(4, _("收尾由 {} 办", p["dept"]))
+        if p["state"] != "archived":
+            raise Stop(2, _("先解散：project dissolve"))
+        if p.get("gone"):
+            raise Stop(2, _("已经收完了"))
+        if a.how:
+            p["said_end"] = a.quote
+            end(s, p, a.how, a.keep_file or [])
+        elif not p.get("end"):
+            raise Stop(3, _("还没定怎么收尾，先问用户：归档、放弃，还是移出公司") + "\n" + "\n".join(f"  --how {k}  {x}" for k, x in end_options(p) if k != "stay"))
+    print(tidy(a.id) or _("办好了"))
+
+
+def cmd_project_restore(a):
+    """收过尾的项目又要用：归档的解压回原处，项目组回来。"""
+    import wrapup
+    need_quote(a.quote, _("恢复项目"))
+    p = proj(load(), a.id)
+    if p["state"] != "archived":
+        raise Stop(2, _("它没有解散，不用恢复"))
+    to = Path(a.dir).expanduser() if a.dir else Path(p["gone"]["from"]) if (p.get("gone") or {}).get("from") else None
+    act_as(load(), a.as_)
+    if a.as_ != p["dept"] and a.as_ not in ancestors(load(), p["dept"]):
+        raise Stop(4, _("收尾由 {} 办", p["dept"]))
+    if to and not to.is_dir():
+        if not p.get("pack"):
+            raise Stop(2, _("{} 不在了，也没有打过包。它在废纸篓里的话，请用户先放回原处", to))
+        try:
+            wrapup.unpack(p["pack"]["file"], to)
+        except (wrapup.Bad, OSError) as e:
+            raise Stop(2, _("没解开：{}", e))
+    with edit() as s:
+        p = s["projects"][a.id]
+        for k in ("end", "extra", "gone", "said_end", "stuck"):
+            p.pop(k, None)
+        p["dir"] = str(to) if to else p["dir"]
+        revive(s, p)
+        for k in s["asks"].values():
+            if k["state"] == "open" and k.get("dissolve") and k["project"] == a.id:
+                k.update(state="done", answer=_("挽留，再试一次"), quote=a.quote, done=ts())
+        log(s, a.as_, _("「{}」恢复了", p["name"]), True)
+    print(_("恢复了：{}", p["dir"] or _("它没有文件夹")))
 
 
 # ---------- 插件库：别的 skill 挂在公司、部门、项目上，派活时自动带上 ----------
@@ -2116,15 +2284,13 @@ def cmd_ask_answer(a):
             else:
                 back(s, t, a.quote)
         p = s["projects"].get(k.get("project") or "")
-        if k.get("dissolve") and a.pick == 2:
-            p["state"] = p.pop("was", "active")
-            p["auto"], p["replan"] = p.pop("was_auto", False), True  # 先想清楚这次换什么做法，再接着干
-            for i in p.pop("team", [p["id"]]):
-                s["org"][i]["status"] = "on"
-            for t in s["tasks"].values():
-                if t["project"] == p["id"] and t["state"] == "dropped" and "was" in t:
-                    t["state"] = t.pop("was")
-        if k.get("dissolve") and a.pick == 1:  # 项目不做了，它的对话转成顾问，走交接
+        how = k.get("ends", ["", "stay"])[a.pick - 1] if k.get("dissolve") else ""  # 旧账本里的只有「同意归档、挽留」两个
+        if how == "stay":
+            revive(s, p)
+        elif how:
+            p["said_end"] = a.quote
+            end(s, p, how)
+        elif k.get("dissolve"):  # 旧的「同意归档」：对话转成顾问，走交接；文件怎么办还要再问
             for i in p.get("team", []):
                 if s["org"][i].get("session"):
                     retire(s["org"][i])
@@ -2144,6 +2310,8 @@ def cmd_ask_answer(a):
         more = a.quote.partition("｜")[2]
         log(s, "user", _("你答复了「{}」：{}", k['title'][:40], ans) + (_("（{}）", more) if more else ""), True)
     print(_("记下了：{}", ans))
+    if how in ("pack", "drop"):
+        print(tidy_now(p))
     if k["kind"] == "confirm":
         print(_("注意：发布、发消息、删除这类操作，执行的那个对话要亲自拿到用户点头，这条记录不能当授权转过去"))
 
@@ -2909,6 +3077,8 @@ def cmd_context(a):
   {}（{}）{}""", k['id'], ASK_KINDS[k['kind']], k['title'][:60]) for k in op[:8])))
     for x in heard_lines(s) + login_lines(s):
         print(x)
+    for x in untidy(s):
+        print(_("「{}」用户已经定了{}，文件夹还没收拾完{}。跑 {} project close {} --as {}", x["name"], _("归档") if x["end"] == "pack" else _("放弃"), _("（{}）", x["stuck"]) if x.get("stuck") else "", ai.cli(), x["id"], x["dept"]))
     iss = [i for i in s["issues"].values() if i["state"] == "open" and i["to"] != "user"]
     if iss:
         print(_("没处理的上报：") + "".join(_("""
@@ -3056,7 +3226,11 @@ def build():
     g = x.add_mutually_exclusive_group(); g.add_argument("--private", action="store_true", help=_("内容不许给外部 AI")); g.add_argument("--share", action="store_true", help=_("可以给，要 --quote"))
     x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)
     x = c("move", cmd_project_move, pr); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--to", required=True, help=_("换到哪个部门"))
-    x = c("dissolve", cmd_dissolve, pr); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True); x.add_argument("--source")
+    ends = lambda x: (x.add_argument("--how", choices=ENDS[:3], help=_("pack 归档、drop 放弃、keep 移出公司")), x.add_argument("--quote", help=_("用户的原话")),
+                      x.add_argument("--keep-file", action="append", help=_("归档时也要带上的大文件，写相对路径")))
+    x = c("dissolve", cmd_dissolve, pr); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True); x.add_argument("--source"); ends(x)
+    x = c("close", cmd_project_close, pr); x.add_argument("id"); as_(x); ends(x)
+    x = c("restore", cmd_project_restore, pr); x.add_argument("id"); as_(x); x.add_argument("--quote", required=True); x.add_argument("--dir")
 
     sk = sub.add_parser("skill").add_subparsers(dest="sub", required=True)
     x = c("find", cmd_skill_find, sk); x.add_argument("word", nargs="?")

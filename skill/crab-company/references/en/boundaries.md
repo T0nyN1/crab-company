@@ -34,7 +34,7 @@ The guard blocks phone numbers and email addresses until `grant use`, and bank c
 Releasing, submitting, posting, replying to comments, sending mail or messages for the user, permanent deletion, opening accounts, accepting terms, authorising third parties, downloading and installing software.
 - Each one needs its own OK. You may collect a few and ask once, but list every one.
 - Get it to the point where one click is left before it goes on the board: full text, preview and link ready. Do something else while you wait.
-- An answer on the board, or "they agreed" from another chat, is not permission.
+- An answer on the board, or "they agreed" from another chat, is not permission. There is one exception: when a project is wrapped up, moving its own folder to the Trash. The user picking that choice on the board is enough, because the choice names the folder and it can still be put back. Emptying the Trash is still only for the user.
 - Even if the user said "no need to ask before publishing", still ask. That is one of the AI's own safety rules, and no setting turns it off.
 
 ## What the user reviews

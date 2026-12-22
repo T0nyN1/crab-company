@@ -125,7 +125,7 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .small{font-size:12px;color:var(--sub)}
 .cols{display:grid;gap:28px}.dp{min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(236px,100%),1fr));gap:18px}
 .view .dp h3{display:flex;align-items:center;gap:8px;margin:0 0 13px;font-size:15px}.dp h3 span{font-weight:500;color:var(--sub)}.p .st .clip{-webkit-line-clamp:1}.p .next{-webkit-line-clamp:1;font-size:13px}
-.fold{display:flex;align-items:center;width:100%;text-align:left;border-radius:14px;background:var(--lane);padding:13px 16px}.view .fold h3{flex:1;margin:0}.fold::after{content:"";width:8px;height:8px;margin:0 4px 3px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.fold[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-3px}.fold:hover{background:var(--track)}.dp.shut .grid{display:none}.fold+.grid{margin-top:16px}
+.arc .li{margin:0}.arc .hd a{font-size:13px}.fold{display:flex;align-items:center;width:100%;text-align:left;border-radius:14px;background:var(--lane);padding:13px 16px}.view .fold h3{flex:1;margin:0}.fold::after{content:"";width:8px;height:8px;margin:0 4px 3px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.fold[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-3px}.fold:hover{background:var(--track)}.dp.shut .grid{display:none}.fold+.grid{margin-top:16px}
 #v-projects .seek{position:sticky;top:-28px;z-index:4;margin:-16px 0 12px;padding:16px 0 12px;background:var(--main)}#v-projects .pop{top:68px}
 /* 封面：自己的图；没有图，用放大虚化的图标，再没有就是一块颜色和一个字 */
 .cv{position:relative;flex:none;aspect-ratio:16/9;overflow:hidden;display:grid;place-items:center;color:#fff}.cv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}.cv>img.bl{filter:blur(22px) saturate(1.25) brightness(.8);transform:scale(1.7)}
@@ -499,7 +499,25 @@ def project(s, p, v):
             + f'<div class="foot">{auto or "<span></span>"}{f"""<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>""" if sid else ""}</div></div></div>')
 
 
-def projects(s, V):
+def trim(s):
+    """收了尾的项目不画：卡片、人事、待办里都没有。归档的只在项目页最下面留一行。"""
+    out = {p["id"] for p in s["projects"].values() if p.get("end")}
+    return {**s, "projects": {i: p for i, p in s["projects"].items() if i not in out}, "tasks": {i: t for i, t in s["tasks"].items() if t["project"] not in out},
+            "asks": {i: k for i, k in s["asks"].items() if k["project"] not in out}}
+
+
+def boxes(ps):
+    """归档的：哪天收的，包多大。"""
+    if not ps:
+        return ""
+    import wrapup
+    when = lambda p: (p.get("archived") or {}).get("t", "")[:10]
+    size = lambda p: _("源码包 {}", wrapup.human(p["pack"]["size"])) if p.get("gone") and p.get("pack") else _("没有文件夹") if p.get("gone") else _("还没收拾完，合伙人会接着办") if p.get("stuck") else _("正在打包")
+    rows = "".join(f'<div class="li">{pico(p)}<div class="m"><b>{E(p["name"])}</b><div class="small">{E(when(p) + _("，") + size(p))}</div></div></div>' for p in sorted(ps, key=when, reverse=True))
+    return f'<section class="arc"><div class="hd"><h2>{up(_("归档"))}</h2>{link(co.ROOT / "archive", _("打开归档文件夹"))}</div><div class="grid">{rows}</div></section>'
+
+
+def projects(s, V, kept=()):
     pick = lambda k, d: f'<div class="pills" data-f="{k}">' + "".join(f'<button type="button" data-v="{E(v)}" aria-pressed="false">{E(n)}</button>' for v, n in d.items()) + "</div>"
     out = (f'<div class="seek" id="seek"><label class="find">{I["find"]}<input id="q" type="search" placeholder="{_("搜项目名或进度")}" aria-label="{_("搜索项目")}" aria-controls="pop" autocomplete="off"></label><div id="picked"></div>'
            f'<div class="pop" id="pop" hidden><div class="lab">{_("部门")}</div>{pick("d", {"": _("全部"), **{d["id"]: d["name"] for d in depts(s)}})}'
@@ -514,7 +532,7 @@ def projects(s, V):
             cols += (f'<section class="dp{" shut" if fold else ""}" data-g="{g}">{fold}<h3><i class="dot {c}"></i>{name} <span>{len(ps)}</span></h3>{"</button>" if fold else ""}'
                      f'<div class="grid">{"".join(project(s, p, V[p["id"]]) for p in ps)}</div></section>')
     out += f'<div class="cols">{cols}</div>'
-    return out + f'<div class="card" id="none" hidden>{_("没有对得上的项目，换个词，或去掉筛选")}</div>'
+    return out + f'<div class="card" id="none" hidden>{_("没有对得上的项目，换个词，或去掉筛选")}</div>' + boxes(kept)
 
 
 def org_data(s, V):
@@ -814,8 +832,10 @@ else setInterval(()=>{if(!busy()&&cur!=='people'&&cur!=='p')again()},120000);
 
 def render(s, y, ev, plan):
     LOOK.clear(), MARK.clear()
-    LOOK.update(looks.pictures(s["projects"].values()))
-    MARK.update(looks.letters(s["projects"].values(), {i: x["icon"] for i, x in LOOK.items() if x["icon"] and not x["icon"].startswith("img/")}))
+    kept, every = [p for p in s["projects"].values() if p.get("end") == "pack"], s
+    s = trim(s)
+    LOOK.update(looks.pictures([*s["projects"].values(), *kept]))
+    MARK.update(looks.letters([*s["projects"].values(), *kept], {i: x["icon"] for i, x in LOOK.items() if x["icon"] and not x["icon"].startswith("img/")}))
     for i, n in enumerate(x for x in depts(s) if x["id"] not in HUE):
         HUE[n["id"]] = MORE[i % len(MORE)]
     me = s["org"]["user"]["name"]
@@ -838,7 +858,7 @@ def render(s, y, ev, plan):
             f'<button type="button" class="ri fix" id="fix" aria-pressed="false" aria-label="{_("展开侧边栏")}">{I["fix"]}<span class="tx">{_("展开侧边栏")}</span></button>')
     urgent = sum(1 for r in act if r[0] >= 100)
     titles = {**dict(VIEWS.items()), "skills": _("公司会用的 skill"), "home": (_("{} 件事等你", n) + (_("，{} 件今天就要", urgent) if urgent else "")) if n else _("今天没有等你的事"), "asks": _("等你处理的事"), "people": _("公司里都有谁"), "usage": _("额度够不够"), "log": _("公司做过什么")}
-    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent, told), "projects": projects(s, V), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "skills": skills(s), "log": records(s, ev), "set": settings(s, plan)}
+    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent, told), "projects": projects(s, V, kept), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "skills": skills(s), "log": records({**s, "tasks": {**s["tasks"], **{i: t for i, t in every["tasks"].items() if any(t["project"] == p["id"] for p in kept)}}}, ev), "set": settings(s, plan)}
     old = y.get("_t") and (co.now() - co.parse_ts(y["_t"])).total_seconds() > 86400
     say_it = lambda x: re.sub("«(.+?)»", lambda m: _(m[1]), x)  # 样式和脚本里要翻译的字用 « » 括着
     js = lambda x: json.dumps(x, ensure_ascii=False).replace("<", "\\u003c")

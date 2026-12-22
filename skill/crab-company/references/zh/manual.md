@@ -70,7 +70,8 @@
 | `dismiss --as 上级 --id --reason [--handover] [--with-team]` | 辞直系下属 |
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` | 上报，脚本算出归谁定 |
 | `issue <编号> --as --decision` | 处理上报 |
-| `project add\|check\|approve\|set\|dissolve` | 立项全程，见 intake.md |
+| `project add\|check\|approve\|set` | 立项全程，见 intake.md |
+| `project dissolve\|close\|restore` | 停工、收尾（归档、放弃、移出公司）、恢复，见 intake.md 第 4 节 |
 | `project tell <编号> --as <上级> --text` | 上级交办：只说要什么结果。负责人用同一条加 `--done <交办编号>` 回一声 |
 | `project brief <编号> [--task T001]` | 负责人上岗先看这个：交办、手上的活、组里的人、这一轮怎么走完 |
 | `project set <编号> --as --icon --cover` | 换看板上的图标、封面，见 intake.md |

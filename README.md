@@ -133,7 +133,7 @@ Skills you already have can become the company's working standards. Attach a pro
 | "Games should always use this skill" | Applies it to every current and future Games project |
 | "Move these projects to Content" | Moves their teams, chats and tasks along, and follows the rules of that department from then on |
 | "Use this picture as the project's cover" | Updates the board. The original picture is not changed |
-| "Stop this project" | Stops and archives it. No files are deleted, and it can be restored |
+| "Stop this project" | Stops it, then you decide: archive a packed copy of the source, give it up and move the folder to the Trash, or take it out of the company with its files untouched |
 
 Existing projects stay where they are; you only register the folder. Existing chats can be brought in too: active ones carry on, projects already split into teams move in as they are, and old ones become advisors. Once an old chat has written its handover and it has been checked, you are reminded to delete it and free the space. All follow one title format, "Project · Role", so they are easy to find. If progress is already tracked in another tool, about a dozen lines of Python connect it to the board, as described in [sources.md](skill/crab-company/references/en/sources.md). [Mishu](https://github.com/T0nyN1/Mishu-skill) is supported out of the box.
 
@@ -165,6 +165,7 @@ skill/crab-company/
     ├── ai.py           what differs between AIs: detection, quota, hiring
     ├── board.py        generates the board
     ├── looks.py        project icons and covers: finding, resizing, defaults
+    ├── wrapup.py       wrapping up a project: pack the source, move to the Trash, restore
     ├── app.py          local board server, listens on 127.0.0.1 only
     ├── guard.py        guard script
     ├── lang.py         language switching

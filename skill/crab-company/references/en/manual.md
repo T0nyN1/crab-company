@@ -70,7 +70,8 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `dismiss --as <boss> --id --reason [--handover] [--with-team]` | Let a direct report go |
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |
 | `issue <id> --as --decision` | Decide on a report |
-| `project add\|check\|approve\|set\|dissolve` | From idea to closing, see intake.md |
+| `project add\|check\|approve\|set` | From idea to approval, see intake.md |
+| `project dissolve\|close\|restore` | Stop, wrap up (archive, give up, take out) and restore, see section 4 of intake.md |
 | `project tell <id> --as <manager> --text` | Hand something over: only the result you want. The lead answers with the same command plus `--done <handover id>` |
 | `project brief <id> [--task T001]` | What a lead reads first: handovers, open tasks, the people in the group, how to run this round |
 | `project set <id> --as --icon --cover` | Change the icon or cover on the board, see intake.md |

@@ -15,6 +15,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -28,6 +29,7 @@ import co  # noqa: E402
 import lang  # noqa: E402
 import looks  # noqa: E402
 import sample  # noqa: E402
+import wrapup  # noqa: E402
 from sources import mishu  # noqa: E402
 
 NOW = "2026-12-21T17:00:00"
@@ -46,9 +48,18 @@ class Base(unittest.TestCase):
             p = mock.patch.object(co, k, v); p.start(); self.addCleanup(p.stop)
         p = mock.patch.object(ai, "ask_codex", lambda *a: None); p.start(); self.addCleanup(p.stop)      # 测试不去问真的额度
         p = mock.patch.object(ai, "tool", lambda k: shutil.which(ai.TOOLS.get(k, "")) or ("/x/codex" if k == "codex" else "")); p.start(); self.addCleanup(p.stop)
+        p = mock.patch.object(wrapup, "trash", self.trash); p.start(); self.addCleanup(p.stop)                  # 测试不碰真的废纸篓
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "ANTIGRAVITY", "GEMINI", "CO_"))}
         p = mock.patch.dict(os.environ, {**env, "CO_NOW": NOW, "CO_HOME": str(h), "CO_SKILLS": str(h / "skills")}, clear=True); p.start(); self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
+
+    def trash(self, p):
+        self.assertIn(Path(self.tmp.name).resolve(), Path(p).resolve().parents)
+        (co.ROOT / "bin").mkdir(exist_ok=True); os.rename(p, co.ROOT / "bin" / Path(p).name)
+
+    def place(self, i):
+        """给项目一个自己的文件夹，里面有一个文件。"""
+        d = Path(self.tmp.name, "work", i); d.mkdir(parents=True); (d / "a.txt").write_text("x"); return d
 
     def run_(self, *a, code=0):
         o, e = io.StringIO(), io.StringIO()
@@ -192,7 +203,7 @@ class Project(Base):
         self.assertFalse([i for i in s["issues"].values() if "game" in (i["to"], *i["cc"])]); self.assertEqual([e["what"] for e in co.read_events(50) if "视频部" in e["what"] and "p1" in e["what"]], ["从「游戏部」换到「视频部」：p1、p3"])
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r", code=4); self.assertIn("本来就在", self.run_("project", "move", "p1", "--as", "partner", "--to", "video", code=2))
         self.assertIn("本来就在", self.run_("project", "move", "p1", "p2", "--as", "partner", "--to", "video")); self.assertEqual(co.load()["projects"]["p2"]["dept"], "video")
-        self.run_("ask", "answer", next(k["id"] for k in co.load()["asks"].values() if k.get("dissolve")), "--pick", 2, "--quote", "留着"); self.assertNotEqual(co.load()["projects"]["p3"]["state"], "archived")
+        self.run_("ask", "answer", next(k["id"] for k in co.load()["asks"].values() if k.get("dissolve")), "--pick", 4, "--quote", "留着"); self.assertNotEqual(co.load()["projects"]["p3"]["state"], "archived")
         self.run_("dismiss", "--id", "video", "--as", "partner", "--reason", "r", "--with-team"); self.run_("project", "move", "p1", "--as", "partner", "--to", "video", code=2)      # 不在岗的部门不收
 
     def test_id_cannot_shadow_org(self):
@@ -232,14 +243,117 @@ class Project(Base):
         s = co.load()
         self.assertEqual((s["projects"]["p1"]["state"], s["tasks"][t]["state"]), ("archived", "dropped"))
         self.assertTrue(f.exists())
-        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "再试试")
+        self.run_("ask", "answer", "A001", "--pick", 4, "--quote", "再试试")
         s = co.load()
-        self.assertEqual((s["projects"]["p1"]["state"], s["tasks"][t]["state"], s["org"]["p1"]["status"]), ("active", "todo", "on"))
+        self.assertEqual((s["projects"]["p1"]["state"], s["tasks"][t]["state"], s["org"]["p1"]["status"]), ("active", "todo", "on")); self.assertTrue(f.exists())
 
     def test_owner_cannot_raise_budget(self):
         self.firm()
         self.run_("project", "set", "p1", "--as", "p1", "--weight", 9, code=4)
         self.run_("project", "set", "p1", "--as", "game", "--auto", "off", code=3)
+
+
+class WrapUp(Base):
+    """解散以后的收尾：归档、放弃、移出公司。"""
+    def setUp(self):
+        super().setUp(); self.firm(p1=1, p2=1); self.dir = Path(self.tmp.name, "work", "树 1"); self.dir.mkdir(parents=True)
+        self.run_("project", "set", "p1", "--as", "p1", "--dir", self.dir)
+        for f, n in (("src/a.js", 10), ("说明.md", 5), ("out/成片.mp4", 3000), ("out/小图.png", 20), ("node_modules/x/i.js", 9), (".DS_Store", 1)):
+            p = self.dir / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(os.urandom(n))
+        (self.dir / "run.sh").write_text("echo 1"); (self.dir / "run.sh").chmod(0o755); (self.dir / "link").symlink_to("src")
+        (self.dir / ".gitignore").write_text("out/\nnode_modules/\n.DS_Store\n")
+        for c in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "第一版"]):
+            subprocess.run(["git", "-C", str(self.dir), *c], check=True)
+        p = mock.patch.object(wrapup, "BIG", 1000); p.start(); self.addCleanup(p.stop)
+
+    def chat(self):
+        self.run_("bind", "--id", "p1", "--session", "local_p1")
+
+    def close(self, how, *more, code=0):
+        return self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "做完了", "--how", how, "--quote", "收了吧", *more, code=code)
+
+    def p1(self):
+        return co.load()["projects"]["p1"]
+
+    def html(self):
+        return board.render(co.load(), {}, co.read_events(99), co.usage_plan(co.load()))
+
+    def test_pack_keeps_the_source(self):
+        self.chat(); out = self.close("pack"); p, f = self.p1(), co.ROOT / "archive/p1-2026-12-21.zip"
+        self.assertIn("成片.mp4", out); self.assertFalse(self.dir.exists()); self.assertTrue((co.ROOT / "bin/树 1/out/成片.mp4").exists())
+        with zipfile.ZipFile(f) as z:
+            got, note = {x.split("/", 1)[-1] for x in z.namelist() if ".git/" not in x}, z.read("归档说明.txt").decode()
+            self.assertTrue([x for x in z.namelist() if ".git/" in x])
+        self.assertEqual(got, {"src/a.js", "说明.md", "out/小图.png", "run.sh", "link", ".gitignore", "归档说明.txt"})
+        self.assertTrue("做完了" in note and str(self.dir) in note and "node_modules" in note, note)
+        self.assertEqual((p["dir"], p["gone"]["from"], p["pack"]["file"]), ("", str(self.dir), str(f)))
+        s = co.load(); self.assertEqual((s["org"]["p1"]["status"], s["org"]["p1"]["session"], [x["state"] for x in s["org"]["p1"]["past"]]), ("left", "", [""]))  # 归档的还写交接
+        h = self.html(); self.assertNotIn('href="#p/p1"', h); self.assertIn('class="arc"', h); self.assertEqual(co.todo_list(s), [])
+        self.run_("project", "restore", "p1", "--as", "game", "--quote", "又要用了"); p = self.p1()
+        self.assertEqual((p["dir"], p["state"], co.load()["org"]["p1"]["status"], "end" in p), (str(self.dir), "active", "on", False))
+        self.assertTrue(os.access(self.dir / "run.sh", os.X_OK)); self.assertEqual(os.readlink(self.dir / "link"), "src")
+        self.assertEqual(subprocess.run(["git", "-C", str(self.dir), "status", "-s"], capture_output=True, text=True).stdout, ""); self.assertIn('href="#p/p1"', self.html())
+
+    def test_pack_can_name_big_files(self):
+        with mock.patch.object(wrapup, "HIST", 10):
+            self.close("pack", "--keep-file", "没有.mp4", code=2); self.assertTrue(self.dir.exists()); self.assertIn("没有.mp4", self.run_("context"))
+            self.run_("project", "close", "p1", "--as", "game", "--how", "pack", "--quote", "带上成片", "--keep-file", "out/成片.mp4")
+        with zipfile.ZipFile(self.p1()["pack"]["file"]) as z:
+            self.assertTrue("树 1/out/成片.mp4" in z.namelist() and not [x for x in z.namelist() if ".git/" in x]); self.assertIn("第一版", z.read("归档说明.txt").decode())
+        self.assertNotIn("还没收拾完", self.run_("context"))
+
+    def test_drop_leaves_nothing_on_the_board(self):
+        self.chat(); self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "不要了", "--how", "drop"); k = co.load()["asks"]["A001"]
+        self.assertEqual((k["ends"], k["best"]), (["pack", "drop", "keep", "stay"], k["options"][1])); self.assertIn("树 1", k["options"][1]); self.assertTrue(self.dir.exists())
+        self.run_("ask", "answer", "A001", "--quote", "随便", code=2); self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "删了")
+        self.assertFalse(self.dir.exists()); self.assertFalse((co.ROOT / "archive").exists()); self.assertFalse((co.ROOT / "projects/p1").exists())
+        s, h = co.load(), self.html(); self.assertEqual(s["org"]["p1"]["past"][0]["state"], "ready")                                                     # 不用写交接
+        for x in ('href="#p/p1"', 'class="arc"', '"p1":'):
+            self.assertNotIn(x, h)
+        self.run_("project", "restore", "p1", "--as", "game", "--quote", "后悔了", code=2); os.rename(co.ROOT / "bin/树 1", self.dir)
+        self.run_("project", "restore", "p1", "--as", "game", "--quote", "放回来了"); self.assertEqual(self.p1()["dir"], str(self.dir))
+
+    def test_keep_touches_nothing(self):
+        self.chat(); self.close("keep"); self.assertTrue((self.dir / "out/成片.mp4").exists()); self.assertEqual((self.p1()["dir"], co.load()["org"]["p1"]["past"]), (str(self.dir), []))
+        self.assertNotIn('href="#p/p1"', self.html())
+
+    def test_only_the_user_decides(self):
+        d = ("project", "dissolve", "p1", "--as", "game", "--reason", "r"); c = ("project", "close", "p1", "--as", "game")
+        self.run_(*d, "--quote", "收", code=2); self.run_(*d); self.run_(*d, code=2)                                                                      # 再解散一次不会把原来的状态盖掉
+        self.run_(*c, "--how", "drop", code=3); self.run_(*c, code=3); self.run_("project", "close", "p2", "--as", "game", "--how", "drop", "--quote", "删", code=2)
+        self.run_("project", "close", "p1", "--as", "p2", "--how", "drop", "--quote", "删", code=4); self.assertTrue(self.dir.exists()); self.assertEqual(self.p1()["was"], "active")
+
+    def test_folders_that_must_not_go(self):
+        why = lambda d: wrapup.unsafe(Path(d), [("「p2」", self.dir / "src")])
+        self.assertIn("p2", why(self.dir)); self.assertEqual(why(self.dir / "out"), "")
+        for d in (Path.home(), Path.home() / "Documents", "/"):
+            self.assertIn("系统", why(d))
+        ln = self.dir.parent / "ln"; ln.symlink_to(self.dir); self.assertIn("替身", why(ln))
+        subprocess.run(["git", "-C", str(self.dir), "worktree", "add", "-q", str(self.dir.parent / "wt")], check=True, capture_output=True); self.assertIn("工作副本", wrapup.unsafe(self.dir, []))
+        self.run_("project", "set", "p1", "--as", "game", "--dir", self.tmp.name); self.assertIn("账本", self.close("drop", code=2)); self.assertTrue(co.STATE.exists())  # 账本所在的文件夹
+        self.assertIn("stuck", self.p1()); self.assertIn("project close p1", self.run_("context")); self.assertNotIn('href="#p/p1"', self.html())
+
+    def test_changing_files_stop_the_pack(self):
+        real = zipfile.ZipFile.testzip
+        def busy(z):
+            (self.dir / "src/a.js").write_text("改了"); return real(z)
+        with mock.patch.object(zipfile.ZipFile, "testzip", busy):
+            self.assertIn("还在变", self.close("pack", code=2))
+        self.assertTrue(self.dir.exists()); self.assertEqual(list((co.ROOT / "archive").iterdir()), []); self.run_("project", "close", "p1", "--as", "game"); self.assertFalse(self.dir.exists())
+
+    def test_demo_and_app(self):
+        with mock.patch.dict(os.environ, {"CO_NO_FILES": "1"}):
+            self.assertIn("演示", self.close("drop"))
+        self.assertTrue(self.dir.exists())
+        with mock.patch.dict(os.environ, {"CO_APP": "1"}), mock.patch.object(subprocess, "Popen") as m:
+            co.tidy_now(self.p1()); self.assertEqual(m.call_args[0][0][3:], ["project", "close", "p1", "--as", "game"])                                # app 里放到后台做
+            co.tidy_now({**self.p1(), "dir": "~/Documents/x"}); self.assertEqual(m.call_count, 1)
+
+    def test_old_ledger_answers(self):
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
+        with co.edit() as s:
+            s["asks"]["A001"]["options"] = ["同意归档", "挽留，再试一次"]; del s["asks"]["A001"]["ends"]
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "好"); self.assertTrue(self.dir.exists()); self.assertIn('href="#p/p1"', self.html())
 
 
 class Work(Base):
@@ -374,7 +488,7 @@ class Plan(Base):
             self.run_("hire", "--as", "p1", "--id", i, "--name", i, "--level", "team", "--brief", "x")
         self.run_("dismiss", "--as", "p1", "--id", "old", "--reason", "早就走了"); t = self.task()
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "撞题")
-        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "再试试")
+        self.run_("ask", "answer", "A001", "--pick", 4, "--quote", "再试试")
         s = co.load()
         self.assertEqual([s["org"][i]["status"] for i in ("p1", "art", "old")], ["on", "on", "left"]); self.assertTrue(s["projects"]["p1"]["auto"])
         out = self.tick(); self.assertIn("想下一步", out); self.assertNotIn("「活」", out)   # 旧的活先不动
@@ -601,7 +715,7 @@ class Chats(Base):
         """对话换了岗位还在干活：不请它交接，更不能标成可删除。"""
         self.old(); boss, hist = "local_boss", lambda i: [x["session"] for x in co.load()["org"][i].get("past", [])]
         for i in ("p2", "p3"):
-            self.run_("project", "add", "--as", "game", "--id", i, "--name", i, "--goal", "g", "--dir", self.tmp.name, "--state", "active")
+            self.run_("project", "add", "--as", "game", "--id", i, "--name", i, "--goal", "g", "--dir", self.place(i), "--state", "active")
         self.as_session("local_new")                                                          # 先被换下来，再去别的岗位
         self.assertIn("它现在是顾问", self.run_("bind", "--id", "partner", "--replace", "--quote", "你来当")); self.assertEqual(hist("partner"), [boss])
         self.run_("bind", "--id", "p2", "--session", boss); self.assertEqual(hist("partner"), [])
@@ -627,7 +741,7 @@ class Chats(Base):
         self.assertIn("旧对话交接：还没写 2", self.run_("tick", "begin"))
 
     def test_closed_project_hands_over(self):
-        self.firm(); self.run_("bind", "--id", "p1", "--session", "local_l")
+        self.firm(); self.run_("bind", "--id", "p1", "--session", "local_l"); self.run_("project", "set", "p1", "--as", "game", "--dir", self.place("p1"))
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r"); k = next(iter(co.load()["asks"]))
         self.assertEqual(co.load()["org"]["p1"]["session"], "local_l")                          # 还能挽留，先不动
         self.run_("ask", "answer", k, "--pick", 1, "--quote", "同意")
@@ -863,7 +977,7 @@ class Lang(Base):
     def test_every_sentence_has_english(self):
         """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
         seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
-        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "looks.py", "sources/mishu.py"):
+        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "looks.py", "wrapup.py", "sources/mishu.py"):
             t = ast.parse((SCRIPTS / f).read_text("utf-8"))
             for n in ast.walk(t):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):
@@ -903,6 +1017,8 @@ class Lang(Base):
         for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go")):
             self.assertIsNone(self.HAN.search(given.sub("", self.run_(*c))), c)
         self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
+        self.run_("project", "set", "p1", "--as", "game", "--dir", self.place("cat")); out = self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "done"); k = co.load()["asks"]["A002"]
+        self.assertIsNone(self.HAN.search(out + "".join(k["options"]))); self.assertRegex(k["options"][0], r'folder "cat" \(\d+ KB\) to')
         self.run_("config", "lang", "zh", "--quote", "x"); self.assertIn("铁律", self.run_("manual"))
         self.run_("config", "lang", "xx", "--quote", "x", code=2)
 
@@ -1327,7 +1443,7 @@ class Sync(Base):
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
         self.assertEqual([i["state"] for i in co.load()["issues"].values()], ["closed"])
         k = next(k for k, v in co.load()["asks"].items() if v.get("dissolve"))
-        self.run_("ask", "answer", k, "--pick", "2", "--quote", "再试试")
+        self.run_("ask", "answer", k, "--pick", "4", "--quote", "再试试")
         s = co.load(); self.assertTrue(co.need_plan(s, s["projects"]["p1"]))
 
     def test_mishu_missing_is_fine(self):

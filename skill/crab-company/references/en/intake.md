@@ -28,8 +28,21 @@ For mixed projects set it per task with `task add --judge`.
 ## 3. Approve
 `project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then hand the user's own words to the lead with `project tell`; the lead splits the work and writes the first tasks, not the department. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
 
-## 4. Close
-Anyone can suggest it with `route --scope project`; the department decides: `project dissolve --as <department> --reason --source`.
-- Check the reason against the stop condition written at approval.
-- Closing means stopping and archiving. **No files and no chats are deleted.** Only the user deletes those.
-- There is no need to wait for the user. The board shows "Archive it / Keep it and try again". If the user keeps it, the project, team, tasks and auto-run switch all come back, but old tasks wait: the lead first works out what to do differently.
+## 4. Close and wrap up
+Anyone can suggest it with `route --scope project`; the department decides: `project dissolve --as <department> --reason --source`. Check the reason against the stop condition written at approval. Closing only stops the work and touches no files, so there is no need to wait for the user.
+
+The user decides what happens to the files. The board shows four choices; use `--how` for the one you suggest:
+
+| The user picks | When | What the script does |
+|---|---|---|
+| Archive `pack` | It is finished and the source may be needed again | Removes the project team; packs the folder into `CrabProjects/archive/` and reads it back to check it is complete; moves the original folder to the Trash. Only one line stays, at the bottom of the projects page |
+| Give up `drop` | It is definitely not wanted | Removes the project team; moves the local folder to the Trash; leaves no card on the board; its chats count as deletable at once, with no handover |
+| Take out `keep` | The user will run it themselves, or the files are still in use | It leaves the board. Files and chats stay as they are |
+| Keep going | Worth another try | The project, team, tasks and auto-run switch all come back. The lead first works out what to do differently |
+
+- If the user has told you how to wrap it up, do it in one step: `project dissolve <id> --as <department> --reason … --how pack|drop|keep --quote "their words"`. For a project closed earlier and never wrapped up: `project close <id> --as <department> --how … --quote …`.
+- **"We are not doing this any more" does not mean "delete it".** If the user did not say whether to archive or give up, ask, and name the folder and its size. For several at once, list them; each one has to be named.
+- Look before packing: big files that git ignores (rendered video, models) are left out. Name the ones to keep with `--keep-file <relative path>`. A commit history over 100 MB is reduced to a list; use `--keep-file .git` to keep all of it.
+- Check before moving: does another project use material from this folder? Does it have scheduled tasks? If so, ask the user to stop them. Anything already published stays online, and nothing is taken down for the user.
+- The script only ever moves things to the Trash. **Emptying the Trash is always the user's job.** If the folder holds another project or the company ledger, or has worktrees elsewhere, the script leaves it alone; follow its message first.
+- Needed again: `project restore <id> --as <department> --quote "their words"`. An archived one is unpacked where it was; for one that was given up, ask the user to put it back from the Trash first.

@@ -262,7 +262,7 @@ def main():
     tmp = None
     if a.sample:
         tmp = tempfile.mkdtemp(prefix="co-sample-")
-        os.environ["CO_HOME"] = tmp
+        os.environ["CO_HOME"], os.environ["CO_NO_FILES"] = tmp, "1"  # 演示里点什么都不动真的文件夹
         import sample
         sample.fill(a.lang or "zh")
         os.environ["CO_SKILLS"] = str(sample.co.HOME / "skills")
@@ -273,7 +273,7 @@ def main():
         for f in (real.STATE, real.SYNC, real.EVENTS):
             if f.exists():
                 shutil.copy2(f, tmp)
-        os.environ["CO_HOME"] = tmp
+        os.environ["CO_HOME"], os.environ["CO_NO_FILES"] = tmp, "1"  # 演示里点什么都不动真的文件夹
         del sys.modules["co"]
     import co
     try:
