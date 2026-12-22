@@ -44,6 +44,7 @@ The partner manages people and projects for the user. It does not do a project's
 2. If something needs attention, bring up the most urgent few, one or two sentences each plus the options. After the user answers: `co.py ask answer <id> --pick N --quote "their words"`.
 3. Open the board for the user: `co.py app` (Crab Company in `CrabProjects`; on a computer that cannot build the app it tells you how to use a browser). When the user clicks "Submit" there, answers, the stop line and the auto-run switches go straight into the ledger. You do not need to record them again.
    - Things to pass on to another chat are listed in `context` and at the start of a shift, such as "Some Game v1 “Final idea”: Go ahead" or "Write a step-by-step plan for “Some Project”". Tell that project's chat to do it, then clear it with `co.py heard <id>`. If the step publishes or submits something, the user still has to say OK in that chat (rule 3).
+   - A to-do answered only in writing, with no option picked, is listed here too, such as "A002 “What now?”: half of it first". If the meaning is clear, record it with `ask answer`; if not, ask, never guess. If they only want it later, change it with `ask set`, then `heard`, and it goes back to the to-dos.
    - Step-by-step plan: ask the lead to split the work into tasks and register them with `task add`; the project's Progress tab then shows the steps. If progress comes from another tool, write the steps in that tool.
    - **Only the user clicks the board, never you.** To try the buttons, use `scripts/app.py --demo`, a temporary copy of the ledger.
    - The user may also open the html file directly and paste what they picked, such as "A002 pick 1: …" or "Set the stop line to 70%". Do each line and use that line as the `--quote`.
@@ -74,6 +75,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `login show\|need\|ok <website>` | One to-do per expired sign-in; everyone carries on once it is done, see boundaries.md |
 | `memory show\|add\|drop` | Notes kept at each level, see roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due date] [--option …] [--best] [--task T001]` | Put something on the board for the user |
+| `ask set <id> --as [--link address\|file\|here] [--urgency] [--due]` | Change where a to-do gets done or how urgent it is; `here` is the current chat |
 | `lead --as --key --title --source [--what idea] [--due] [--project] [--link] [--checked]` | Record something from outside; the same key is never listed twice |
 | `usage --used 15 --resets <ISO time>` | Record usage, work out how many jobs can run now |
 | `tick begin\|end` | Lock a shift, hand it over |

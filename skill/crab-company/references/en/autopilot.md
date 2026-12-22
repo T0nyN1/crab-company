@@ -56,7 +56,8 @@ Ten chats looking up the same thing cost ten times the tokens. The bulletin look
 ## The user's to-dos
 - `--urgency`: `now` waiting until tomorrow costs something (an expired sign-in makes checks useless, something live is down); `soon` work is stuck on it; `later` any time. Add `--due` if there is a real deadline. Do not mark things `now` just to get noticed.
 - Name what is stuck with `--task`; the ranking takes it into account.
-- Reminders: the most urgent once a day, the next level every three days, "no rush" only on the board. If the user says to leave it for now, change it to `later`.
+- Reminders: the most urgent once a day, the next level every three days, "no rush" only on the board. If the user says to leave it for now: `ask set <id> --as <role> --urgency later`.
+- "Do it" takes the user to your chat by default. If it has to be done on a web page, give that address with `--link`. If it moves to another chat later, run `ask set <id> --as <role> --link here` in that chat.
 
 ## Limits
 Local scheduled tasks run only while the AI's desktop app is open and the computer is awake. One that was missed during sleep is caught up once.

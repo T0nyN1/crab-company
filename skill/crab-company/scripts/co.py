@@ -21,7 +21,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from pathlib import Path
 
 import lang
@@ -197,7 +197,7 @@ def new_id(s, prefix):
 
 def make_ask(s, kind, title, source, urgency="soon", due="", **kw):
     k = new_id(s, "A")
-    s["asks"][k] = {"id": k, "kind": kind, "title": title, "options": [], "best": "", "source": source, "link": "", "project": "", "tasks": [],
+    s["asks"][k] = {"id": k, "kind": kind, "title": title, "options": [], "best": "", "source": source, "link": "", "project": "", "tasks": [], "by": "", "chat": session(),
                     "urgency": urgency, "due": due, "state": "open", "t": ts(), "nagged": "", **kw}
     return k
 
@@ -223,9 +223,28 @@ def urgent(s, k):
     return score, _("，").join(why)
 
 
+def chat_url(sid):
+    """点了就打开那个对话。Gemini 没有这种链接，返回空。"""
+    x = quote(str(sid or "").split(":")[-1], safe="")
+    return {"claude": f"claude://claude.ai/epitaxy/{x}", "codex": f"codex://threads/{x}"}.get(ai.maker(sid), "") if x else ""
+
+
+def ask_chat(s, k):
+    """这件事去哪个对话办：提出它的岗位现在的对话；没有就是提出它的那个对话；再没有，往上找最近一个有对话的。"""
+    i = k.get("by") or k["project"]
+    up = [s["org"][x] for x in ([i, *ancestors(s, i)] if i in s["org"] else ["partner"])]
+    own, *above = [n.get("session") if n["status"] != "left" else "" for n in up]
+    return own or k.get("chat") or next((x for x in above if x), "")
+
+
+def replied(s, k):
+    """用户没点选项、只写了字的答复，等合伙人处理。"""
+    return next((m for m in s["inbox"] if m["key"] == k["id"] and m["state"] == "open"), None)
+
+
 def todo_list(s):
     gone = {p["id"] for p in s["projects"].values() if p["state"] == "archived"}
-    op = [k for k in s["asks"].values() if k["state"] == "open" and (k["project"] not in gone or k.get("dissolve"))]
+    op = [k for k in s["asks"].values() if k["state"] == "open" and (k["project"] not in gone or k.get("dissolve")) and not replied(s, k)]
     return sorted(((*urgent(s, k), k) for k in op), key=lambda x: (-x[0], x[2]["t"], x[2]["id"]))
 
 
@@ -239,7 +258,8 @@ def cmd_today(a):
         print(_("{}（{}）{}", k['id'], ASK_KINDS[k['kind']], k['title']) + (f"  [{why}]" if why else ""))
         if k["options"]:
             print("    " + "  ".join(f"{i}. {o}" for i, o in enumerate(k["options"], 1)) + (_("  （建议：{}）", k['best']) if k["best"] else ""))
-        print(_("    来源：{}", k['source']) + (_("  去处理：{}", k['link']) if k["link"] else ""))
+        to = k["link"] or chat_url(ask_chat(s, k))
+        print(_("    来源：{}", k['source']) + (_("  去处理：{}", to) if to else ""))
     if not rows:
         print(_("没有等你处理的事"))
     y = load_sync()
@@ -920,6 +940,11 @@ def cmd_chat_gone(a):
             for m in s["org"].values():  # 一个对话管着两个岗位的，一起空出来
                 if m.get("session") == sid:
                     m.update(session="", was="", handover="")
+            for k in s["asks"].values():  # 待办别再指向删掉的对话
+                if k.get("chat") == sid:
+                    k["chat"] = ""
+                if sid in k["link"]:
+                    k["link"] = ""
             log(s, a.as_, _("旧对话删了：{}", past_title(s, n["id"], x)))
         ready_ask(s)
         left = len(advisors(s, "ready"))
@@ -1826,7 +1851,7 @@ def cmd_ask_add(a):
                 dt.date.fromisoformat(a.due)
             except ValueError:
                 raise Stop(2, _("截止日期写成 2026-12-31 这样"))
-        k = make_ask(s, a.kind, a.title, a.source, a.urgency, a.due or "", options=a.option or [], best=a.best or "", link=a.link or "",
+        k = make_ask(s, a.kind, a.title, a.source, a.urgency, a.due or "", by=a.as_, options=a.option or [], best=a.best or "", link=a.link or "",
                      project=a.project or "", tasks=a.task or [])
         for i in a.task or []:
             if get_task(s, i)["state"] not in ("todo", "doing", "blocked", "waiting"):
@@ -1834,6 +1859,34 @@ def cmd_ask_add(a):
             s["tasks"][i]["state"] = "waiting"
         log(s, a.as_, _("等用户 {}（{}）：{}", k, ASK_KINDS[a.kind], a.title))
     print(k)
+
+
+def cmd_ask_set(a):
+    """改一条还没处理的待办：去哪办、急不急、哪天截止。"""
+    with edit() as s:
+        act_as(s, a.as_)
+        k = s["asks"].get(a.id)
+        if not k or k["state"] != "open":
+            raise Stop(2, _("没有这条，或者已经处理过"))
+        ch = []
+        if a.link:
+            k["link"] = chat_url(session()) if a.link == "here" else a.link
+            if not k["link"]:
+                raise Stop(2, _("不在对话里跑，写不了 here，请写网址"))
+            ch.append(_("去 {} 办", k["link"]))
+        if a.urgency:
+            k["urgency"] = a.urgency
+            ch.append(URGENCY[a.urgency])
+        if a.due:
+            try:
+                k["due"] = str(dt.date.fromisoformat(a.due))
+            except ValueError:
+                raise Stop(2, _("截止日期写成 2026-12-31 这样"))
+            ch.append(a.due)
+        if not ch:
+            raise Stop(2, _("没写要改什么"))
+        log(s, a.as_, _("{} 改了：{}", a.id, _("，").join(ch)))
+    print(_("改好了：") + _("，").join(ch))
 
 
 def cmd_ask_answer(a):
@@ -1848,6 +1901,8 @@ def cmd_ask_answer(a):
         if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun")):
             raise Stop(2, _("这条要明确选哪个：") + "  ".join(f"{i}. {o}" for i, o in enumerate(opt, 1)) + _("。听不出是哪个就再问一句，别猜"))
         ans = opt[a.pick - 1] if a.pick else a.quote
+        if m := replied(s, k):
+            m["state"] = "done"
         k.update(state="done", answer=ans, quote=a.quote, done=ts())
         for i in k["tasks"]:
             t = s["tasks"][i]
@@ -1934,7 +1989,7 @@ def cmd_lead(a):
         if idea and any(x.get("idea") and x["t"][:10] == ts()[:10] for x in s["asks"].values()):
             raise Stop(5, _("新想法一天最多一条，今天已经有了"))
         i = make_ask(s, "choice" if idea else "self", title, a.source, a.urgency or ("later" if idea else "soon"), a.due or "", project=a.project or "",
-                     link=a.link or "", options=[_("立项"), _("不用")] if idea else [_("办好了"), _("不用管")], lead=a.key, idea=idea, checked=a.checked)
+                     link=a.link or "", options=[_("立项"), _("不用")] if idea else [_("办好了"), _("不用管")], by=a.as_, lead=a.key, idea=idea, checked=a.checked)
         log(s, a.as_, _("线索 {}：{}", i, title))
     print(i)
 
@@ -1944,13 +1999,19 @@ def cmd_say(a):
     if session():
         raise Stop(3, _("这条命令只给看板 app 记用户点的话用，对话里不能替用户说"))
     with edit() as s:
-        pid = a.key[2:]
-        proj(s, pid)
+        pid, text = a.key[2:], a.text
+        if re.fullmatch(r"A\d+", a.key):
+            k = s["asks"].get(a.key)
+            if not k or k["state"] != "open":
+                raise Stop(2, _("没有这条，或者已经处理过"))
+            pid, text = k["project"], _("{}「{}」：{}", k["id"], k["title"][:40], a.text)
+        else:
+            proj(s, pid)
         for m in s["inbox"]:
             if m["key"] == a.key and m["state"] == "open":
                 m["state"] = "dropped"  # 改主意了，以后一次为准
-        s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": a.key, "project": pid, "text": a.text, "t": ts(), "state": "open"}])[-200:]
-        log(s, "user", _("你说：{}", a.text), True)
+        s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": a.key, "project": pid, "text": text, "t": ts(), "state": "open"}])[-200:]
+        log(s, "user", _("你说：{}", text), True)
     print(_("记下了"))
 
 
@@ -1962,12 +2023,14 @@ def cmd_heard(a):
             raise Stop(2, _("没有这条，或者已经转过"))
         m["state"] = "done"
         log(s, "partner", _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))
-    print(_("好"))
+        back = s["asks"].get(m["key"], {}).get("state") == "open"
+    print(_("好") + (_("。{} 还没了结，会回到用户的待办里", m["key"]) if back else ""))
 
 
 def heard_lines(s):
     op = [m for m in s["inbox"] if m["state"] == "open"]
-    return [_("用户在看板上说的 {} 条，转给负责人后用 heard <编号> 销掉：", len(op))] + [_("  {}（{}，{}）{}", m['id'], m['t'], m['project'], m['text']) for m in op] if op else []
+    return [_("用户在看板上说的 {} 条，转给负责人后用 heard <编号> 销掉：", len(op))] + [
+        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if m["key"] in s["asks"] else "") for m in op] if op else []
 
 
 # ---------- 用量 ----------
@@ -2349,8 +2412,10 @@ def cmd_login_need(a):
             raise Stop(2, _("{} 固定在{}登录。换一个浏览器，用户就得多登录一次", d, x['where']))
         first = s["asks"].get(x["ask"], {}).get("state") != "open"
         if first:
+            inside = x["where"] in ("内置浏览器", lang.table("en").get("内置浏览器"))  # 登录页开在这个对话里；别的浏览器就直接去那个网站
+            page = re.split(r"[?#]", a.site)[0] if re.match(r"https?://", a.site) else f"https://{d}"
             x["ask"] = make_ask(s, "self", _("登录 {}（在{}里）。登录这一次，所有对话都能接着用", d, x['where']), _("{}发现登录过期", s['org'][a.as_]['name']), "now",
-                                link=a.link or "", login=d)
+                                link=a.link or (chat_url(session()) if inside else page), login=d, by=a.as_)
             log(s, a.as_, _("{} 登录过期，{} 等用户登录", d, x['ask']))
         x.update(state="down", t=ts())
         k = s["asks"][x["ask"]]
@@ -2785,6 +2850,7 @@ def build():
     for f in ("best", "link", "project", "due"):
         x.add_argument("--" + f)
     x.add_argument("--urgency", choices=URGENCY, default="soon")
+    x = c("set", cmd_ask_set, ak); x.add_argument("id"); as_(x); x.add_argument("--link", help=_("去哪办：网址、文件，或 here（这个对话）")); x.add_argument("--urgency", choices=URGENCY); x.add_argument("--due")
     x = c("answer", cmd_ask_answer, ak); x.add_argument("id"); x.add_argument("--pick", type=int); x.add_argument("--quote", required=True)
 
     x = c("lead", cmd_lead); as_(x); x.add_argument("--key", required=True); x.add_argument("--title", required=True); x.add_argument("--source", required=True)

@@ -74,6 +74,8 @@ def do(s, k, text):
             return {"ok": False, "msg": _("这条已经处理过了")}
         if m[2] and ask["options"][int(m[2]) - 1:int(m[2])] != [m[3]]:
             return {"ok": False, "msg": _("这条的选项变了，看一眼再选")}
+        if not m[2] and m[3] != _("办好了"):  # 没点选项，只写了字：不猜是哪个意思，交给合伙人
+            return {**co_run("say", "--key", k, "--text=" + "，".join(filter(None, (m[3], more)))), "relay": True}
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
         return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}

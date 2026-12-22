@@ -917,6 +917,11 @@ class Login(Base):
         self.assertEqual((s["asks"]["A001"]["state"], s["tasks"][a]["state"], s["tasks"][b]["state"]), ("done", "todo", "todo"))
         self.assertNotIn("要登录", self.run_("context"))
 
+    def test_sign_in_opens_where_it_happens(self):
+        self.firm(); self.need("local_a"); self.as_session("local_a"); self.run_("login", "need", "https://shop.example.org/in?token=1", "--as", "game", "--where", "Chrome")
+        self.assertEqual([k["link"] for k in co.load()["asks"].values()], ["claude://claude.ai/epitaxy/local_a", "https://shop.example.org/in"])            # 内置浏览器：开着登录页的对话；别的浏览器：那个网站
+        self.run_("login", "need", "example.net", "--as", "game", "--where", "Safari"); self.assertEqual(co.load()["asks"]["A003"]["link"], "https://example.net")
+
     def test_user_says_done_then_someone_checks(self):
         self.firm(); self.need("S1"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
         self.run_("ask", "answer", "A001", "--quote", "办好了")
@@ -1276,7 +1281,38 @@ class Board(Base):
         self.firm()
         self.run_("lead", "--as", "partner", "--key", "slack:1", "--title", "交作业", "--source", "Slack 课程频道 12-21", "--due", "2026-12-23")
         h, _ = self.page(); h = h[h.index('id="v-asks"'):]
-        self.assertIn("<span>2 天后截止</span><span>Slack 课程频道 12-21</span>", h)
+        self.assertIn("<small>Slack 课程频道 12-21</small>", h); self.assertIn("<span>2 天后截止</span>", h)
+
+    def ask(self, sid, who="p1", *a, kind="self", source="f"):
+        self.as_session(sid); i = self.run_("ask", "add", "--as", who, "--kind", kind, "--title", "t", "--source", source, *a).strip(); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        return i
+
+    def goes(self, i):
+        s = co.load(); return (re.findall(r'href="([^"]*)">去完成', board.go_do(s, s["asks"][i])) or [""])[0]
+
+    def test_do_it_goes_where_it_gets_done(self):
+        self.firm(p1=1, p2=1); f = Path(self.tmp.name, "小样.html"); f.write_text("x"); chat = "claude://claude.ai/epitaxy/"
+        a, web, look = self.ask("local_a"), self.ask("local_a", "p1", "--link", "https://pay.example.com/x"), self.ask("local_a", kind="look", source=str(f))
+        self.assertEqual((self.goes(a), self.goes(web)), (chat + "local_a", "https://pay.example.com/x")); self.assertTrue(self.goes(look).startswith("file://"))      # 要看的东西直接打开
+        self.run_("bind", "--id", "p1", "--session", "local_new"); self.assertEqual(self.goes(a), chat + "local_new"); self.assertIn("去处理：" + chat + "local_new", self.run_("today"))      # 换了负责人，跟着换
+        old = self.ask("local_b", "p2")
+        with co.edit() as s:
+            s["asks"][old].pop("by"); s["asks"][old].pop("chat"); s["asks"][old]["project"] = "p2"                    # 以前挂的，没记过是哪个对话
+        self.assertEqual(self.goes(old), ""); self.run_("bind", "--id", "partner", "--session", "local_boss"); self.assertEqual(self.goes(old), chat + "local_boss")      # 往上找最近的
+        self.as_session("local_new"); self.run_("ask", "set", a, "--as", "p1", "--link", "here", "--urgency", "later"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        self.assertEqual((co.load()["asks"][a]["link"], co.load()["asks"][a]["urgency"]), (chat + "local_new", "later"))
+        for bad in ((a,), (a, "--link", "here"), (a, "--due", "明天"), ("A999", "--urgency", "now")):
+            self.run_("ask", "set", *bad, "--as", "partner", code=2)
+
+    def test_every_to_do_looks_the_same(self):
+        self.firm(p1=1, p2=1); self.ask("S", "p1", "--urgency", "now"); self.ask("S", "p1", "--urgency", "later", "--option", "甲", "--option", "乙", kind="choice"); self.ask("S", kind="look")
+        h = self.page({"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}, "x:x")[0]; v = h[h.index('id="v-asks"'):h.index('id="v-projects"')]
+        self.assertEqual([v.count(x) for x in ('<article class="ask">', '<input class="why"', '<div class="f">')], [4] * 3); self.assertNotIn("看来源", v)      # 急的、不急的、等点头的都一样，都能直接写
+        self.assertIn('data-q="A001"', v); self.assertIn('data-q="p1 v1「想法定稿」"', v)
+        y = {"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}; box = lambda s: [bool(board.project_data(s, y, {k: board.view(s, y, v) for k, v in s["projects"].items()}, [])["p1"][k]) for k in ("asks", "told")]
+        with co.edit() as s:
+            s["projects"]["p1"]["src"] = "x:x"
+        self.assertEqual(box(co.load()), [True, False]); self.run_("say", "--key", "S-p1", "--text", "p1 v1「想法定稿」：先放着"); self.assertEqual(box(co.load()), [False, True])      # 答复过的不再放在「等你处理」
 
     def test_header_line_only_warns_about_old_progress(self):
         self.firm(); now = co.now().strftime("%Y-%m-%d %H:%M")
@@ -1431,6 +1467,16 @@ class App(Base):
         s = co.load()
         self.assertEqual(s["tasks"][t]["state"], "todo"); self.assertIn("字太小， 看不清", self.run_("task", "brief", t))
         self.assertTrue(s["inbox"][0]["text"].endswith("：要改｜颜色，太暗"))
+
+    def test_written_answer_waits_for_the_partner(self):
+        self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "登录", "--source", "f", "--project", "p1"); n = len(co.todo_list(co.load()))
+        r = self.do({"A001": "A001：先看一半｜剩下的不要", "A002": "A002：今晚弄"}); self.assertTrue(all(x["ok"] and x["relay"] for x in r.values()), r)
+        s = co.load(); self.assertEqual({s["asks"][i]["state"] for i in ("A001", "A002")}, {"open"}); self.assertEqual(len(co.todo_list(s)), n - 2)      # 不猜是什么意思，也不再催
+        h = self.req("")[1]; self.assertIn("先看一半，剩下的不要", h[h.index("你答复过的"):]); out = self.run_("context"); self.assertIn("A001「t」：先看一半，剩下的不要", out); self.assertIn("听得出意思", out)
+        self.assertTrue(self.do({"A001": "A001：都不要了"})["A001"]["ok"]); self.assertEqual([m["state"] for m in co.load()["inbox"] if m["key"] == "A001"], ["dropped", "open"])
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "都不要了"); self.assertEqual([m["state"] for m in co.load()["inbox"] if m["key"] == "A001"], ["dropped", "done"])
+        m = next(m["id"] for m in co.load()["inbox"] if m["key"] == "A002"); self.assertIn("会回到", self.run_("heard", m)); self.assertIn("A002", [k["id"] for _, _, k in co.todo_list(co.load())])
+        self.assertTrue(self.do({"A002": "A002：办好了"})["A002"]["ok"]); self.assertEqual(co.load()["asks"]["A002"]["state"], "done"); self.assertFalse(self.do({"A002": "A002：再说"})["A002"]["ok"])
 
     def test_submit_writes_ledger(self):
         ask = next(k for k in co.load()["asks"])

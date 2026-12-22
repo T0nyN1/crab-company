@@ -44,6 +44,7 @@
 2. 有要处理的，挑最急的几件说，每件一两句加选项。用户回答后，`co.py ask answer <编号> --pick N --quote "原话"`。
 3. 打开看板给用户看：`co.py app`（`CrabProjects` 里的「螃蟹公司」；编不了 app 的电脑，它会告诉你怎么用浏览器开）。用户在 app 里点「提交」，待办答复、停线、自动运行开关会直接进账本，不用你再记。
    - 要转给别的对话的话，会列在 `context` 和值班开头「用户在看板上说的」里，像「某游戏 v1「想法定稿」：可以，往下走」「「某项目」列一份分步计划」。告诉那个项目的对话去办，办了就 `co.py heard <编号>` 销掉。这一步要是发布、投稿这类对外的事，用户还得在那个对话里亲口点头（铁律 3）。
+   - 待办没点选项、只写了字的，也列在这里，像「A002「怎么处理？」：先看一半」。听得出意思就 `ask answer` 记下，听不出就问，别猜；只是要晚点办，就 `ask set` 改急不急，再 `heard`，它会回到待办里。
    - 分步计划：让负责人拆成任务，用 `task add` 登记，详情页的「进度」就有步骤了。进度来自别的工具的项目，步骤写在那个工具里。
    - **看板只给用户点，AI 不替点。** 要试按钮，用 `scripts/app.py --demo`，那是账本的临时副本。
    - 用户也可能直接打开那个 html 文件，点完复制过来，像「A002 选 1：…」「停线调到 70%」。逐条照办，`--quote` 用那一行原文。
@@ -74,6 +75,7 @@
 | `login show\|need\|ok <网站>` | 登录过期只挂一条待办，登录好了大家一起接着做，见 boundaries.md |
 | `memory show\|add\|drop` | 各级自己的记忆，见 roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001]` | 挂一件等用户的事 |
+| `ask set <编号> --as [--link 网址\|文件\|here] [--urgency] [--due]` | 改待办去哪办、急不急；`here` 是现在这个对话 |
 | `lead --as --key --title --source [--what idea] [--due] [--project] [--link] [--checked]` | 挂一条外面来的线索，同一个 key 不重复 |
 | `usage --used 15 --resets <ISO 时间>` | 记用量，算现在能跑几件 |
 | `tick begin\|end` | 值班上锁、交班 |

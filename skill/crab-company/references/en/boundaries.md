@@ -19,8 +19,8 @@ The guard blocks phone numbers and email addresses until `grant use`, and bank c
 - **Each website is signed in at one place and shared.** Every chat shares the sign-ins of the app's built-in browser, so use that by default. Do not switch to Chrome for convenience; that costs another sign-in.
 - **Ask the ledger first**: `co.py login show example.com`. If it is waiting for the user, do not open that website. Do something else.
 - **Check the sign-in before starting a batch**, not at the last step. If it is signed in: `co.py login ok <website> --as <role>`.
-- **If it has expired**: `co.py login need <website> --as <role> --task <waiting task> --link <link to your own chat>`.
-  - If you are the first: open the sign-in page once and stop there. The board shows one to-do, and "Open" takes the user to this chat.
+- **If it has expired**: `co.py login need <website> --as <role> --task <waiting task>`. If the sign-in is not in the built-in browser, say so with `--where Chrome`.
+  - If you are the first: open the sign-in page once and stop there. The board shows one to-do, and "Do it" takes the user to your chat, or straight to the website if you gave `--where`.
   - If someone is already waiting: open nothing and do something else. Your task is attached to that to-do.
 - **Once the user has signed in**: whoever sees it first runs `login ok`. The waiting tasks are released together, and the command lists the other chats that were waiting; message each of them. Even if the user clicked "Done" on the board, look before you run `ok`.
 - **Do not lose a sign-in**: never sign out, switch accounts, clear browsing data or sign the user out of the Claude app.
