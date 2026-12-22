@@ -20,10 +20,12 @@ import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
+from urllib.parse import unquote
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skill/crab-company/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import ai  # noqa: E402
+import app  # noqa: E402
 import board  # noqa: E402
 import co  # noqa: E402
 import lang  # noqa: E402
@@ -658,7 +660,7 @@ class Chats(Base):
         self.team(); t = self.title("art")
         out = self.run_("chat", "open", "art", "--as", "p1", "--handover", "docs/h.md", "--text", "画树")
         code = re.search(r"--ticket (\w+)", out)[1]
-        for x in (f"标题：{t}\n", "短名：art", f"改成「{t}」", "local_a1，交接在 docs/h.md", "第一件活：画树"):
+        for x in (f"标题：{t}；", "短名：art", f"改成「{t}」", "local_a1，交接在 docs/h.md", "第一件活：画树"):
             self.assertIn(x, out)
         self.as_session("local_a2")
         self.run_("bind", "--id", "art", "--replace", code=0)                                  # 没有单独对话的上级，没绑岗位的对话可以替它换
@@ -675,11 +677,55 @@ class Chats(Base):
         self.as_session("local_a3"); self.assertIn(f"标题应该是：{t}·v2", self.run_("context"))
         self.assertEqual([x["session"] for x in co.load()["org"]["art"]["past"]], ["local_a1", "local_a2"])
 
-    def test_ticket_expires(self):
-        self.team()
-        code = re.search(r"--ticket (\w+)", self.run_("chat", "open", "art", "--as", "p1"))[1]
-        self.as_session("local_a2"); os.environ["CO_NOW"] = "2026-12-23T17:00:00"
-        self.run_("bind", "--id", "art", "--ticket", code, code=4)
+    def code(self, i, boss="partner", *more):
+        return re.search(r"--ticket (\w+)", self.run_("chat", "open", i, "--as", boss, *more) + self.run_("chat", "prompt", i))[1]
+
+    def test_ticket_lasts_as_long_as_the_todo(self):
+        self.team(); code = self.code("art", "p1"); os.environ["CO_NOW"] = "2027-01-05T09:00:00"
+        self.as_session("local_a2"); self.run_("bind", "--id", "art", "--ticket", code)                              # 用户过几天才点，也还能用
+        self.as_session(""); code = self.code("art", "p1"); self.run_("chat", "cancel", "art", "--as", "p1"); self.as_session("local_a3"); self.run_("bind", "--id", "art", "--ticket", code, code=4)
+        with co.edit() as s:
+            s["org"]["art"]["ticket"] = {"code": "old", "until": "2026-12-22 10:00", "tag": "", "handover": ""}     # 以前发的，写着期限
+        self.run_("bind", "--id", "art", "--ticket", "old", code=4)
+
+    def off(self):
+        with co.edit() as s:
+            for p in s["projects"].values():
+                p["auto"] = False
+
+    def test_new_chats_wait_on_one_todo(self):
+        self.firm(p1=1, p2=1); self.off(); self.run_("project", "add", "--as", "game", "--id", "idea", "--name", "n", "--goal", "g", "--dir", self.tmp.name, "--state", "idea"); ask = lambda: co.opening(co.load())
+        out = self.run_("chat", "open", "--all", "--as", "partner"); k = ask(); self.assertEqual((k["opens"], k["kind"]), (["p1", "p2"], "self")); self.assertIn(k["id"], out)       # 没立项的不开
+        for x in ("start_session", "到此为止", "不换条路绕", "chat prompt"):
+            self.assertIn(x, out)
+        self.assertNotIn("--ticket", out); text = self.run_("chat", "prompt", "p1"); self.assertIn("先接手，再干活", text); self.assertIn("等用户说开工", text); self.assertIn("project brief p1", text)
+        self.assertIn("p1·负责人", self.run_("today")); self.assertIn("去开", self.run_("today")); self.run_("chat", "open", "p1", "p2", "--as", "partner", "--text", "x", code=2)
+        self.run_("chat", "open", "p2", "--as", "game", "--text", "做小样"); self.assertEqual((ask()["id"], ask()["opens"]), (k["id"], ["p1", "p2"])); self.assertIn("说完接着做", self.run_("chat", "prompt", "p2"))  # 并进同一条
+        self.run_("ask", "answer", k["id"], "--quote", "随便", code=2)
+        h = board.render(co.load(), {}, [], co.usage_plan(co.load())); self.assertEqual(h.count('ask wide'), 4)                                                            # 首页、待办页，两个项目页里只列自己的
+        link = re.search(r'href="(claude://code/new[^"]+)"', h)[1].replace("&#x27;", "'").replace("&amp;", "&"); q = {a: unquote(b) for a, b in (x.split("=", 1) for x in link.split("?")[1].split("&"))}
+        self.assertEqual(q["q"], text.strip()); self.assertEqual(q["folder"], str(Path(co.load()["projects"]["p1"]["dir"]).expanduser())); self.assertIn("data-copy=", h)
+        self.as_session("local_n1"); self.run_("bind", "--id", "p1", "--ticket", re.search(r"--ticket (\w+)", text)[1]); self.assertEqual(ask()["opens"], ["p2"])               # 上岗了，那一行就没了
+        self.as_session("local_zz"); self.run_("bind", "--id", "p2"); self.assertIsNone(ask()); self.assertEqual(co.load()["asks"][k["id"]]["answer"], "都开好了")                 # 不带接岗码自己接上的也算
+
+    def test_new_chats_can_be_called_off(self):
+        self.firm(p1=1, p2=1); self.run_("chat", "open", "--all", "--as", "partner"); k = co.opening(co.load())["id"]
+        self.run_("project", "dissolve", "p2", "--as", "game", "--reason", "r"); self.assertEqual(co.opening(co.load())["opens"], ["p1"])                                         # 项目停了，不用开了
+        self.assertTrue(app.do(co.load(), k, f"{k} 选 1：剩下的先不开")["ok"]); s = co.load(); self.assertIsNone(co.opening(s)); self.assertNotIn("ticket", s["org"]["p1"])
+        self.run_("chat", "prompt", "p1", code=2); self.run_("chat", "open", "--as", "p1", code=2)
+
+    def test_other_ais_paste_the_prompt(self):
+        self.firm()
+        with mock.patch.dict(os.environ, {"CO_HOST": "codex"}):
+            self.run_("chat", "open", "p1", "--as", "partner"); h = board.render(co.load(), {}, [], co.usage_plan(co.load()))
+        self.assertNotIn("claude://code/new", h); self.assertIn("data-copy=", h); self.assertIn("把提示词贴进去", h)
+
+    def test_bosses_hear_that_the_manual_changed(self):
+        self.firm(); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.run_("bind", "--id", "p1", "--session", "L"); real = co.rules
+        self.as_session("L"); self.assertNotIn("手册改过了", self.run_("list", "org")); self.as_session("B"); self.assertIn("手册改过了", self.run_("list", "org")); self.assertNotIn("手册改过了", self.run_("context"))
+        self.run_("manual"); self.assertNotIn("手册改过了", self.run_("list", "org"))
+        with mock.patch.object(co, "rules", lambda s, n: real(s, n) + "新的一条"):
+            self.assertIn("手册改过了", self.run_("today")); self.assertIn("手册改过了", self.run_("list", "org")); self.run_("manual"); self.assertNotIn("手册改过了", self.run_("list", "org"))
 
     def test_who_may_open(self):
         self.team()
@@ -1597,7 +1643,7 @@ class Board(Base):
         self.assertIn("<small>Slack 课程频道 12-21</small>", h); self.assertIn("<span>2 天后截止</span>", h)
 
     def ask(self, sid, who="p1", *a, kind="self", source="f"):
-        self.as_session(sid); i = self.run_("ask", "add", "--as", who, "--kind", kind, "--title", "t", "--source", source, *a).strip(); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        self.as_session(sid); i = self.run_("ask", "add", "--as", who, "--kind", kind, "--title", "t", "--source", source, *a).split()[0]; del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
         return i
 
     def goes(self, i):

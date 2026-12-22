@@ -8,7 +8,7 @@ There is also one set of rules, and its tool names are Claude's. If you are not 
 |---|---|---|---|
 | subagent, the Agent tool | `spawn_agent` | `invoke_subagent` | use one if you have it; otherwise do the work yourself and review it in a new chat. If a subagent cannot start another one: the lead does the tasks one by one itself, and asks the chat above to call a reviewer with the exact words it gives; that chat only calls people and does not look at the content |
 | open this skill | `$crab-company` | `/crab-company` | say "use crab-company" |
-| `start_session`, open a chat | `create_thread` in the desktop app; on the command line ask the user | ask the user | ask the user |
+| `start_session`, open a chat | `create_thread` in the desktop app; on the command line ask the user, who copies the prompt from the to-do with "Copy prompt" | ask the user, same way | ask the user, same way |
 | `SendMessage` to another chat | `send_message_to_thread`; on the command line `codex queue` | ask the user to pass it on | ask the user to pass it on |
 | `set_session_title` | ask the user | ask the user | ask the user |
 | `list_sessions` | not available; the user gives the ids, register each with `chat past` | same | same |

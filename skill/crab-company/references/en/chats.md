@@ -22,10 +22,13 @@ A title with nothing in brackets belongs to whoever is in charge now. A chat bou
 
 ## Opening a new chat
 
+When the user says "write me the prompt", "take over this project" or "take over all projects", this is the way. Use only the prompt the script writes; do not write your own or save it to another file.
+
 1. When replacing a chat, first run `co.py chat handover <role> --as <manager>`, send the printed text to the current chat, and wait for its handover.
-2. `co.py chat open <role> --as <self or manager> [--handover handover file] [--tag v7] [--text first task]`. It prints the title, the short name and the full prompt, which already covers naming, taking over the role, who to contact and what to read first.
-3. If you can open it: `start_session` with the title, short name and prompt copied exactly. If you cannot (see "Limits on opening new chats" in `roles.md`), or the user prefers to: give the user the whole prompt to paste into a new chat.
-4. The new chat sets its title and runs `bind --ticket`, and is then on duty. A ticket works once, within 24 hours.
+2. `co.py chat open <role…> --as <self or manager>` takes several roles at once; `--all` means one for every project that has started and has no chat of its own. For a single role you can add `[--handover handover file] [--tag v7] [--text first task]`. It writes the title, the short name and the full prompt, and adds **one** to-do to the board, with a line per chat and the buttons "Open" and "Copy prompt".
+3. If you can open it, do: `start_session` with the title, short name and folder copied exactly, and the whole prompt from `chat prompt <role>` unchanged. If you have no such tool and the user has allowed computer control, open it on the computer. If the user said they will open it, leave it to them.
+4. If you cannot (refused or no permission, see "Limits on opening new chats" in `roles.md`), do not look for a way around. The to-do is already there: tell the user to click it and move on to other work.
+5. The new chat sets its title and runs `bind --ticket`. It is then on duty, and its line on the to-do disappears. A ticket works once; to call it off, run `chat cancel <role…> --as`.
 
 ## Finding a chat and passing messages
 

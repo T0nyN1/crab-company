@@ -11,6 +11,7 @@ import argparse
 import contextlib
 import datetime as dt
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -175,6 +176,8 @@ def edit():
         off_list(s)
         if any(k.get("chats") and k["state"] == "open" for k in s["asks"].values()):
             ready_ask(s)
+        if opening(s):
+            open_ask(s)
         ev = s.pop("_ev")
         if STATE.exists():
             shutil.copy2(STATE, STATE.with_suffix(".json.bak"))
@@ -270,6 +273,11 @@ def cmd_today(a):
         print(_("{}（{}）{}", k['id'], ASK_KINDS[k['kind']], k['title']) + (f"  [{why}]" if why else ""))
         if k["options"]:
             print("    " + "  ".join(f"{i}. {o}" for i, o in enumerate(k["options"], 1)) + (_("  （建议：{}）", k['best']) if k["best"] else ""))
+        for i in k.get("opens") or []:
+            print("    - " + chat_title(s, i, s["org"][i]["ticket"]["tag"]) + _("（{}）", (home_project(s, i) or {}).get("dir") or _("任意文件夹")))
+        if k.get("opens"):
+            print(_("    看板待办里点「去开」；要看提示词：{} chat prompt <岗位>", ai.cli()))
+            continue
         to = k["link"] or chat_url(ask_chat(s, k))
         print(_("    来源：{}", k['source']) + (_("  去处理：{}", to) if to else ""))
     if not rows:
@@ -584,7 +592,7 @@ def cmd_bind(a):
         if n["level"] == "user":
             raise Stop(3, _("不能冒充用户"))
         tk = n.get("ticket") or {}
-        ok = bool(a.ticket) and a.ticket == tk.get("code") and now() <= parse_ts(tk["until"])  # 上级开对话时给的，用一次
+        ok = bool(a.ticket) and a.ticket == tk.get("code") and not ("until" in tk and now() > parse_ts(tk["until"]))  # 上级开对话时给的，用一次；待办还挂着就有效
         if a.ticket and not ok and n.get("session") != sid:
             raise Stop(4, _("接岗码不对，或者过期、用过了。请上级重新 chat open"))
         old = n.get("session") if n.get("session") != sid else ""
@@ -604,8 +612,7 @@ def cmd_bind(a):
         n["past"] = [x for x in n.get("past", []) if x["session"] != sid]
         tag = a.tag if a.tag is not None else tk.get("tag", "") if ok else n.get("tag", "")
         n.update(session=sid, kind="chat", tag=tag, was=a.was or n.get("was", ""))
-        if ok:
-            n.pop("ticket")
+        n.pop("ticket", None)  # 岗位有人了，没用上的提示词也作废
         log(s, a.id, _("「{}」绑到对话 {}", n['name'], sid))
         old = "" if not was else rename(s, a.id, was) + ("" if post(s, was["session"]) else _("。它现在是顾问，先别删"))
         t, up = chat_title(s, a.id), next((s["org"][x] for x in ancestors(s, a.id) if s["org"][x].get("session")), None)
@@ -715,42 +722,117 @@ def chat_boss(s, a):
     return n
 
 
-def cmd_chat_open(a):
-    """给一个岗位开新对话：标题、短名、整段提示词都由这里出，不临时编。"""
-    with edit() as s:
-        n = chat_boss(s, a)
-        not_here(s, a.id)
-        if n["parent"] == "user":
-            need_quote(a.quote, _("换合伙人的对话"))
-        n["ticket"] = {"code": secrets.token_hex(3), "until": ts(now() + dt.timedelta(hours=24)), "tag": n.get("tag", "") if a.tag is None else a.tag, "handover": a.handover or n.get("handover", "")}
-        log(s, a.as_, _("给「{}」开新对话", n['name']))
-    tk, p = n["ticket"], next((s["projects"][x] for x in [a.id, *ancestors(s, a.id)] if x in s["projects"]), None)
-    t, me = chat_title(s, a.id, tk["tag"]), ai.cli()
-    boss = next((s["org"][x] for x in ancestors(s, a.id) if s["org"][x].get("session")), None)
-    now_ = {"n": max([x["n"] for x in n.get("past", [])], default=0) + 1, "session": n["session"], "tag": n.get("tag", "")} if n.get("session") else None
+def new_chat_url(folder, text):
+    """点了就在 App 里打开一个新对话，文件夹和提示词都填好，由用户发出去。只有 Claude 有这种链接。"""
+    return f"claude://code/new?q={quote(text, safe='')}" + (f"&folder={quote(str(Path(folder).expanduser()), safe='')}" if folder else "")
+
+
+def home_project(s, i):
+    """这个岗位在哪个项目里；公司和部门的返回 None。"""
+    return next((s["projects"][x] for x in [i, *ancestors(s, i)] if x in s["projects"]), None)
+
+
+def chat_prompt(s, i):
+    """新对话的整段提示词。每次现拼，岗位和项目后来变了也是新的。"""
+    n, p, me = node(s, i), home_project(s, i), ai.cli()
+    tk, t = n["ticket"], chat_title(s, i, n["ticket"]["tag"])
+    boss = next((s["org"][x] for x in ancestors(s, i) if s["org"][x].get("session")), None)
+    now_ = {"n": 0, "session": n["session"]} if n.get("session") else None
     out = [_("你是「{}」。先做两件事，再开始干活：", t),
            _("1. 把这个对话的标题改成「{}」：set_session_title，session_id 填 self。一个字都别改，用户和别的对话都按它找你。", t),
-           _("2. 跑 {}，照它打印的办。", f"{me} bind --id {a.id} --ticket {tk['code']}"), ""]
+           _("2. 跑 {}，照它打印的办。", f"{me} bind --id {i} --ticket {tk['code']}"), ""]
     out += [_("管什么：{}", n["brief"])] if n.get("brief") else []
     out += [_("只动这些文件：{}", _("、").join(n["scope"]))] if n.get("scope") else []
-    out += [_("项目目录：{}", p["dir"])] if p and p["dir"] else []
-    out += [_("公司给这个项目的文件夹：{}（说明、记忆、交接都在里面）", place(s, a.id))] if p else []
+    out += [_("项目目录：{}。这个对话没开在这里的，跟用户说一声，读写都用完整路径。", p["dir"])] if p and p["dir"] else []
+    out += [_("公司给这个项目的文件夹：{}（说明、记忆、交接都在里面）", place(s, i))] if p else []
     out += [_("上级：「{}」（{}）。有事用 SendMessage 发到这个编号，别按标题发。", chat_title(s, boss["id"]), boss["session"])] if boss else []
     if last := now_ or (n.get("past") or [None])[-1]:
         hand = tk["handover"] or last.get("handover", "")
         out.append(_("顾问：上一任 {}{}。先读交接和记忆；还缺什么，先用 search_session_transcripts、list_events 翻它的记录；翻不到再发消息问，一次问齐，答案写进记忆。它回一次话要把整段旧对话重读一遍。",
                      last["session"] if last.get("state") != "gone" else _("（对话已删）"), _("，交接在 {}", hand) if hand else ""))
-    out.append(_("规矩：{}；这个岗位的记忆：{}。项目自己的 CLAUDE.md、AGENTS.md、GEMINI.md 也要看。", f"{me} manual", f"{me} memory show {a.id}"))
-    if x := skill_lines(s, a.id):
+    out.append(_("规矩：{}；这个岗位的记忆：{}。项目自己的 CLAUDE.md、AGENTS.md、GEMINI.md 也要看，它的规矩优先。", f"{me} manual", f"{me} memory show {i}"))
+    if x := skill_lines(s, i):
         out.append(x)
-    if a.text:
-        out += ["", _("第一件活：{}", a.text)]
-    print(_("标题：{}", t))
-    print(_("短名：{}（start_session 的 name）", a.id[:24]))
-    print(_("直接开：start_session，标题和短名照上面填，下面整段当 prompt。用户自己开：把下面整段给用户复制。24 小时内有效，用一次。"))
-    if now_ and not tk["handover"]:
-        print(_("现任还没写交接。不急的话先跑 chat handover {}，等它写好再开新的，新的人少走弯路", a.id))
-    print("--------\n" + "\n".join(out))
+    if p and p["id"] == i:  # 接手一个项目：先弄清现状，再动手
+        old = [x["session"] for m in subtree(s, i) for x in s["org"][m].get("past", []) if x.get("state") != "gone"][-8:]
+        out += ["", _("先接手，再干活："),
+                _("1. 看现状：{}。", f"{me} project brief {i}" if p["state"] in STARTED else f"{me} show {i}"),
+                _("2. 翻以前的对话{}：用 search_session_transcripts 搜项目名（include_archived 打开），再用 list_events 看最后一段。弄清做到哪、为什么这么做、用户定过什么规矩、什么没收尾。只看，不给它们发消息，不改名，不删。", _("（账本里记着 {}）", _("、").join(old)) if old else ""),
+                _("3. 说做完的，去文件里看一眼在不在；对不上的以文件为准。没提交的改动是之前的成果：不切分支、不还原、不清理。"),
+                _("4. 接手的人必须知道、项目文件里又没写的，用 {} 记；现在到哪，用 {} 更新。", f"{me} memory add", f"{me} project set {i} --note"),
+                _("5. 告诉用户：做到哪（三句以内）、用户定过的规矩和出处、没收尾的和对不上的、建议先做哪件。{}", _("说完接着做，不用等。") if tk.get("text") or p["auto"] else _("然后停下来，等用户说开工。"))]
+    if tk.get("text"):
+        out += ["", _("第一件活：{}", tk["text"])]
+    return "\n".join(out)
+
+
+def opening(s):
+    """还挂着的「开新对话」那条待办。"""
+    return next((k for k in s["asks"].values() if k.get("opens") is not None and k["state"] == "open"), None)
+
+
+def open_ask(s, *ids, by=""):
+    """要开的新对话并成一条待办。绑上的、不开了的自己拿掉，一个不剩就了结。"""
+    k = opening(s)
+    want = [i for i in dict.fromkeys([*(k["opens"] if k else []), *ids]) if s["org"].get(i, {}).get("ticket") and s["org"][i]["status"] != "left"]
+    if not want:
+        if k:
+            k.update(state="done", answer=_("都开好了"), quote="", done=ts(), opens=[])
+        return ""
+    new = dict(title=_("要开 {} 个新对话。点「去开」，文件夹和提示词都填好了，发出去就行", len(want)), source=_("、").join(chat_title(s, i, s["org"][i]["ticket"]["tag"]) for i in want), opens=want)
+    if k:
+        k.update(new)
+        return k["id"]
+    return make_ask(s, "self", new.pop("title"), new.pop("source"), by=by, options=[_("剩下的先不开")], **new)
+
+
+def cmd_chat_open(a):
+    """给岗位开新对话：标题、短名、整段提示词都由这里出，待办先挂上。开成了待办自己销掉，开不了就留给用户。"""
+    with edit() as s:
+        ids = a.id or ([p["id"] for p in s["projects"].values() if p["state"] in STARTED and under(s, p["id"], a.as_) and not s["org"][p["id"]].get("session")] if a.all else [])
+        if not ids:
+            raise Stop(2, _("没有要开的：写明岗位，或加 --all（开了工、还没有自己对话的项目）"))
+        if len(ids) > 1 and (a.tag or a.handover or a.text):
+            raise Stop(2, _("--tag、--handover、--text 一次只能给一个岗位"))
+        for i in ids:
+            a.id = i
+            n = chat_boss(s, a)
+            not_here(s, i)
+            if n["parent"] == "user":
+                need_quote(a.quote, _("换合伙人的对话"))
+            n["ticket"] = {"code": secrets.token_hex(3), "tag": n.get("tag", "") if a.tag is None else a.tag, "handover": a.handover or n.get("handover", ""), "text": a.text or ""}
+            log(s, a.as_, _("给「{}」开新对话", n['name']))
+        k = open_ask(s, *ids, by=a.as_)
+        rows = [(i, chat_title(s, i, s["org"][i]["ticket"]["tag"]), (home_project(s, i) or {}).get("dir", ""), s["org"][i]) for i in ids]
+        text = chat_prompt(s, ids[0])
+    print(_("待办 {} 挂上了，新对话一上岗它就自己销掉：", k))
+    for i, t, d, n in rows:
+        print(_("- 标题：{}", t) + _("；短名：{}", i[:24]) + (_("；文件夹：{}", d) if d else ""))
+        if n.get("session") and not n["ticket"]["handover"]:
+            print(_("  现任还没写交接。不急的话先跑 chat handover {}，等它写好再开新的，新的人少走弯路", i))
+    print(_("用户只要提示词、要自己开的：到此为止，回一句「在看板的待办里，点去开」，不再问要不要代开。"))
+    print(_("没说自己开的：现在就用 start_session 开，标题、短名、文件夹照上面填，提示词用{}，一个字不改。没有这个工具，用户放行过操作电脑的就用电脑开。", _("下面整段") if len(ids) == 1 else _(" {} chat prompt <岗位> 打印的整段", ai.cli())))
+    print(_("被拒绝、没有权限：不换条路绕，待办已经在那里，告诉用户去点，转去做别的。"))
+    if len(ids) == 1:
+        print("--------\n" + text)
+
+
+def cmd_chat_prompt(a):
+    """要开的那个新对话的整段提示词。"""
+    s = load()
+    not_here(s, a.id)
+    if not node(s, a.id).get("ticket"):
+        raise Stop(2, _("「{}」没有在等开新对话，先跑 chat open", node(s, a.id)["name"]))
+    print(chat_prompt(s, a.id))
+
+
+def cmd_chat_cancel(a):
+    with edit() as s:
+        for i in a.ids:
+            a.id = i
+            chat_boss(s, a).pop("ticket", None)
+            log(s, a.as_, _("「{}」的新对话不开了", s["org"][i]["name"]))
+    print(_("不开了，提示词作废"))
 
 
 STEP = Words({"": "还没交接", "asked": "在写交接", "handed": "交接待验", "ready": "可以删了", "gone": "已删"})
@@ -1904,7 +1986,7 @@ def reach(s, pid, extra=""):
         return _("负责人有自己的对话（{}）：发消息请它先跑 `{}`，照着办", chat, cmd)
     way = _("派一个子代理当负责人，让它先跑 `{}`，照着办。你只收它最后那几行", cmd)
     if any(t["project"] == pid and t["judge"] == "user" and t["state"] in ("todo", "doing", "blocked") for t in s["tasks"].values()):
-        way = _("里面有要用户亲自看的活，先给负责人开一个自己的对话（`{} chat open {} --as {}`），在里面做，用户点「去完成」就到那里看、当场提意见。现在开不了对话的，再{}", ai.cli(), pid, s["projects"][pid]["dept"], way)
+        way = _("里面有要用户亲自看的活，在负责人自己的对话里做，用户点「去完成」才到得了那里。{}。用户在场的，等对话开好再做；值班时不等，{}", _("新对话已经挂了待办，等用户开") if s["org"][pid].get("ticket") else _("先跑 `{} chat open {} --as {}`，照它打印的开", ai.cli(), pid, s["projects"][pid]["dept"]), way)
     return way
 
 
@@ -2355,7 +2437,7 @@ def cmd_ask_answer(a):
         opt = k["options"]
         if a.pick is not None and not 1 <= a.pick <= len(opt):
             raise Stop(2, _("选项是 1–{}", len(opt)))
-        if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun")):
+        if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("opens")):
             raise Stop(2, _("这条要明确选哪个：") + "  ".join(f"{i}. {o}" for i, o in enumerate(opt, 1)) + _("。听不出是哪个就再问一句，别猜"))
         ans = opt[a.pick - 1] if a.pick else a.quote
         if m := replied(s, k):
@@ -2383,6 +2465,8 @@ def cmd_ask_answer(a):
             for i in p.get("team", []):
                 if s["org"][i].get("session"):
                     retire(s["org"][i])
+        for i in k.get("opens") or []:  # 先不开了
+            s["org"][i].pop("ticket", None)
         if k.get("resource") and a.pick in (2, 3):
             p["state"] = "paused" if a.pick == 2 else "archived"
         if k.get("autorun") and a.pick == 1:
@@ -2873,7 +2957,7 @@ def login_seat(s, who, x):
     if node(s, who)["level"] in BOSSES:
         raise Stop(4, _("登录给要用它的项目组，--as 写那个项目组里的岗位"))
     if in_app(x) and only_boss(s, duty=False):
-        raise Stop(4, _("别在合伙人和部门的对话里登录：登录在哪个对话，要用它的活就得在哪个对话办。让项目组在自己的对话里登录；没有对话就 chat open 开一个，自己开不了就挂 ask 请用户开"))
+        raise Stop(4, _("别在合伙人和部门的对话里登录：登录在哪个对话，要用它的活就得在哪个对话办。让项目组在自己的对话里登录；没有对话就先 chat open 开一个"))
 
 
 def login_text(s, x):
@@ -3138,10 +3222,37 @@ def rules(s, name):
     return (f if f.exists() else ref / "en" / name).read_text("utf-8").replace(f"python3 ~/.claude/skills/{SKILL}/scripts/co.py", ai.cli())
 
 
+SEEN = ".manual-seen.json"  # 哪个对话读过哪一版手册
+
+
+def manual_mark(s):
+    return hashlib.md5(rules(s, "manual.md").encode()).hexdigest()[:10]
+
+
+def seen_manual():
+    with contextlib.suppress(OSError, ValueError):
+        return json.loads((HOME / SEEN).read_text("utf-8"))
+    return {}
+
+
+def stale_manual(cmd):
+    """手册改过以后，开了很久的对话还在照旧的办。合伙人和部门的对话每跑一条命令提醒一句，重读了就不再说。"""
+    if cmd in ("manual", "context", "flow", "bind", "board") or not STATE.exists() or not session():
+        return ""
+    s = load()
+    if not any(n.get("session") == session() and n["status"] != "left" and n["level"] in BOSSES for n in s["org"].values()) or seen_manual().get(session()) == manual_mark(s):
+        return ""
+    return _("手册改过了，你读的是旧的。先跑 {} manual 重读一遍，后面照新的办", ai.cli())
+
+
 def cmd_manual(a):
     """当前语言的手册。没建账本就先建，手册还用不上。"""
     s = load()
     if STATE.exists():
+        if session():
+            with contextlib.suppress(OSError):
+                live = {n.get("session") for n in s["org"].values()} | {session()}
+                put(HOME / SEEN, json.dumps({**{k: v for k, v in seen_manual().items() if k in live}, session(): manual_mark(s)}))
         print(rules(s, "manual.md"))
         if boss_ai(s) != "claude":
             print("\n---\n\n" + rules(s, "hosts.md"))
@@ -3327,9 +3438,11 @@ def build():
     x = c("bind", cmd_bind); x.add_argument("--id", required=True); x.add_argument("--session", help=_("不写就是现在这个对话")); x.add_argument("--replace", action="store_true"); x.add_argument("--quote", default="")
     x.add_argument("--ticket", help=_("chat open 给的接岗码")); x.add_argument("--tag", help=_("标题最后加一节，比如 v7")); x.add_argument("--was", help=_("改名前的标题，留着以后好找"))
     ch = sub.add_parser("chat").add_subparsers(dest="sub", required=True)
-    x = c("open", cmd_chat_open, ch); x.add_argument("id"); as_(x); x.add_argument("--quote", default="")
+    x = c("open", cmd_chat_open, ch); x.add_argument("id", nargs="*"); as_(x); x.add_argument("--quote", default=""); x.add_argument("--all", action="store_true", help=_("开了工、还没有自己对话的项目，每个开一个"))
     for f in ("tag", "handover", "text"):
         x.add_argument("--" + f)
+    x = c("prompt", cmd_chat_prompt, ch); x.add_argument("id")
+    x = c("cancel", cmd_chat_cancel, ch); x.add_argument("ids", nargs="+"); as_(x)
     x = c("list", cmd_chat_list, ch); x.add_argument("word", nargs="?")
     x = c("past", cmd_chat_past, ch); x.add_argument("id"); as_(x); x.add_argument("--session", required=True); x.add_argument("--remove", action="store_true", help=_("登记错了，拿掉"))
     for f in ("was", "tag", "handover"):
@@ -3468,6 +3581,9 @@ def main(argv=None):
         return 2
     try:
         a.fn(a)
+        with contextlib.suppress(OSError, ValueError, LookupError, Stop):
+            if x := stale_manual(a.cmd):
+                print("⚠️ " + x, file=sys.stderr)
         return 0
     except Stop as e:
         print(f"✋ {e}", file=sys.stderr)

@@ -100,6 +100,8 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .g2,.feat>.ask:nth-child(3n){background:linear-gradient(115deg,#d01c9c,#cf4a12);box-shadow:0 14px 28px rgba(220,60,90,.26)}
 .ask .t{display:flex;gap:13px}.ask .t b{display:block;font-weight:600;line-height:1.42;overflow-wrap:anywhere}.ask .t small{font-size:12.5px;display:block;margin-top:3px}
 .opts{display:flex;flex-wrap:wrap;gap:7px}
+.feat>.wide{grid-column:1/-1}.news{display:grid;gap:8px}.nw{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;border-radius:14px;background:rgba(12,8,60,.24);padding:10px 12px}.nw .m{flex:1 1 180px;min-width:0}.nw b{display:block;font-weight:600;overflow-wrap:anywhere}.nw small{display:block;font-size:12px;overflow-wrap:anywhere}.nw .ico{width:34px;height:34px}
+.nw a,.nw button{flex:none;border-radius:999px;padding:6px 14px;font-size:12.5px;font-weight:600;text-decoration:none;color:#fff;background:rgba(12,8,60,.34)}.nw a{background:#fff;color:#17161f}.nw a:hover{background:#ececf6}.nw button:hover{background:rgba(12,8,60,.55)}
 .why{width:100%;border:0;border-radius:12px;padding:9px 12px;font:inherit;font-size:13px;background:rgba(12,8,60,.34);color:#fff;user-select:text}.why::placeholder{color:#fff;opacity:1}.btns+.why{background:var(--pill);color:var(--ink)}.btns+.why::placeholder{color:var(--ink)}.btns+.why{margin-top:10px}
 .opts button{border-radius:14px;background:rgba(12,8,60,.24);color:#fff;padding:5px 12px;font-size:12.5px;font-weight:500;text-align:left;line-height:1.45}
 .opts button:hover{background:rgba(12,8,60,.42)}.opts button.best{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85)}.opts button[aria-pressed=true]{background:#fff;color:#17161f;font-weight:600}.opts button[aria-pressed=true]::before{content:"✓ "}
@@ -318,9 +320,12 @@ def view(s, y, p):
     p0 = (d.get("bugs") or {}).get("P0", 0)
     step = re.sub(r"^G\d+\.T\d+\s*", "", (d.get("next") or "").replace("`", ""))
     asks = [k for _, _, k in co.todo_list(s) if k["project"] == p["id"] and k["kind"] != "info"]
+    mine = [i for i in (co.opening(s) or {}).get("opens", []) if (co.home_project(s, i) or {}).get("id") == p["id"]]
     quiet = _("没有进度记录") if idle is None else _("{} 天没动", idle)
     if st in ("done", "paused", "archived"):
         g, why = "off", co.P_STATES[st]
+    elif mine and not asks:
+        g, why = "you", _("等你开「{}」的对话", co.chat_parts(s, mine[0])[-1])
     elif asks or d.get("next_s") == "wait" and not said(s, p, d):
         g, why = "you", _("等你确认「{}」", step) if d.get("next_s") == "wait" and not said(s, p, d) else asks[0]["title"]
     elif p0:
@@ -356,8 +361,34 @@ def go_do(s, k, at=""):
             or (f'<a href="{chat}">{t}</a>' if chat else find_link(k["source"], t) or (f'<a href="#p/{E(k["project"])}">{t}</a>' if k["project"] in s["projects"] and k["project"] != at else "")))
 
 
+def open_rows(s, ids):
+    """要开的新对话，一个一行：去开、复制提示词。"""
+    out = ""
+    for i in ids:
+        p, text = co.home_project(s, i), co.chat_prompt(s, i)
+        go = f'<a href="{E(co.new_chat_url((p or {}).get("dir"), text))}">{_("去开")}</a>' if co.boss_ai(s) == "claude" else ""
+        out += (f'<div class="nw">{pico(p) if p else ico(i, s["org"][i]["name"])}<div class="m"><b>{E(co.chat_title(s, i, s["org"][i]["ticket"]["tag"]))}</b>'
+                f'<small>{E(((p or {}).get("dir") or "").replace(str(Path.home()), "~", 1))}</small></div>{go}<button type="button" data-copy="{E(text)}">{_("复制提示词")}</button></div>')
+    return f'<div class="news">{out}</div>'
+
+
+def open_card(s, row, at=""):
+    """开新对话：看板上只有一张，项目页里只列这个项目的。"""
+    k = row[2]
+    ids = [i for i in k["opens"] if not at or (co.home_project(s, i) or {}).get("id") == at]
+    if not ids:
+        return ""
+    foot = _("发出去以后，这一行会自己消失") if co.boss_ai(s) == "claude" else _("新开一个对话，把提示词贴进去")
+    opts = [] if at else [(_("{} 选 {}：{}", k["id"], 1, k["options"][0]), k["options"][0], "")]
+    return (f'<article class="ask wide"><div class="t"><span class="ico" style="--h:#c8430f">{I["send"]}</span><div><b>{E(_("开 {} 个新对话", len(ids)))}</b>'
+            f'<small>{E(_("提示词都写好了，点「去开」，看一眼再发出去"))}</small></div></div>{open_rows(s, ids)}<div class="f"><span>{E(foot)}</span>'
+            + "".join(f'<div class="opts">{say(k["id"], *x)}</div>' for x in opts) + "</div></article>")
+
+
 def ask_card(s, row, at=""):
     score, why, k = row
+    if k.get("opens"):
+        return open_card(s, row, at)
     if k["options"]:
         opts = [(_("{} 选 {}：{}", k["id"], i, x), x + (_("（建议）") if x == k["best"] else ""), "best" if x == k["best"] else "") for i, x in enumerate(k["options"], 1)]
     else:
@@ -577,7 +608,7 @@ def project_data(s, y, V, act):
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         held = d.get("next_s") == "wait" and v["g"] != "off"
         step, done = step_card(s, p, d) if held else "", said(s, p, d)
-        cards = ("" if done else step) + "".join(ask_card(s, r, p["id"]) for r in act if r[2]["project"] == p["id"])
+        cards = ("" if done else step) + "".join(ask_card(s, r, p["id"]) for r in act if r[2]["project"] == p["id"] or r[2].get("opens"))
         out[p["id"]] = {"n": p["name"], "d": p["dept"], "dn": name.get(p["dept"], ""), "g": v["g"], "gn": GROUPS[v["g"]][0], "why": v["why"], "next": v["next"], "pct": v["pct"],
                         "note": p["note"], "goal": p["goal"] if p["goal"] != p["name"] else "", "auto": p["auto"], "s": s["org"].get(p["id"], {}).get("session") or "",
                         "ic": pico(p), "cv": cover(p), "asks": cards, "told": step if done else "", "skills": skill_box(s, p) if v["g"] != "off" else "", "ver": d.get("ver", ""), "wait": d.get("next", "") if held else "", "head": step_head(p, d) if held else "",
@@ -806,11 +837,14 @@ let bye=0;function show(){const n=Object.keys(full()).length;clearTimeout(bye);$
 const put=(k,t)=>{if(bag[k]===t||t===null)delete bag[k];else bag[k]=t;show()};
 if(cap)cap.oninput=()=>{if(cap.value===cap.dataset.now)delete bag.cap;else bag.cap=`«停线调到 ${cap.value}%»`;show()};
 const note=(a,b,stay)=>{$('#bagt').textContent=a;$('#bags').textContent=b;$('.bagw').classList.remove('none');$('#go').hidden=!/合伙人|partner/i.test(b);clearTimeout(bye);if(!stay)bye=setTimeout(show,8000)};
+const clip=async t=>{try{await navigator.clipboard.writeText(t);return true}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}};
+// 开新对话的提示词：复制了贴到新对话里
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const t=b.textContent;b.textContent=await clip(b.dataset.copy)?'«已复制»':'«没复制成»';setTimeout(()=>{b.textContent=t},1800)});
 $('#copy').onclick=async()=>{const miss=Object.keys(bag).find(lacks);if(miss){const x=$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent);if(!x)go('asks');note('«还差一句话»','«写一下哪里要改，再提交»',1);$('#copy').hidden=false;setTimeout(()=>$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent)?.focus(),50);return}
  if(APP){const c=$('#copy');if(c.disabled)return;c.disabled=true;c.textContent='«在记»';try{const r=await post('/do',full()),bad=[],n=Object.values(r).filter(x=>x.ok).length;let relay=0;
   for(const k in r)if(r[k].ok){delete bag[k];delete why[k];relay+=!!r[k].relay}else bad.push(r[k].msg);mem.set('bag',bag);mem.set('why',why);
   again([n?`«记下了 ${n} 条»`:'«没记成»',bad.length?`«${bad.length} 条没成：${bad[0]}»`:relay?relay===n?'«合伙人下次醒来会转给负责人»':`«其中 ${relay} 条合伙人下次醒来会转给负责人»`:'«已经生效»'])}catch(e){c.disabled=false;show();note('«没提交成»',e.message||'«连不上本机服务，重新打开 app 再试»')}return}
- const t=Object.values(full()).join('\n');let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
+ const ok=await clip(Object.values(full()).join('\n'));
  $('#copy').textContent=ok?'«已复制»':'«没复制成»';$('#go').hidden=!ok};
 // 额度走势：实线是查到的，虚线是照现在的速度推的
 function draw(){$$('.view.on .chart').forEach(box=>{const W=box.clientWidth,h=box.clientHeight,D=DATA;if(!W)return;if(!D){box.innerHTML='';box.style.height='auto';return}

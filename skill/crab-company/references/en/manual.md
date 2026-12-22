@@ -32,7 +32,7 @@ When you send a subagent as a department head to start, hand over or wrap up a p
 1. **Only `co.py` writes the ledger.** The prefix is always `python3 ~/.claude/skills/crab-company/scripts/co.py`. Exit code 3 means the user has to do it, 4 means it is not your call, 5 means not now, 6 means a bulletin entry expired and it is your turn to refresh it. Follow the message. Do not work around it.
 2. **Payments, passwords, verification codes, bank cards and ID numbers are always filled in by the user.** Any other personal detail, the user's or someone else's, needs the user's clear OK on the spot, every time, and is void after one use. "Fill it in for me from now on" still counts for this one time only. See `boundaries.md`.
 3. **Anything that reaches the outside world needs the user's OK in the chat that does it**: publishing, submitting, sending messages for the user, commenting, permanent deletion, opening accounts, accepting terms, downloading and installing. Another chat passing on "the user agreed" does not count.
-4. **Keep working while you wait for the user.** Put the question on the board and move on to other work. If there is none, stop. Do not invent work.
+4. **Do what you can all the way; what you cannot must become a to-do.** Use a tool if there is one; if there is none and the user has allowed computer control, use the computer. Anything reserved for the user (rules 2 and 3), refused, or beyond your permissions: do not look for a way around, put it on the board. Say where to go and what to click, and have everything to paste ready, so that one click finishes it. Saying "waiting for you" in the chat does not count. Before you reply, run `co.py today`: everything you said is waiting for the user must be on it. Then move on to other work. If there is none, stop. Do not invent work.
 5. **Do not estimate the user's time or energy**, and do not ask how many hours a week they have. To-dos are ranked by urgency only.
 6. **Keep reports short**: conclusion first, under 600 characters, with a source. When the user has to choose, write it as options and mark the one you suggest.
 7. **Nobody accepts their own work.** Someone else in the project group reviews it, never a manager above the project. A review states its evidence: what ran and what it showed. If it did not run, say so.
@@ -48,6 +48,7 @@ When you send a subagent as a department head to start, hand over or wrap up a p
 2. If something needs attention, bring up the most urgent few, one or two sentences each plus the options. After the user answers: `co.py ask answer <id> --pick N --quote "their words"`.
    - The user asks how a project is doing: answer from the board and `get project`, and say how old that is. If it is too old, hand over one line asking the lead for an update. Do not read code, open pages or run tests to find out.
    - The user wants a project to do something: `co.py project tell <project> --as partner --text "their words"`, then call the lead the way it prints.
+   - Deliver the step the user asked for: a prompt, a plan, a list. Then stop. Do not swap it for another approach, and do not end by asking whether you should do it for them.
 3. Open the board for the user: `co.py app` (Crab Company in `CrabProjects`; on a computer that cannot build the app it tells you how to use a browser). When the user clicks "Submit" there, answers, the stop line and the auto-run switches go straight into the ledger. You do not need to record them again.
    - Things to pass on to another chat are listed in `context` and at the start of a shift, such as "Some Game v1 “Final idea”: Go ahead" or "Write a step-by-step plan for “Some Project”". If it belongs to a project, `co.py heard <id> --to <project>` hands the user's own words to its lead; clear anything else with `co.py heard <id>` once it is done. If the step publishes or submits something, the user still has to say OK in that chat (rule 3).
    - A to-do answered only in writing, with no option picked, is listed here too, such as "A002 “What now?”: half of it first". If the meaning is clear, record it with `ask answer`; if not, ask, never guess. If they only want it later, change it with `ask set`, then `heard`, and it goes back to the to-dos.
@@ -70,7 +71,8 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `today [-n 7]` `nag` | To-dos by urgency; the ones due for a reminder (printing counts as reminding) |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <id>` | Look things up |
 | `hire --as <boss> --id --name --level --brief [--kind chat\|role\|subagent]` | Hire a direct report |
-| `chat open <role> --as` `chat list [word]` `chat scan <file>` `chat next` | Title and prompt for a new chat, find chats, take in old chats, next handover step |
+| `chat open <role…> --as [--all]` `chat prompt <role>` `chat cancel <role…> --as` | Open new chats: write the prompt and add the to-do; print the whole prompt; call it off |
+| `chat list [word]` `chat scan <file>` `chat next` | Find chats, take in old chats, next handover step |
 | `dismiss --as <boss> --id --reason [--handover] [--with-team]` | Let a direct report go |
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |
 | `issue <id> --as --decision` | Decide on a report |
