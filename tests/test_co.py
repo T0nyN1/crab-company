@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
         for k, v in kw.items():
             for x in v if isinstance(v, list) else [v]:
                 a += ["--" + k, x]
-        return self.run_(*a).strip()
+        return self.run_(*a).split("\n")[0]
 
 
 class Org(Base):
@@ -149,6 +149,22 @@ class Org(Base):
 
 
 class Project(Base):
+    def test_task_without_path_only_looks(self):
+        self.firm("teams"); add = ("task", "add", "--as", "p1", "--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d")
+        o = self.run_(*add); t = o.split("\n")[0]; self.assertIn(f"task set {t} --as p1 --path", o); self.assertIn("只许动：不改任何文件", self.run_("task", "brief", t))
+        self.assertEqual(self.run_(*add, "--path", "src").strip(), "T002")                                                            # 写了就不啰嗦
+        self.run_("task", "set", t, "--as", "p1", code=2); self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); self.run_("task", "set", t, "--as", "art", "--brief", "x", code=4)
+        self.assertIn("整个项目文件夹", self.run_("task", "set", t, "--as", "game", "--path", ".", "--brief", "改成新的", "--done-when", "过了"))
+        b = self.run_("task", "brief", t); self.assertIn("改成新的", b); self.assertIn("做成什么样算完：过了\n只许动：整个项目文件夹", b); self.assertIn("t", co.load()["tasks"][t]["title"])
+        self.run_("task", "start", t); self.assertIn("改不了", self.run_("task", "set", t, "--as", "p1", "--brief", "晚了", code=2))
+        self.assertIn("同一批文件", self.run_("task", "start", "T002", code=2))                                                      # . 里包含 src
+
+    def test_same_files_however_they_are_written(self):
+        s = {"projects": {"p": {"dir": "/w/p"}, "q": {"dir": "/w/q"}, "n": {"dir": ""}}}; T = lambda p, *x: {"project": p, "paths": list(x)}
+        for a, b, hit in ((T("p", "."), T("p", "src"), 1), (T("p", "src"), T("p", "/w/p/src/a.py"), 1), (T("p", "src"), T("p", "src2"), 0), (T("p", "src"), T("q", "src"), 0), (T("p", "../q"), T("q", "src"), 1),
+                          (T("p"), T("p", "src"), 1), (T("p"), T("q", "src"), 0), (T("n", "."), T("n", "a"), 1), (T("n", "a"), T("p", "a"), 0)):
+            self.assertEqual((co.clash(s, a, b), co.clash(s, b, a)), (bool(hit),) * 2, (a, b))
+
     def test_move_to_another_department(self):
         self.firm(p1=1, p2=1, p3=1); self.run_("hire", "--as", "partner", "--id", "video", "--name", "视频部", "--level", "dept", "--kind", "role", "--brief", "x")
         self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术", "--level", "staff", "--kind", "role", "--brief", "x"); self.run_("bind", "--id", "p1", "--session", "local_p1"); t = self.task(p="p2")
@@ -1120,7 +1136,7 @@ class External(Base):
         self.run_("project", "add", "--as", "game", "--id", "me", "--name", "私", "--goal", "g", "--dir", self.tmp.name, "--state", "active", "--private")
         t = self.task("me", worker="codex")
         self.run_("run", "codex", t, "--manual", code=2)
-        u = self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "x", "--brief", "联系 a@b.com", "--done-when", "d", "--worker", "codex").strip()
+        u = self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "x", "--brief", "联系 a@b.com", "--done-when", "d", "--worker", "codex").split("\n")[0]
         self.run_("run", "codex", u, code=3)
 
     def test_codex_ok_and_env(self):

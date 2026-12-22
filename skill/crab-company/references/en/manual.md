@@ -72,7 +72,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `project set <id> --as --icon --cover` | Change the icon or cover on the board, see intake.md |
 | `project move <id…> --as <shared superior> --to <department>` | Move one or more projects to another department. Team, chats and tasks go along; department skills become the new department's |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | Attach skills to the company, a department or a project, see skills.md |
-| `task add\|brief\|start\|submit\|review\|drop\|move` `next` | From assigning to review; which tasks to hand out now, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
+| `task add\|set\|brief\|start\|submit\|review\|drop\|move` `next` | From assigning to review; which tasks to hand out now, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
 | `login show\|need\|ok <website>` | One to-do per expired sign-in; everyone carries on once it is done, see boundaries.md |
 | `memory show\|add\|drop` | Notes kept at each level, see roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due date] [--option …] [--best] [--task T001]` | Put something on the board for the user |

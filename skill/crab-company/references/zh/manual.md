@@ -72,7 +72,7 @@
 | `project set <编号> --as --icon --cover` | 换看板上的图标、封面，见 intake.md |
 | `project move <编号…> --as <共同的上级> --to <部门>` | 给项目换部门，能一次写几个。团队、对话、任务都跟着走，部门的 skill 换成新部门的 |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | 给公司、部门、项目挂 skill，见 skills.md |
-| `task add\|brief\|start\|submit\|review\|drop\|move` `next` | 派活到验收；现在该派哪几件，见 autopilot.md。用户当面派的，`start` 加 `--manual` |
+| `task add\|set\|brief\|start\|submit\|review\|drop\|move` `next` | 派活到验收；现在该派哪几件，见 autopilot.md。用户当面派的，`start` 加 `--manual` |
 | `login show\|need\|ok <网站>` | 登录过期只挂一条待办，登录好了大家一起接着做，见 boundaries.md |
 | `memory show\|add\|drop` | 各级自己的记忆，见 roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001]` | 挂一件等用户的事 |

@@ -364,7 +364,7 @@
  "{} 天后截止": "due in {0} {0|day|days}",
  "  去处理：{}": "  Go to: {0}",
  "另外 {} 个项目停在等你确认：": "{0} more {0|project waits|projects wait} for your OK: ",
- "整个项目": "the whole project",
+ "整个项目，只看不改": "the whole project, read only",
  "公告里不写": "Notices may not contain ",
  "这个项目定的规模是「{}」，要扩先 project set {} --size，写上理由": "This project's size is “{0}”. To grow it, run project set {1} --size first and give the reason",
  "{} 已经绑了 {}，换人加 --replace": "{0} is already bound to {1}. Add --replace to change it",
@@ -985,5 +985,18 @@
  "看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图": "icon on the board: a picture, one or two characters, or an emoji. auto looks for one, none uses no picture",
  "看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图": "cover on the board: a picture, or a colour such as #2f6be4. auto looks for one, none uses no picture",
  "没有这张图": "No such picture",
- "「{}」已经在用这张图了，换一张，免得分不清": "\"{}\" already uses this picture. Choose another one, so the two can be told apart"
+ "「{}」已经在用这张图了，换一张，免得分不清": "\"{}\" already uses this picture. Choose another one, so the two can be told apart",
+ "没写 --path，简报会写成「不改任何文件，只给结论」。要改文件的话：`{} task set {} --as {} --path <能改的文件或文件夹>`，整个项目都能改就写 --path .": "No --path given, so the brief will say \"change no files, just give the conclusion\". If files should change: `{} task set {} --as {} --path <file or folder it may change>`; for the whole project use --path .",
+ "没说改什么：--title、--brief、--done-when、--path 至少写一个": "Nothing to change: give at least one of --title, --brief, --done-when, --path",
+ "只有项目负责人和它的上级能改一件活": "Only the project lead and those above can change a task",
+ "{} 是「{}」，改不了": "{} is “{}” and cannot be changed",
+ "{}「{}」改了：{}": "{} “{}” changed: {}",
+ "能改的文件": "files it may change",
+ "标题": "title",
+ "要做什么": "what to do",
+ "做成什么样算完": "done when",
+ "改好了。只许动：{}": "Changed. May touch: {}",
+ "整个项目文件夹": "the whole project folder",
+ "能改的文件或文件夹，可以写几个；. 是整个项目，不写就是只看不改": "file or folder it may change, can be repeated; . is the whole project; without it the task is read-only",
+ "能改的文件或文件夹，可以写几个，会换掉原来写的": "file or folder it may change, can be repeated; replaces what was there"
 }

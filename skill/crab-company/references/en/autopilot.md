@@ -50,7 +50,9 @@ Ten chats looking up the same thing cost ten times the tokens. The bulletin look
 - Drop old tasks that no longer fit with `task drop <id> --as --reason`.
 - Move a task that sits in the wrong project with `task move <id> --as <shared superior> --to <project>`. Before a project is set to done, move or drop whatever is unfinished.
 - A task is what one subagent can finish in one go, with a "Done when" you can write down. If you cannot, it is not thought through yet.
-- Give `--path`. Without it the task counts as the whole project and nothing else in that project can run beside it.
+- If the task changes files, give `--path` and say which ones; for the whole project use `--path .`. **Without it the task is read-only**, and the brief says that no files may change.
+- Keep the range small: tasks that touch the same files cannot run together, and while a read-only task runs, other tasks in that project wait.
+- Wrong or missing? Before a task starts, `task set <id> --as <role>` changes `--title`, `--brief`, `--done-when` and `--path`. No need to drop it and start over.
 - Put blocking tasks first, and get samples to the user early.
 
 ## The user's to-dos
