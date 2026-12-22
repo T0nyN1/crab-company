@@ -1270,5 +1270,20 @@
  "没查到 {} 的额度，它开不了工。看它的额度页，再 usage --ai {} --used <百分比> --resets <重置时间>": "could not look up {}'s quota, so it cannot start work. Check its quota page, then usage --ai {} --used <percent> --resets <reset time>",
  "「{}」的对话正用着，它跑下一条公司的命令就会看到，不去打断": "the chat for \"{}\" is in use; it will see this the next time it runs a company command, so it is not interrupted",
  "{}「{}」答了：{}": "{0} “{1}” answered: {2}",
- "移到{}": "Move to {}"
+ "移到{}": "Move to {}",
+ "用户在哪个对话答了，就由那个对话当场从看板撤下：ask answer <编号> [--pick N] --quote \"原话\"；自己办完了、没留下话的，用 ask close <编号> --as <岗位> --why \"看到什么\"": "Whichever chat the user answers in takes it off the board right then: ask answer <id> [--pick N] --quote \"their words\". If they did it without saying so: ask close <id> --as <role> --why \"what you saw\"",
+ "--why 写清楚：看到什么说明办完了，或者为什么不用问了": "Make --why specific: what you saw that shows it is done, or why it no longer needs asking",
+ "{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤": "{} was not added by you or anyone under you. Tell “{}”, who added it, to take it off",
+ "这条要用户拿主意，不能替用户撤。用户答过了就用 ask answer，写上原话": "This one is the user's decision, so you cannot take it off for them. If they have answered, use ask answer with their words",
+ "登录的用 login ok 记，待办会自己销掉": "For a sign-in, record it with login ok and the to-do closes itself",
+ "这条由脚本管，办完一个少一个，不用撤": "The script manages this one: it shrinks as each item gets done. No need to take it off",
+ "撤下：{}": "Taken off: {}",
+ "{} 待办 {} 撤下：{}": "{} To-do {} taken off: {}",
+ "撤下待办「{}」：{}": "Took the to-do “{}” off the board: {}",
+ "撤下了": "Taken off",
+ "撤下不等于用户同意，要确认的那件事不能因此去做": "Taking it off is not the user's consent. Do not go ahead with what was waiting for confirmation",
+ "这件事在「{}」（{}）手上，把用户的原话告诉它": "“{}” ({}) is handling this. Pass on the user's exact words",
+ "你们挂着等用户的：{}。": "Waiting for the user on your behalf: {}. ",
+ "先读交接：{}": "Read the handover first: {}",
+ "看到什么说明办完了，或者为什么不用问了": "what you saw that shows it is done, or why it no longer needs asking"
 }

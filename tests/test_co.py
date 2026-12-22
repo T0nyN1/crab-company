@@ -680,6 +680,9 @@ class Chats(Base):
     def code(self, i, boss="partner", *more):
         return re.search(r"--ticket (\w+)", self.run_("chat", "open", i, "--as", boss, *more) + self.run_("chat", "prompt", i))[1]
 
+    def test_first_chat_is_told_where_the_handover_is(self):
+        self.firm(p1=1); self.assertIn("先读交接：docs/h.md", self.run_("chat", "open", "p1", "--as", "game", "--handover", "docs/h.md"))
+
     def test_ticket_lasts_as_long_as_the_todo(self):
         self.team(); code = self.code("art", "p1"); os.environ["CO_NOW"] = "2027-01-05T09:00:00"
         self.as_session("local_a2"); self.run_("bind", "--id", "art", "--ticket", code)                              # 用户过几天才点，也还能用
@@ -1495,7 +1498,7 @@ class Usage(Base):
 
 class Asks(Base):
     def add(self, title, *a):
-        return self.run_("ask", "add", "--as", "partner", "--kind", "choice", "--title", title, "--source", "f", *a).strip()
+        return self.run_("ask", "add", "--as", "partner", "--kind", "choice", "--title", title, "--source", "f", *a).split()[0]
 
     def test_order(self):
         self.firm()
@@ -1543,6 +1546,28 @@ class Asks(Base):
         self.lead("https://x.org/b", "再来一个", "--what", "idea", code=5)
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "立")
         self.assertIn("立项：做一个小工具", self.run_("context")); self.run_("heard", "M001"); self.assertNotIn("立项：做", self.run_("context"))
+
+    def test_whoever_hears_the_answer_takes_it_off(self):
+        self.firm("teams", p1=1, p2=1); t = self.task(); C = "claude://"
+        self.run_("hire", "--as", "p1", "--id", "vid", "--name", "视频组", "--level", "team", "--brief", "x", "--kind", "chat", "--session", "local_v"); self.run_("bind", "--id", "p1", "--session", "local_p", "--quote", "x")
+        put = lambda who, *a: self.run_("ask", "add", "--as", who, "--project", "p1", "--kind", "self", "--title", "t", "--source", "f", *a)
+        self.assertIn("ask answer", put("p1", "--task", t))                                                       # 挂的时候就说清怎么撤
+        self.as_session("local_v"); self.assertNotIn("你们挂着", self.run_("context"))                                    # 上级挂的不算自己的
+        out = self.run_("ask", "answer", "A001", "--quote", "可以"); self.assertIn("local_p", out); self.assertIn("原话", out)    # 用户在组里答的，组里当场撤，再告诉负责人
+        self.assertEqual((co.load()["asks"]["A001"]["state"], co.load()["tasks"][t]["state"], co.load()["inbox"]), ("done", "todo", []))
+        self.as_session("local_p"); put("p1"); self.assertIn("A002", self.run_("context")); self.assertNotIn("原话告诉", self.run_("ask", "answer", "A002", "--quote", "好"))
+
+    def test_done_without_a_word_can_be_taken_off(self):
+        self.firm("teams", p1=1, p2=1); t = self.task(); self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x")
+        put = lambda who, kind="self", *a: self.run_("ask", "add", "--as", who, "--project", "p1", "--kind", kind, "--title", "t", "--source", "f", *a)
+        close = lambda i, who, why="看到标签已经填好了", code=0: self.run_("ask", "close", i, "--as", who, "--why", why, code=code)
+        put("p1", "self", "--task", t); close("A001", "p2", code=4); close("A001", "art", code=4); close("A001", "p1", "好", code=2)     # 别的项目、手下都不行；要写清看到什么
+        close("A001", "p1"); k = co.load()["asks"]["A001"]; self.assertEqual((k["state"], k["quote"], co.load()["tasks"][t]["state"]), ("done", "", "todo")); self.assertIn("标签", k["answer"])
+        put("art", "confirm"); self.assertIn("不等于用户同意", close("A002", "p1")); close("A002", "p1", code=2)                  # 上级能撤手下的
+        put("p1"); close("A003", "partner")
+        u = self.task(path="b", judge="user"); self.run_("task", "start", u, "--manual"); self.run_("task", "submit", u, "--summary", "s", "--source", "f")
+        self.run_("chat", "open", "p1", "--as", "game"); s = co.load(); look, new = s["tasks"][u]["ask"], co.opening(s)["id"]
+        close(look, "p1", code=3); close(new, "game", code=2); self.assertEqual({co.load()["asks"][i]["state"] for i in (look, new)}, {"open"})      # 验收要用户说，开对话的由脚本管
 
     def test_needs_quote(self):
         self.add("x", "--option", "a", "--option", "b")
