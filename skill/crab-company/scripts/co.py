@@ -65,7 +65,7 @@ P_STATES = Words({"idea": "想法", "check": "可行性调研", "ready": "立项
 T_STATES = Words({"todo": "待派", "doing": "在做", "review": "待验收", "done": "完成", "blocked": "卡住", "waiting": "等用户", "dropped": "不做了"})
 LIVE = ("idea", "check", "ready", "active", "live")  # 开了自动跑就能派活的状态
 URGENCY = Words({"now": "马上", "soon": "这几天", "later": "不急"})
-ASK_KINDS = Words({"choice": "选一个", "look": "要你看", "confirm": "要你点头", "self": "只能你本人做", "info": "告诉你一声"})
+ASK_KINDS = Words({"choice": "选一个", "look": "要你看", "confirm": "要你确认", "self": "只能你本人做", "info": "告诉你一声"})
 # 授权填写：这些可以逐次授权；NEVER 里的永远由本人填，授权了也不行
 ONCE = Words({"name": "姓名", "phone": "电话", "email": "邮箱", "address": "地址", "birthday": "生日", "school": "学校或单位", "other": "其他个人信息"})
 NEVER = Words({"pay": "付款", "card": "银行卡", "bank": "银行账户", "password": "密码", "gov_id": "身份证件号", "code": "验证码"})

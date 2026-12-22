@@ -3,6 +3,7 @@
 """app.py: 看板 app 背后的本机服务。平时由「螃蟹公司.app」带起来，窗口关了它就停。
 
 只听 127.0.0.1。页面自己不改账本：用户点「提交」，这里逐条换成 co.py 命令去记。
+代码更新后它自己换成新的，端口、口令和排队的请求都接着用，不用退出重开。
   --tied      跟着打开它的程序走，对方退出就停
   --demo      用账本的临时副本，端口 4791。AI 要试点按钮只能用这个，真看板只给用户点
   --sample    示例公司，端口 4792。内容都是编的，关掉就没了
@@ -17,6 +18,7 @@ import os
 import re
 import secrets
 import shutil
+import socket
 import socketserver
 import subprocess
 import sys
@@ -31,6 +33,7 @@ from urllib.parse import unquote
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from lang import _, langs  # noqa: E402
+MINE = ("app.py", "co.py", "ai.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
 OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv"}
 SYNC_EVERY = 300
 
@@ -82,9 +85,15 @@ def do(s, k, text):
     return {"ok": False, "msg": _("没看懂这条")}
 
 
+def mine():
+    """自己这份代码的样子，变了就是更新了。"""
+    return "-".join(str(f.stat().st_mtime_ns) if (f := HERE / x).exists() else "0" for x in MINE)
+
+
 class Site:
-    def __init__(self, co, port):
-        self.co, self.port, self.token = co, port, secrets.token_urlsafe(24)
+    def __init__(self, co, port, token=""):
+        self.co, self.port, self.token = co, port, token or secrets.token_urlsafe(24)
+        self.born, self.work, self.renew = mine(), threading.Lock(), False
         self.links, self.seen, self.synced, self.cache = set(), time.time(), 0, (None, "")
 
     def page(self):
@@ -106,7 +115,7 @@ class Site:
                 d = {}
             d.pop("_t", None)
             self.cache = (stamp(c.SYNC), hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()[:10])
-        return "-".join(map(str, (dt.date.today(), stamp(c.STATE), self.cache[1], stamp(HERE / "board.py"), stamp(HERE / "co.py"), stamp(HERE / "looks.py"))))
+        return "-".join(map(str, (dt.date.today(), stamp(c.STATE), self.cache[1], stamp(HERE / "board.py"), stamp(HERE / "co.py"), stamp(HERE / "looks.py"), self.born)))
 
     def keep_fresh(self):
         """有人开着看板时，每 5 分钟读一次各项目的进度（只读）。"""
@@ -118,6 +127,22 @@ class Site:
                 except (OSError, subprocess.SubprocessError):
                     pass
             time.sleep(2)
+
+    def follow(self, srv):
+        """代码更新了就停下来换成新的。改到一半的不换：要连着两次看都一样，而且能画出页面。"""
+        last = bad = self.born
+        while True:
+            time.sleep(1)
+            now = mine()
+            if now == last and now not in (self.born, bad):
+                try:
+                    self.renew = run(__file__, "--render")[0] == 0 and mine() == now
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                if self.renew:
+                    return srv.shutdown()
+                bad = now
+            last = now
 
     def open(self, path):
         p = Path(path)
@@ -167,7 +192,8 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/":
             return self.send(404, {"msg": _("没有这一页")})
         try:
-            page, nonce = self.site.page()
+            with self.site.work:
+                page, nonce = self.site.page()
             self.send(200, page, "text/html", nonce)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             # 多半是看板代码正改到一半，过几秒自己再试
@@ -189,11 +215,23 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/open":
             return self.send(200, self.site.open(d.get("path", "")))
         if self.path == "/do":
-            return self.send(200, {k: do(self.site.co.load(), k, v) for k, v in d.items()})
+            with self.site.work:
+                return self.send(200, {k: do(self.site.co.load(), k, v) for k, v in d.items()})
         self.send(404, {"msg": _("没有这个")})
 
 
 class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, addr, handler, fd=None):
+        """fd 是换代码前留下来的门：接着用，这段时间里来的请求在门口排队，不会扑空。"""
+        super().__init__(addr, handler, bind_and_activate=fd is None)
+        if fd is not None:
+            self.socket.close()
+            self.socket = socket.socket(fileno=fd)
+            self.server_address = self.socket.getsockname()
+            self.server_name, self.server_port = self.server_address[:2]
+
     def server_bind(self):
         """自带的写法会反查本机域名，有的 Mac 上要等几十秒。这里用不到那个名字，跳过。"""
         socketserver.TCPServer.server_bind(self)
@@ -243,22 +281,24 @@ def main():
     except co.Stop as e:
         raise SystemExit(str(e))
     port = a.port if a.port is not None else 4791 if a.demo else 4792 if a.sample else 4780
-    if port and already(port, co.HOME):
+    fd, _sep, token = os.environ.pop("CO_DOOR", "").partition(":")
+    if port and not fd and already(port, co.HOME):
         return print(f"READY http://127.0.0.1:{port}/", flush=True)
     for q in (port, port + 1, port + 2, 0):
         try:
-            srv = Server(("127.0.0.1", q), Handler)
+            srv = Server(("127.0.0.1", q), Handler, int(fd) if fd else None)
             break
         except OSError:
             continue
-    srv.daemon_threads = True
-    Handler.site = site = Site(co, srv.server_address[1])
+    Handler.site = site = Site(co, srv.server_address[1], token)
+    if os.name == "posix" and not tmp:
+        threading.Thread(target=site.follow, args=(srv,), daemon=True).start()
     if not a.no_sync:
         threading.Thread(target=site.keep_fresh, daemon=True).start()
     if a.tied:
         threading.Thread(target=lambda: (sys.stdin.buffer.read(), srv.shutdown()), daemon=True).start()
     print(f"READY http://127.0.0.1:{site.port}/", flush=True)
-    if a.open:
+    if a.open and not fd:
         import webbrowser
         webbrowser.open(f"http://127.0.0.1:{site.port}/")
     try:
@@ -268,6 +308,11 @@ def main():
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
+    if site.renew:
+        site.work.acquire()  # 等手上这件办完
+        os.set_inheritable(srv.fileno(), True)
+        os.environ["CO_DOOR"] = f"{srv.fileno()}:{site.token}"
+        os.execv(sys.executable, [sys.executable, "-B", *sys.argv])
 
 
 if __name__ == "__main__":

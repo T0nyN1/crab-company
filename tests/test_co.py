@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -1548,6 +1549,25 @@ class App(Base):
         import app
         with mock.patch("socket.getfqdn", side_effect=AssertionError("不该反查")):
             app.Server(("127.0.0.1", 0), app.Handler).server_close()
+
+    def test_new_code_takes_over_by_itself(self):
+        self.stop(); self.p.stdout.close(); d = Path(self.tmp.name, "skill"); shutil.copytree(Path(co.__file__).parent, d / "scripts", ignore=shutil.ignore_patterns("__pycache__")); f = d / "scripts/app.py"
+        env = {**os.environ, "CO_HOME": str(co.HOME), "CLAUDE_CODE_SESSION_ID": "someone"}
+        self.p = subprocess.Popen([sys.executable, "-B", str(f), "--port", "0", "--tied", "--no-sync"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); self.addCleanup(self.p.stdout.close)
+        self.url = self.p.stdout.readline().split()[1]; token = lambda: re.search(r'name="app" content="([^"]+)"', self.req("")[1])[1]; self.token = token(); v = self.req("v")[1]; good = f.read_text("utf-8")
+
+        def until(text, secs):
+            end = time.time() + secs
+            while time.time() < end:
+                code, body = self.req("ping")                                                                                            # 换的时候也不许扑空，扑空这里会抛错
+                self.assertEqual(code, 200)
+                if text in body:
+                    return True
+                time.sleep(.02)
+        f.write_text(good.replace('{"app": ', '{"n": "bad", "app": ', 1) + "\n(((", "utf-8"); self.assertFalse(until('"bad"', 4))        # 改坏的不换
+        f.write_text(good.replace('{"app": ', '{"n": "new", "app": ', 1), "utf-8"); self.assertTrue(until('"new"', 20)); self.assertIsNone(self.p.poll())
+        self.assertNotEqual(self.req("v")[1], v); self.assertEqual(token(), self.token)                                                 # 页面会自己刷新；没刷新的也还能提交
+        self.assertTrue(self.do({"cap": "停线调到 61%"})["cap"]["ok"]); self.assertEqual(co.load()["config"]["cap"], 61); self.stop()
 
     def test_only_pictures_are_served(self):
         name = "0123456789ab.svg"; co.put(co.BOARD.parent / "img" / name, "<svg/>"); co.put(co.BOARD.parent / "img/src.json", "{}")

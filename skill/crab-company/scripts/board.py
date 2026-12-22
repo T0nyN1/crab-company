@@ -364,10 +364,10 @@ def step_head(p, d):
 
 
 def step_card(s, p, d):
-    """项目走到一步等用户点头。答复过的也能再改。"""
+    """项目做完一步，等用户确认。答复过的也能再改。"""
     m = said(s, p, d)
     return card(pico(p), d.get("next", ""), f"{p['name']} {d.get('ver', '')}".strip(), "S-" + p["id"], step_head(p, d), [(step_head(p, d) + _("：") + x, x, "") for x in (_("可以，往下走"), _("要改"))],
-                _("{} 答复过：{}。想改就再答一次", m["t"][5:], reply(m)) if m else _("等你点头"), f'<a href="#p/{E(p["id"])}/flow">{_("看详情")}</a>')
+                _("{} 答复过：{}。想改就再答一次", m["t"][5:], reply(m)) if m else _("等你确认"), f'<a href="#p/{E(p["id"])}/flow">{_("看详情")}</a>')
 
 
 def split(act):
@@ -473,7 +473,7 @@ def asks(s, act, wait, info, sent=(), told=()):
     feat = lambda xs: f'<div class="feat">{"".join(xs)}</div>'
     out = feat(ask_card(s, r) for r in hot) if hot else ""
     if wait:
-        out += f"<h3>{_('项目走到一步，等你点头')}</h3>" + feat(step_card(s, p, d) for p, d in wait)
+        out += f"<h3>{_('等你确认的项目进展')}</h3>" + feat(step_card(s, p, d) for p, d in wait)
     if cool:
         out += f"<h3>{_('不急的')}</h3>" + feat(ask_card(s, r) for r in cool)
     if sent or told:
