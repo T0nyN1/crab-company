@@ -1,6 +1,6 @@
 # In-house and outsourcing
 
-The subagents of the AI that runs a project are **in-house**. The other AIs are **outsourcing**. If ChatGPT runs it, Claude is outsourcing, and the other way round. This page is about single tasks; to hand over a whole project group or department, see `hosts.md`.
+The subagents of the AI that runs a project are **in-house**. The other AIs are **outsourcing**. This page is about single tasks; to hand over a whole project group or department, see `hosts.md`.
 
 Before hiring a provider for the first time, tell the user that project content will be sent to them. One without a command line tool cannot be hired; ask the user before installing it. To leave one out: `worker <name> off`.
 
@@ -13,11 +13,11 @@ Before hiring a provider for the first time, tell the user that project content 
 
 - For work that stands alone and has a clear "done when", also name an outside AI: `--worker own --worker codex`. When in-house work reaches the stop line, the outside AI carries on.
 - It can only change files if the task has `--path`; otherwise it is read-only.
-- Have a different AI review: outsourcing checks in-house work, and in-house checks outsourced work.
+- What comes back is a draft and still needs an independent review. The source says who made it.
+- Have a different AI review when you can: outsourcing checks in-house work, and in-house checks outsourced work.
 - The script writes the brief: the task, its limits, earlier rejections and the rules. Before sending, it looks for phone numbers, email addresses, ID numbers and keys, and stops if it finds any.
 - Attached skills go into the brief, and the outside AI reads the SKILL.md directly. If the brief can only be pasted, they are left out, because local files cannot be read.
-- `--private` projects are never outsourced, and stay closed if another AI takes over as host.
-- What comes back is a draft and still needs an independent review. The source says who made it.
+- `--private` projects are never outsourced.
 - Parts a project keeps free of AI, such as art, are not outsourced either.
 - Each AI uses the model from its own settings. If that fails, switch with `config codex_model <name>`; `claude_model` and `gemini_model` work the same way. `~/.codex/models_cache.json` lists what a ChatGPT account can use.
 - If it fails to start, that does not count as a try. Two failures in a row switch it off and report it. Once fixed: `worker codex on`. If the error says the login expired, put it on the board for the user.

@@ -1224,7 +1224,7 @@ class Lang(Base):
         for n in co.FLOWS:
             x = (top / f"crab-{n}/SKILL.md").read_text("utf-8")
             self.assertIn(f"\nname: crab-{n}\n", x); self.assertIn(f"co.py flow {n} 2>&1", x); self.assertEqual(hooks(x), hooks(main)); self.assertNotRegex(x, r"!`[^`]*ARGUMENTS")   # 用户写的字不进命令行
-            out = self.run_("flow", n); self.assertIn("## 3. 铁律", out); self.assertIn("这个对话的岗位", out); seen.add(out.split("## 3. 铁律")[1])
+            out = self.run_("flow", n); self.assertIn("## 3. 铁律", out); self.assertIn("这个对话的岗位", out); self.assertIn("boundaries.md", out); seen.add(out.split("## 3. 铁律")[1])
         self.assertEqual(len(seen), len(co.FLOWS)); self.assertIn("## 4. 解散和收尾", self.run_("flow", "close")); self.assertIn("## 值班一轮", self.run_("flow", "shift")); self.assertIn("## 用户当面派的活", self.run_("flow", "tell"))
         out = self.run_("flow", "new"); self.assertIn("## 1. 登记", out); self.assertIn("## 3. 立项", out); self.assertNotIn("## 4. 解散", out)
         self.run_("config", "lang", "en", "--quote", "英文"); self.assertIn("## 4. Close and wrap up", self.run_("flow", "close"))
@@ -1268,6 +1268,7 @@ class Lang(Base):
         self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
         self.run_("project", "set", "p1", "--as", "game", "--dir", self.place("cat")); out = self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "done"); k = co.load()["asks"]["A002"]
         self.assertIsNone(self.HAN.search(out + "".join(k["options"]))); self.assertRegex(k["options"][0], r'folder "cat" \(\d+ KB\) to')
+        self.run_("lead", "--as", "partner", "--key", "https://x.org/a", "--title", "A small tool", "--source", "news", "--what", "idea"); self.assertIn(["Start this project", "No"], [k["options"] for k in co.load()["asks"].values()])
         self.run_("config", "lang", "zh", "--quote", "x"); self.assertIn("铁律", self.run_("manual"))
         self.run_("config", "lang", "xx", "--quote", "x", code=2)
 

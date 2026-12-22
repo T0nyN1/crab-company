@@ -3,10 +3,10 @@
 Ask one thing at a time, and skip what you can work out. The user should see their own board within ten minutes. Everything else can wait.
 
 ## 1. Create the ledger
-- Say what this is in one sentence: you manage people and projects, the user only says yes or no. The ledger exists only on this computer.
-- Everything the company keeps goes into one visible folder, `CrabProjects`, in the user's home folder by default. Ask once: keep it there, or put it where their projects live? For another place add `--at <that folder>`. Avoid folders that sync to the cloud.
+- Say what this is in one sentence: the company manages people and projects, the user only says yes or no, and the ledger exists only on this computer.
+- Everything the company keeps goes into one folder, `CrabProjects`, in the user's home folder by default. Ask once whether to keep it there; for another place add `--at <that folder>`. Avoid folders that sync to the cloud.
 - Ask what to call them: `co.py init --lang en --name "Name"`. If they would rather not say, leave out `--name`. Then run `co.py manual` once; it holds the everyday rules.
-- To see what it looks like first: run `python3 <skill folder>/scripts/app.py --sample --lang en` in the background and open the address it prints. It is a made-up company that disappears when closed.
+- To see what it looks like first: run `python3 <skill folder>/scripts/app.py --sample --lang en` in the background and open the address it prints, a made-up company.
 
 ## 2. Register existing projects
 1. Ask which folders the projects live in. `co.py find <folder>` lists what is there and when it was last touched. It looks only at folder names and dates, not at contents.
@@ -44,7 +44,7 @@ If you are not Claude, see "The guard" in `hosts.md`. In Claude, by default the 
 - The command first checks that the script exists. Keep that check: when python cannot find a file it also exits with 2, which means "block", and every chat would be stuck.
 
 ## Outsourcing, the intel desk, switching AI
-Hiring another AI: `workers.md`. Running the company in ChatGPT, Gemini or another AI, or handing it a whole department or project: install it there (`./install.sh`); the ledger stays the same, see `hosts.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
+Hiring another AI: `workers.md`. Running the company in ChatGPT, Gemini or another AI, or handing it a whole department or project: install it there (`./install.sh`); the ledger stays the same, see `hosts.md`. Picking up leads from mail and Slack: `duet.md`. None of these is required.
 
 ## New computer, backup, moving, stopping
 - Everything is in `CrabProjects`: `company/` holds the ledger, the board and the company's memory, `projects/<id>/` holds each project's description, memory and handovers. The location is stored in `~/.config/crab-company/home`.

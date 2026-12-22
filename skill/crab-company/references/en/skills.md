@@ -1,9 +1,9 @@
 # Skills the company uses
 
-Any skill the user has installed can be attached to the company and becomes the way that part of the work is done. Attach a proof-writing skill to the maths department, and every project that department starts will follow it.
+A skill the user has installed can be attached to the company and becomes the way that part of the work is done. Attach a proof-writing skill to the maths department, and all its projects follow it.
 
 ## Where to attach
-There are three places, and the lower ones follow the higher ones: **whole company → department → project**. The one closest to the project wins, so a single project can opt out of what its department uses.
+There are three places, and the lower ones follow the higher ones: **whole company → department → project**. The closest one wins, so a single project can opt out of what its department uses.
 
 | To do this | Command |
 |---|---|
@@ -18,9 +18,7 @@ There are three places, and the lower ones follow the higher ones: **whole compa
 Who may change it: the partner for the whole company, a department for itself and its projects, a lead for its own project. The user can also click it on the board, on the Skills page or a project's page.
 
 ## When it takes effect
-- **New projects**: `project add` attaches them automatically. Nobody has to say it again.
-- **Handing out work**: the brief lists "Skills to use" and where they are. A subagent loads them before it starts; if that fails it reads the file directly.
-- **Leads with their own chat**: running `context` there shows which ones to use.
+- `project add` attaches them to new projects automatically. Briefs, and `context` in a lead's chat, list which ones to use and where they are. Load them before starting; if that fails, read the file directly.
 - After a change, the next task handed out follows it. Work in progress is not affected.
 
 ## When rules clash
@@ -28,8 +26,7 @@ The company's safety rules (`boundaries.md`) come first, then the project's own 
 If a skill has steps that pay, publish, install software or fill in personal details, still ask the user first. Attaching a skill is not permission.
 
 ## What to attach
-- Attach to a department only what it uses again and again. If one project uses it, attach it to that project.
-- Attach to the whole company only what every task really needs. Each one is one more thing every task has to read.
-- If nothing fits a new project, work the normal way. When a department has repeated the same method three times or more, you may suggest turning it into a skill. The user decides.
-- Installing a new skill needs the user's OK: say where it comes from and what it does, and read it through before installing.
+- Attach to a department what it uses again and again; if only one project uses it, attach it there. Attach to the whole company only what every task needs: each one is one more thing every task has to read.
+- If nothing fits, work the normal way. When a department has repeated the same method three times or more, you may suggest turning it into a skill. The user decides.
+- Installing a new skill needs the user's OK: read it through first, then say where it comes from and what it does.
 - If the user removes a skill, the board says it is no longer on this computer. Tasks skip it, work the normal way and mention it in the report.

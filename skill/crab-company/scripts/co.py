@@ -1403,7 +1403,7 @@ def cmd_project_approve(a):
         p["approved"] = ts()
         if not p["auto"]:  # 开关就放在待办里问，不用用户去翻项目页和设置
             off = not s["config"]["autopilot"]
-            make_ask(s, "choice", _("「{}」立项了，让公司自动往下做吗？", p['name']) + (_("会同时打开自动运行的总开关") if off else ""), p["dir"] or _("立项"), project=a.id,
+            make_ask(s, "choice", _("「{}」立项了，让公司自动往下做吗？", p['name']) + (_("会同时打开自动运行的总开关") if off else ""), p["dir"] or _("刚立项"), project=a.id,
                      autorun=True, master=off, options=[_("自动往下做"), _("先不用")])
         log(s, a.as_, _("「{}」正式立项，{}", p['name'], SIZES[p['size']]), True)
     print(_("立项了。给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等", ai.cli(), a.id, a.as_))
@@ -2283,16 +2283,16 @@ def cmd_project_brief(a):
 """, p["name"], a.id, node(s, p["dept"])["name"], P_STATES[p["state"]], SIZES[p["size"]], p["goal"], p["check"].get("stop") or _("立项时没写，照目标判断"), p["dir"] or _("没写"),
             "\n".join(_("- {}（{}，{}）{}", x["id"], _("用户") if x["from"] == "user" else node(s, x["from"])["name"], x["t"], x["text"]) for x in told(p)) or none,
             "\n".join(rows) or none, "\n".join(crew) or none, "\n".join(asks) or none, lore(s, {"owner": a.id}, "own"), skill_lines(s, a.id) or _("要用的 skill：没有")))
-    print(_("""从现在到你最后回话算一轮，在项目组里走完。项目组就是你和你派的人，只有你一个也算。项目的事你说了算，也全由你这边办：上级不拆活、不测试、不验收，别把这些交回去。下面写的 `co.py` 都是 `{4}`。
+    print(_("""从现在到你最后回话算一轮，在项目组里走完。项目组就是你和你派的人，只有你一个也算。拆活、测试、验收都归你，不交回上级。下面的 `co.py` 都是 `{4}`。
 0. 先读项目文件夹里的 AGENTS.md、CLAUDE.md（有的话），项目自己的规矩优先。对外发布、替用户给别人发消息、永久删除、下载安装，还有付款、登录、填个人信息，都不做，用第 4 步挂给用户。
 1. 有交办的先拆成任务：`{0} task add --as {1} --project {1} --title … --brief … --done-when … --path …`，再回一声 `{0} project tell {1} --as {1} --done <编号> --text "登记了哪几件，或者为什么不做"`。
 2. {5}写着「这一轮做」的：`{0} task start <编号>{2}`，派子代理去做，让它自己跑 `{0} task brief <编号>`；回来后 `{0} task submit <编号> --summary … --source … --tokens <用量>`。能同时做的一起派。小活可以自己做。
 3. 验收：谁做的谁不验。组员做的由你验；你自己做的由审查员验，再派一个没参与的子代理来当。照「做成什么样算完」真的跑一遍、看一遍，再 `{0} task review <编号> --as <验的人> accept --evidence …`，没过就 `reject --reason …`。
    {3}
-4. 要用户定的 `{0} ask add --as {1} --project {1} …`；觉得项目该停了（到了停止条件，或者目标达不到）、要加预算、要跨项目的，你只上报，由上级定：`{0} route --from {1} --scope project --text … --source …`。
+4. 要用户定的 `{0} ask add --as {1} --project {1} …`；觉得项目该停了（到了停止条件，或者目标达不到）、要加预算、要跨项目的，上报由上级定：`{0} route --from {1} --scope project --text … --source …`。
 5. 进度变了就 `{0} project set {1} --as {1} --note "现在到哪"`，看板上显示的就是这句。以后还用得上的 `{0} memory add --as {1} …`。
-6. 最后只回四行：做完了什么、停在哪、在等用户什么、要上级定什么。代码、测试过程和细节不往上带，写明来源就行。
-你派不了子代理的话，活自己依次做，做完的先停在待验收，最后回话时多加一行请派你来的人代为叫一个审查员，写明要做什么：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。上面只负责叫人，验收还是审查员做。""",
+6. 最后只回四行：做完了什么、停在哪、在等用户什么、要上级定什么。细节不往上带，写明来源就行。
+派不了子代理的，活自己依次做，做完停在待验收，最后多回一行，请派你来的人代叫一个审查员：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。""",
             "co.py", a.id, " --manual" if manual else "", _("组里还没有别人：先{}", hire_checker(a.id)) if not crew else _("能验的人：{}", _("、").join([a.id] + [x["id"] for x in s["org"].values() if x["id"] != a.id and x["status"] != "left" and under(s, x["id"], a.id)])), co,
             _("这个项目没开自动运行：只做写着「这一轮做」的，和交办里用户明说要做的；其余的先不开工，也不用催。") if manual else ""))
 
@@ -3534,7 +3534,7 @@ def as_head(s, n, name):
         out.append(_("你是上级派来的，问不到用户：要用户拿主意的，写成选择题带回去。办完回一句：结果是什么，有没有卡住的"))
     if ai_of(s, n["id"]) != main_ai(s):
         out.append(_("这个部门归 {} 负责，合伙人在 {} 里，互相发不了消息：它交办的在下面，你有事用 route 上报", ai.name(ai_of(s, n["id"])), ai.name(main_ai(s))))
-    out.append(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里拆活、做、测、验收、查状态，都用 project tell 交给项目组"))
+    out.append(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里的活都用 project tell 交给项目组"))
     out += told_lines(s, n["id"])
     out += [_("没处理的上报（issue <编号> --as {} --decision …）：", n["id"])] + [f"  {i['id']} {i['text']}（{i['source']}）" for i in rise] if (rise := [i for i in s["issues"].values() if i["state"] == "open" and i["to"] == n["id"]]) else []
     out.append(_("你管的项目：") + (_("、").join(_("{}「{}」（{}）", p["id"], p["name"], P_STATES[p["state"]]) for p in s["projects"].values() if p["dept"] == n["id"] and not p.get("end")) or _("没有")))
@@ -3591,7 +3591,7 @@ def cmd_context(a):
     print(_("公告板：{}", BULLETIN))
     print(_("这个对话的岗位：{}", _("、").join(mine) or _("没绑（按没有单独对话的岗位办事）")))
     if only_boss(s) or not mine:
-        print(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里拆活、做、测、验收、查状态，都用 project tell 交给项目组"))
+        print(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里的活都用 project tell 交给项目组"))
     for n in s["org"].values():
         if me and n.get("session") == me and n["status"] != "left":
             print(_("这个对话的标题应该是：{}", chat_title(s, n["id"])))

@@ -1,11 +1,11 @@
 # Running the company in another AI
 
-There is one ledger: open it with ChatGPT today and Claude tomorrow, and it is the same company. Several AIs can work together in two ways:
+There is one ledger, so it is the same company whichever AI opens it. Several AIs can work together in two ways:
 
 - **Outsourcing**: one task goes to another AI, the project stays with you (`co.py run`, see `workers.md`).
 - **Handing over a whole group**: a department, project group or team is run by another AI, and both sides work at the same time. See the next section.
 
-There is also one set of rules, and its tool names are Claude's. If you are not Claude, translate them with this table. "Ask the user" means you have no such tool: say exactly what to click, and never pretend it was done.
+The tool names in the rules are Claude's. If you are not Claude, translate them with this table. "Ask the user" means you have no such tool: say exactly what to click, and never pretend it was done.
 
 | In the rules | ChatGPT (Codex) | Gemini (Antigravity) | Any other AI |
 |---|---|---|---|
@@ -46,7 +46,7 @@ The first time, these will ask for approval or simply fail. Explain why each is 
 - **Signing in**: the user has to sign in once to each command line tool. If an error says the login expired, put it on the board as something only the user can do.
 
 ## The guard
-In Claude the guard comes with the skill. Other AIs have no such mechanism, so without it everything depends on you following the rules. **Tell the user this.** Install it once they agree:
+In Claude the guard comes with the skill. Other AIs need it installed separately; without it, everything depends on you following the rules. **Tell the user this.** Install it once they agree:
 
 ChatGPT, in `~/.codex/hooks.json`. The user then has to review and trust it in `/hooks`; until then it does nothing, and it needs trusting again after an update:
 ```json
