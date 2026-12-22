@@ -11,7 +11,7 @@ While there is quota and something to do, keep going and do not stop to ask. Onl
    - `claude`: `task start <id>`, then send a subagent and let it run `task brief <id>` itself. The goal, limits, earlier rejections and notes are all in there. When it returns: `task submit --summary --source --tokens <subagent usage>`.
    - `codex`: `co.py run codex <id>`, in the background, so you do not sit waiting.
 5. Review: send **another** subagent as reviewer. It checks the result against "Done when" by itself, then `task review <id> --as <department id> accept --evidence …`. Reviews are recorded under the department. To record them under a named reviewer, the department first registers one with `hire --level staff`. If there is a check command, run it.
-6. Go back to step 1. Check usage in every round.
+6. When all project work is out and `tick begin` said old chats still need handing over, run `co.py chat next` once, see `chats.md`. Go back to step 1. Check usage in every round.
 7. Wrap up: run `co.py nag`. If it prints something, send one PushNotification that sums it up in a sentence. Then `co.py tick end --note "what was done, where it stopped"`.
 
 When the shift chat is past half its context, hand over and stop. The next one continues from the ledger, not from chat history.

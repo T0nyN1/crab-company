@@ -62,7 +62,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `today [-n 7]` `nag` | To-dos by urgency; the ones due for a reminder (printing counts as reminding) |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <id>` | Look things up |
 | `hire --as <boss> --id --name --level --brief [--kind chat\|role\|subagent]` | Hire a direct report |
-| `chat open <role> --as` `chat list [word]` `chat scan <file>` `chat past <role> --as --session` | Title and prompt for a new chat, find chats, sort old chats, register former ones |
+| `chat open <role> --as` `chat list [word]` `chat scan <file>` `chat next` | Title and prompt for a new chat, find chats, take in old chats, next handover step |
 | `dismiss --as <boss> --id --reason [--handover] [--with-team]` | Let a direct report go |
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |
 | `issue <id> --as --decision` | Decide on a report |

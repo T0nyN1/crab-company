@@ -470,7 +470,7 @@ def org_data(s, V):
         p, up = s["projects"].get(n["id"]), [n["id"], *co.ancestors(s, n["id"])]
         out[n["id"]] = {"n": p["name"] if p else n["name"], "r": role[n["level"]], "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
                         "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), ""),
-                        "h": [[co.past_title(s, n["id"], x), x["session"]] for x in n.get("past", [])[::-1]]}
+                        "h": [[co.past_title(s, n["id"], x), x["session"]] for x in n.get("past", [])[::-1] if x.get("state") != "gone"]}
     out["x"] = {"n": _("外面请的帮手"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
     for k, (n, b) in {"codex": ("ChatGPT", _("独立审查、写检查程序；Claude 到停线后接着做")), "gemini": ("Gemini", _("查资料、读长文件；只有 App，要你贴一下或允许操作电脑"))}.items():
         out["x-" + k] = {"n": n, "r": _("能用") if s["workers"][k]["on"] else _("停用中"), "p": "x", "s": "", "b": b, "l": "x", "d": ""}

@@ -109,7 +109,7 @@ Skills you already have can become the company's working standards. Attach a pro
 | "Games should always use this skill" | Applies it to every current and future Games project |
 | "Stop this project" | Stops and archives it. No files are deleted, and it can be restored |
 
-Existing projects stay where they are; you only register the folder. Existing chats can be brought in too: active ones carry on, old ones are kept as history, and all follow one title format, "Project · Role", so they are easy to find. If progress is already tracked in another tool, about a dozen lines of Python connect it to the board, as described in [sources.md](skill/crab-company/references/en/sources.md). [Mishu](https://github.com/T0nyN1/Mishu-skill) is supported out of the box.
+Existing projects stay where they are; you only register the folder. Existing chats can be brought in too: active ones carry on, projects already split into teams move in as they are, and old ones become advisors. Once an old chat has written its handover and it has been checked, you are reminded to delete it and free the space. All follow one title format, "Project · Role", so they are easy to find. If progress is already tracked in another tool, about a dozen lines of Python connect it to the board, as described in [sources.md](skill/crab-company/references/en/sources.md). [Mishu](https://github.com/T0nyN1/Mishu-skill) is supported out of the box.
 
 ## Safety boundaries
 

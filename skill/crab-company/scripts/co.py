@@ -406,7 +406,7 @@ def cmd_hire(a):
             raise Stop(2, _("编号 {} 已经有了，换一个", a.id))
         old = s["org"].get(a.id, {})  # 编号以前有人用过，他的对话算前任
         if old.get("session"):
-            retire(old, old.get("handover", ""))
+            retire(old)
         s["org"][a.id] = {"id": a.id, "name": a.name, "level": a.level, "parent": a.as_, "kind": a.kind, "status": "on",
                           "brief": a.brief, "scope": a.scope or [], "session": a.session or "", "past": old.get("past", []), "hired": ts()}
         log(s, a.as_, _("招了{}「{}」：{}", LEVEL_ZH[a.level], a.name, a.brief))
@@ -423,18 +423,17 @@ def cmd_dismiss(a):
             raise Stop(2, _("项目用 project dissolve 解散"))
         if len(kids(s, a.id)) and not a.with_team:
             raise Stop(2, _("手下还有人，先安排好，或加 --with-team 整组收工"))
-        if n["kind"] == "chat" and not a.handover:
-            raise Stop(2, _("有单独对话的岗位要先交接：--handover 写交接文件的路径"))
+        if n["kind"] == "chat" and not (a.handover or n.get("handover")):
+            raise Stop(2, _("有单独对话的岗位要先交接：跑 chat handover {}，请它写；已经写好的用 --handover 给路径", a.id))
         team = subtree(s, a.id)
-        gone = [(s["org"][i]["session"], chat_title(s, i)[:48] + _("（已收工）")) for i in team if s["org"][i].get("session")]
+        n["handover"] = a.handover or n.get("handover", "")
         for i in team:
             s["org"][i]["status"] = "left"
             s["org"][i]["left"] = ts()
-        n["handover"] = a.handover or ""
+        gone = [rename(s, i, retire(s["org"][i])) for i in team if s["org"][i].get("session")]
         log(s, a.as_, _("「{}」收工：{}", n['name'], a.reason))
     print(_("{} 收工。对话和文件都没动，要删由用户自己删", n['name']))
-    for x in gone:
-        print(_("把对话 {} 的标题改成「{}」", *x))
+    print("\n".join(gone)) if gone else None
 
 
 def cmd_bind(a):
@@ -469,16 +468,17 @@ def cmd_bind(a):
         if ok:
             n.pop("ticket")
         log(s, a.id, _("「{}」绑到对话 {}", n['name'], sid))
+        old = rename(s, a.id, was) if was else ""
         t, up = chat_title(s, a.id), next((s["org"][x] for x in ancestors(s, a.id) if s["org"][x].get("session")), None)
     print(_("绑好了。这个对话的标题应该是「{}」，不是就用 set_session_title 改过来", t))
     if was:
-        print(_("上一任 {} 的标题改成「{}」，对话留着别删", was["session"], past_title(s, a.id, was)))
+        print(old + _("。它现在是顾问，先别删"))
     if up:
         print(_("侧边栏：和上级「{}」（{}）放进同一个分区", chat_title(s, up["id"]), up["session"]))
 
 
 # ---------- 对话 ----------
-# 标题由岗位推出来，不手写：项目·组·员工。现任用干净的名字；换下来的加「前任 N」，干完一件活就走的员工加「已收工」。
+# 标题由岗位推出来，不手写：项目·组·员工。现任用干净的名字；换下来的、干完一件活就走的，都转成「顾问」，交接验完改成「可删除」。
 # 所以搜项目名就能全部找到，后面没有括号的就是现在管事的。
 
 def chat_parts(s, i):
@@ -506,16 +506,48 @@ def chat_title(s, i, tag=None):
 
 
 def past_title(s, i, x):
-    end = _("（前任 {}）", x["n"]) if x["n"] else _("（已收工）")
+    """顾问的标题。交接验完的写「可删除」，用户在侧边栏搜这三个字就全出来。"""
+    n = x["n"]
+    if x.get("state") == "ready":
+        end = _("（可删除 {}）", n) if n else _("（可删除）")
+    else:
+        end = _("（顾问 {}）", n) if n else _("（顾问）")
     return chat_title(s, i, x.get("tag", ""))[:59 - len(end)] + end
 
 
-def retire(n, handover=""):
-    """现任的对话转成前任，留着能查。"""
-    x = {"n": max([p["n"] for p in n.get("past", [])], default=0) + 1, "session": n["session"], "was": n.get("was", ""), "tag": n.get("tag", ""), "t": ts(), "handover": handover}
+def advisor(n, sid, job="", **kw):
+    """记一个顾问。state：空的是还没交接，asked 在写，handed 写好待验，ready 验完可删，gone 删了。keep 的不进删除流程。"""
+    x = {"n": 0 if job else max([p["n"] for p in n.get("past", [])], default=0) + 1, "session": sid, "was": "", "tag": job, "t": ts(), "handover": "", "state": "", "keep": False, **kw}
+    x["state"] = "handed" if x["handover"] else ""
     n["past"] = [*n.get("past", []), x]
-    n["was"] = ""
     return x
+
+
+def retire(n, handover=""):
+    """现任的对话转成顾问。"""
+    x = advisor(n, n["session"], was=n.get("was", ""), tag=n.get("tag", ""), handover=handover or n.get("handover", ""))
+    n.update(session="", was="", handover="")
+    return x
+
+
+def rename(s, i, x):
+    x["told"] = past_title(s, i, x)
+    return _("把对话 {} 的标题改成「{}」", x["session"], x["told"])
+
+
+def seat(s, sid):
+    """这个对话是哪个岗位的：（岗位，顾问记录；还在岗就是 None）。"""
+    for n in s["org"].values():
+        if sid and n.get("session") == sid:
+            return n, None
+        for x in n.get("past", []):
+            if x["session"] == sid:
+                return n, x
+    raise Stop(2, _("账本里没有这个对话：{}", sid))
+
+
+def advisors(s, *states):
+    return [(n, x) for n in s["org"].values() for x in n.get("past", []) if x.get("state", "") in states]
 
 
 def chat_boss(s, a):
@@ -535,7 +567,7 @@ def cmd_chat_open(a):
         n = chat_boss(s, a)
         if n["parent"] == "user":
             need_quote(a.quote, _("换合伙人的对话"))
-        n["ticket"] = {"code": secrets.token_hex(3), "until": ts(now() + dt.timedelta(hours=24)), "tag": n.get("tag", "") if a.tag is None else a.tag, "handover": a.handover or ""}
+        n["ticket"] = {"code": secrets.token_hex(3), "until": ts(now() + dt.timedelta(hours=24)), "tag": n.get("tag", "") if a.tag is None else a.tag, "handover": a.handover or n.get("handover", "")}
         log(s, a.as_, _("给「{}」开新对话", n['name']))
     tk, p = n["ticket"], next((s["projects"][x] for x in [a.id, *ancestors(s, a.id)] if x in s["projects"]), None)
     t, me = chat_title(s, a.id, tk["tag"]), f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
@@ -549,9 +581,9 @@ def cmd_chat_open(a):
     out += [_("项目目录：{}", p["dir"])] if p and p["dir"] else []
     out += [_("上级：「{}」（{}）。有事用 SendMessage 发到这个编号，别按标题发。", chat_title(s, boss["id"]), boss["session"])] if boss else []
     if last := now_ or (n.get("past") or [None])[-1]:
-        hand = a.handover or last.get("handover", "")
-        out.append(_("上一任：{}{}。先读交接和记忆；还缺什么，用 search_session_transcripts 或 list_events 去翻它，别给它发消息：它一回话就要把整段旧对话重读一遍。",
-                     last["session"], _("，交接在 {}", hand) if hand else ""))
+        hand = tk["handover"] or last.get("handover", "")
+        out.append(_("顾问：上一任 {}{}。先读交接和记忆；还缺什么，先用 search_session_transcripts、list_events 翻它的记录；翻不到再发消息问，一次问齐，答案写进记忆。它回一次话要把整段旧对话重读一遍。",
+                     last["session"] if last.get("state") != "gone" else _("（对话已删）"), _("，交接在 {}", hand) if hand else ""))
     out.append(_("规矩：{}；这个岗位的记忆：{}。项目自己的 CLAUDE.md、AGENTS.md 也要看。", f"{me} manual", f"{me} memory show {a.id}"))
     if x := skill_lines(s, a.id):
         out.append(x)
@@ -560,9 +592,12 @@ def cmd_chat_open(a):
     print(_("标题：{}", t))
     print(_("短名：{}（start_session 的 name）", a.id[:24]))
     print(_("直接开：start_session，标题和短名照上面填，下面整段当 prompt。用户自己开：把下面整段给用户复制。24 小时内有效，用一次。"))
-    if now_:
-        print(_("新的上岗以后，把 {} 的标题改成「{}」", now_["session"], past_title(s, a.id, now_)))
+    if now_ and not tk["handover"]:
+        print(_("现任还没写交接。不急的话先跑 chat handover {}，等它写好再开新的，新的人少走弯路", a.id))
     print("--------\n" + "\n".join(out))
+
+
+STEP = Words({"": "还没交接", "asked": "在写交接", "handed": "交接待验", "ready": "可以删了", "gone": "已删"})
 
 
 def cmd_chat_list(a):
@@ -573,75 +608,337 @@ def cmd_chat_list(a):
         if n["level"] == "user" or not (n.get("session") or old):
             continue
         t = chat_title(s, n["id"])
-        if w and w not in " ".join([t, n["id"], n.get("session", ""), n.get("was", ""), *(f"{x['session']} {x['was']} {x['tag']}" for x in old)]).lower():
+        if w and w not in " ".join([t, n["id"], n.get("session", ""), n.get("was", ""), *(f"{past_title(s, n['id'], x)} {x['session']} {x['was']}" for x in old)]).lower():
             continue
         hit += 1
         print(f"{n['id']}\t{t}{_('（已收工）') if n['status'] == 'left' else ''}\t{n.get('session') or _('现在没有对话')}" + ("\t" + _("原来叫「{}」", n["was"]) if n.get("was") and n["was"] != t else ""))
         for x in old:
-            print(f"  └ {past_title(s, n['id'], x)}\t{x['session']}" + ("\t" + _("原来叫「{}」", x["was"]) if x["was"] else "") + ("\t" + _("交接：{}", x["handover"]) if x["handover"] else ""))
+            print(f"  └ {past_title(s, n['id'], x)}\t{x['session']}\t{_('留着不删') if x.get('keep') else STEP[x.get('state', '')]}" + ("\t" + _("原来叫「{}」", x["was"]) if x["was"] else "")
+                  + ("\t" + _("交接：{}", x["handover"]) if x["handover"] else ""))
     if not hit:
         print(_("没有对得上的对话"))
 
 
 def cmd_chat_past(a):
-    """把以前的对话登记成前任，或者登记错了拿掉。只改账本，对话本身不动。"""
+    """把以前的对话登记成顾问，或者登记错了拿掉。只改账本，对话本身不动。"""
     with edit() as s:
         n = chat_boss(s, a)
         old = n.get("past", [])
         if a.remove:
             if not any(x["session"] == a.session for x in old):
-                raise Stop(2, _("前任里没有 {}", a.session))
+                raise Stop(2, _("顾问里没有 {}", a.session))
             n["past"] = [x for x in old if x["session"] != a.session]
-            log(s, a.as_, _("「{}」的前任去掉了 {}", n['name'], a.session))
+            ready_ask(s)
+            log(s, a.as_, _("「{}」的顾问去掉了 {}", n['name'], a.session))
             print(_("去掉了"))
             return
-        who = next((x["id"] for x in s["org"].values() if x.get("session") == a.session or any(y["session"] == a.session for y in x.get("past", []))), None)
+        who = next((m["id"] for m in s["org"].values() if a.session in [m.get("session"), *(x["session"] for x in m.get("past", []))]), None)
         if who:
             raise Stop(2, _("{} 已经登记在 {} 名下", a.session, who))
-        x = {"n": 0 if a.job else max([p["n"] for p in old], default=0) + 1, "session": a.session, "was": a.was or "", "tag": a.job or a.tag or "", "t": ts(), "handover": a.handover or ""}
-        n["past"] = [*old, x]
-        log(s, a.as_, _("「{}」登记了前任 {}", n['name'], a.session))
-        print(_("登记了。标题改成「{}」", past_title(s, a.id, x)))
+        x = advisor(n, a.session, a.job or "", was=a.was or "", tag=a.job or a.tag or "", handover=a.handover or "", keep=a.keep)
+        log(s, a.as_, _("「{}」登记了顾问 {}", n['name'], a.session))
+        print(_("登记了。") + rename(s, a.id, x))
+
+
+# ---------- 交接流水线：请它写 → 别人验 → 标成可删除 → 请用户删 ----------
+
+def hand_path(s, i, h):
+    p, d = Path(h).expanduser(), next((s["projects"][x]["dir"] for x in [i, *ancestors(s, i)] if x in s["projects"]), "")
+    return p if p.is_absolute() else Path(d or ".").expanduser() / p
+
+
+def hand_text(n, sid, miss=""):
+    """发给旧对话的话：请它写交接。"""
+    f, me = HOME / "handover" / f"{n['id']}-{sid[-8:]}.md", f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    return _("""公司要把这个对话转成顾问，以后的活由别人接。请你写一份交接，写完就不再给你派活了。
+写到 {}。读的人没看过这个对话，手上只有这一份，所以要写全：
+1. 做到哪了：做完的、做了一半的、没动的，各在哪个文件、哪个提交。
+2. 定下来的事和理由。用户亲口定的抄原话，你自己定的写明是自己定的。
+3. 试过不行的，为什么不行。
+4. 用户的喜好和忌讳。
+5. 怎么跑、怎么测、有哪些坑。
+6. 没提交的改动、只在这台电脑上的文件、还在等的事。
+7. 拿不准的，写明拿不准。
+前面的内容要是压缩过，照摘要里给的记录文件去翻，别凭印象补。密码、密钥、验证码、证件号、电话、邮箱、地址都不写。
+只写这一份文件：不接着干活，不改别的，不提交，不对外发。
+写完跑 {}，照它打印的办。""", f, f"{me} chat handed --file {shlex.quote(str(f))}") + ("\n" + _("上一次没验过，缺的是：{}。补进原来那份里。", miss) if miss else "")
+
+
+def check_text(s, n, x):
+    """给验收的子代理的话。"""
+    me = f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
+    return _("""验一份交接，看它能不能顶替旧对话「{0}」（{1}）。你不能是写它的人。
+1. 先只读 {2} 和 {3}，不看旧对话。写下五个答案：现在做到哪、下一步先做什么、三条不能违反的规矩、怎么测、还有什么没收尾。写不出来就是缺。
+2. 再用 list_events 翻旧对话最后一段，用 search_session_transcripts 搜几个关键词，逐条对。用户亲口定的事一条都不能漏。
+3. 看它干活的目录：有没有没提交的改动、只在本机的文件、没结的待办。有，就要写在交接里，并且有人接着。
+4. 以后还用得着的，用 memory add 记到「{4}」名下。
+对得上：{5} chat settle {1} --evidence "核对了什么、看到什么"
+对不上：{5} chat redo {1} --reason "缺什么" """, past_title(s, n["id"], x), x["session"], hand_path(s, n["id"], x["handover"]), f"{me} memory show {n['id']}", n["id"], me).rstrip()
+
+
+def ready_ask(s):
+    """可以删的并成一条待办；都删了就自己销掉。"""
+    rs, k = advisors(s, "ready"), next((k for k in s["asks"].values() if k.get("chats") and k["state"] == "open"), None)
+    if not rs:
+        if k:
+            k.update(state="done", answer=_("都删了"), quote="", done=ts())
+        return
+    new = dict(title=_("{} 个旧对话已经交接完，可以删了，能腾出本机空间。在侧边栏搜「可删除」自己删；或者跟合伙人说一声，由它列好名单等你确认", len(rs)),
+               source=_("、").join(past_title(s, n["id"], x) for n, x in rs[:3]) + (_(" 等 {} 个", len(rs)) if len(rs) > 3 else ""))
+    if k:
+        k.update(new)
+    else:
+        make_ask(s, "self", new["title"], new["source"], "later", chats=True)
+
+
+def chat_lines(s):
+    c = [len([1 for n, x in advisors(s, k) if not x.get("keep")]) for k in ("", "asked", "handed")]
+    return [_("旧对话交接：还没写 {}、在写 {}、待验 {}。派完别的活就跑 chat next", *c)] if any(c) else []
+
+
+def mine(s, a, n, sid):
+    """顾问自己能办自己的交接；别的对话要是它的上级。"""
+    if not (session() and session() == sid):
+        act_as(s, a.as_)
+        if not under(s, n["id"], a.as_):
+            raise Stop(4, _("{} 不归 {} 管", n["id"], a.as_))
+
+
+def cmd_chat_handover(a):
+    """请现任写交接：打印要发给它的话。"""
+    with edit() as s:
+        n = chat_boss(s, a)
+        if not n.get("session"):
+            raise Stop(2, _("这个岗位现在没有对话"))
+        n["by"] = session()
+    print(_("用 SendMessage 发给 {}：", n["session"]) + "\n--------\n" + hand_text(n, n["session"]))
+
+
+def cmd_chat_handed(a):
+    sid = a.session or session()
+    with edit() as s:
+        n, x = seat(s, sid)
+        mine(s, a, n, sid)
+        f = hand_path(s, n["id"], a.file)
+        txt = f.read_text("utf-8") if f.is_file() else ""
+        if len(txt.strip()) < 100:
+            raise Stop(2, _("交接文件不在，或者几乎是空的：{}", f))
+        if bad := scan(re.sub(r"\b(git|noreply)@[\w.-]+", "", txt)):
+            raise Stop(2, _("交接里不写") + _("、").join(bad) + _("，去掉再交"))
+        (n if x is None else x)["handover"] = str(f)
+        if x is not None:
+            x["state"] = "handed"
+        by = (n if x is None else x).get("by") or s["org"]["partner"].get("session")
+        log(s, n["id"], _("「{}」的交接写好了", n["name"]))
+    print(_("收到了。") + (_("用 SendMessage 告诉 {} 一声「交接写好了：{}」，然后就结束。", by, sid) if by and by != session() else _("接着跑 chat next。")))
+
+
+def cmd_chat_settle(a):
+    """交接验过了。写的人不能自己验。"""
+    if not a.evidence.strip():
+        raise Stop(2, _("要写依据：核对了什么、看到什么"))
+    with edit() as s:
+        n, x = seat(s, a.session)
+        if session() and session() == a.session:
+            raise Stop(4, _("写交接的人不能自己验"))
+        mine(s, a, n, a.session)
+        if x is None or x.get("state") != "handed":
+            raise Stop(2, _("现在是「{}」，没有要验的", STEP[x.get("state", "")] if x else _("在岗")))
+        if not hand_path(s, n["id"], x["handover"]).is_file():
+            raise Stop(2, _("交接文件不在，或者几乎是空的：{}", x["handover"]))
+        x["evidence"] = a.evidence
+        if x.get("keep"):
+            log(s, a.as_, _("「{}」的交接验过了，对话留着", n["name"]))
+            print(_("验过了。这个对话说好留着，不删"))
+            return
+        x["state"] = "ready"
+        ready_ask(s)
+        log(s, a.as_, _("「{}」的旧对话交接完了，可以删：{}", n["name"], a.evidence))
+        print(_("验过了。") + rename(s, n["id"], x))
+
+
+def cmd_chat_redo(a):
+    with edit() as s:
+        n, x = seat(s, a.session)
+        mine(s, a, n, a.session)
+        if x is None or x.get("state") not in ("handed", "ready"):
+            raise Stop(2, _("现在是「{}」，没有要验的", STEP[x.get("state", "")] if x else _("在岗")))
+        x.update(state="", miss=a.reason)
+        ready_ask(s)
+        log(s, a.as_, _("「{}」的交接退回：{}", n["name"], a.reason))
+    print(_("退回了。下一次 chat next 会请它补"))
+
+
+def cmd_chat_keep(a):
+    with edit() as s:
+        n, x = seat(s, a.session)
+        mine(s, a, n, a.session)
+        if x is None:
+            raise Stop(2, _("它还在岗，本来就不会删"))
+        x["keep"] = a.sw == "on"
+        if x["keep"] and x.get("state") == "ready":
+            x["state"] = "handed"
+        ready_ask(s)
+        print((_("留着，不进删除流程。") if x["keep"] else _("放回交接流程。")) + rename(s, n["id"], x))
+
+
+def cmd_chat_gone(a):
+    """用户已经把它删了：先用 get_session 查过，真没了才记。交接文件和记录都留着。"""
+    with edit() as s:
+        for sid in a.session:
+            n, x = seat(s, sid)
+            mine(s, a, n, sid)
+            x = x or retire(n)
+            x.update(state="gone", keep=False)
+            log(s, a.as_, _("旧对话删了：{}", past_title(s, n["id"], x)))
+        ready_ask(s)
+        left = len(advisors(s, "ready"))
+    print(_("记下了，还有 {} 个等用户删", left))
+
+
+def cmd_chat_next(a):
+    """流水线的下一步。打印就算办了，照着做：先验写好的，再催没回的，最后请下一个写。"""
+    with edit() as s:
+        act_as(s, "partner")
+        out = [rename(s, n["id"], x) for n, x in advisors(s, "", "asked", "handed", "ready") if x.get("told") != past_title(s, n["id"], x)]
+        rs = advisors(s, "ready")
+        if rs and not any(k.get("chats") and k["state"] == "open" for k in s["asks"].values()):
+            out.append(_("用户说旧对话删好了。用 get_session 逐个查，查不到的跑 chat gone，还在的不用管：{}", " ".join(x["session"] for _n, x in rs)))
+        plan, go = usage_plan(s), lambda *k: [(n, x) for n, x in advisors(s, *k) if not x.get("keep")]
+        if plan["mode"] in ("go", "slow") or a.manual:
+            for n, x in go("handed")[:a.n]:
+                out.append(_("派一个子代理验收，把下面这段给它：") + "\n--------\n" + check_text(s, n, x) + "\n--------")
+            busy = 0
+            for n, x in go("asked"):
+                if (now() - parse_ts(x["asked"])).total_seconds() < 24 * 3600:
+                    busy += 1
+                elif x.get("tries", 0) >= 2:
+                    x.update(asked=ts())
+                    busy += 1
+                    out.append(_("{} 请了两次都没写。派一个子代理用 list_events 从头翻它的记录，照下面这段替它写，写完加 --session {} 交上来：", past_title(s, n["id"], x), x["session"]) + "\n--------\n" + hand_text(n, x["session"], x.get("miss", "")) + "\n--------")
+                else:
+                    x["state"] = ""
+            for n, x in sorted(go(""), key=lambda y: -y[1].get("tries", 0))[:max(0, a.n - busy)]:
+                x.update(state="asked", asked=ts(), tries=x.get("tries", 0) + 1, by=session())
+                out.append(_("用 SendMessage 发给 {}（{}）；归档了的先 unarchive_session：", x["session"], past_title(s, n["id"], x)) + "\n--------\n" + hand_text(n, x["session"], x.pop("miss", "")) + "\n--------")
+        elif not out:
+            raise Stop(5, plan["why"])
+        c = {k: len(go(k)) for k in ("", "asked", "handed", "ready")}
+    print("\n".join(out) or _("现在没有要做的"))
+    print(_("还没写 {}、在写 {}、待验 {}、等用户删 {}", *c.values()))
+
+
+# ---------- 接管用户以前的对话 ----------
+
+LEADER = re.compile(r"总管|负责人|主管|lead\b|manager|owner", re.I)
+MEMBER = re.compile(r"\s*(组员|成员|员工|members?|staff)$", re.I)
+
+
+def split_title(t):
+    return [x.strip() for x in re.split(r"\s*[·・|｜]\s*", t) if x.strip()]
+
+
+def sort_chats(s, rows, a):
+    """猜每个对话归谁，直接改传进来的 s。先看一遍和真登记走的是同一段。
+    本来就按「项目·组」分好工的项目算原班人马：整组进驻，做完活的组员留作顾问，都不删。"""
+    known = {y for n in s["org"].values() for y in [n.get("session"), *(x["session"] for x in n.get("past", []))] if y}
+    title = lambda x: " ".join((x.get("title") or "").split())
+    cnt, to = {}, dict(x.split("=", 1) for x in a.to or [])
+    for i in to.values():
+        node(s, i)
+    for x in rows:
+        cnt[title(x)] = cnt.get(title(x), 0) + 1
+    many = {k: v for k, v in cnt.items() if v >= 4}  # 同一个标题出现很多次，是定时任务每轮留下的
+    rest = sorted([x for x in rows if x["sessionId"] not in known and x["sessionId"] not in (a.skip or []) and not x.get("sideChat") and (title(x) not in many or x["sessionId"] in to)],
+                  key=lambda x: x.get("lastActivityAt") or "", reverse=True)
+    names = lambda p: [y for y in (p["id"], re.sub(r"[（(].*?[）)]", "", p["name"]).strip()) if len(y) > 1]
+
+    def owner(x):
+        at, sec, cwd = title(x), (x.get("group") or {}).get("name") or "", (x.get("cwd") or "").rstrip("/")
+        score = lambda p: max([len(y) + 100 for y in names(p) if y in at] + [90] * bool(p["dir"] and os.path.expanduser(p["dir"]).rstrip("/") == cwd) + [len(p["id"])] * (p["id"] in sec) + [0])
+        p = max(s["projects"].values(), key=score, default=None)
+        if p and score(p):
+            return p["id"]
+        by = {next(i for i in ancestors(s, k["id"]) if i in s["projects"]) for k in s["org"].values() if k["level"] == "team" and k["status"] != "left" and k["name"] in at}  # 标题里只写了组名
+        return by.pop() if len(by) == 1 else ""
+
+    def join(name, level, boss, mark):
+        i = next(f"{boss}-{mark}{n}" for n in range(1, 999) if f"{boss}-{mark}{n}" not in s["org"])
+        s["org"][i] = {"id": i, "name": name, "level": level, "parent": boss, "kind": "chat", "status": "on", "brief": "", "scope": [], "session": "", "past": [], "hired": ts()}
+        return i
+
+    crew = {p for p in s["projects"] if sum(bool(k.get("session")) for k in kids(s, p) if k["level"] == "team") >= 2}
+    for p in s["projects"]:  # 账本里还没有的组，照标题补上
+        two = [w for x in rest if x["sessionId"] not in to and owner(x) == p and len(w := split_title(title(x))) == 2 and not MEMBER.search(w[0]) and not any(k["name"] == w[0] for k in kids(s, p))]
+        teams = {w[1] for w in two if not LEADER.search(w[1])}
+        if len(teams) + sum(k["level"] == "team" for k in kids(s, p)) < 3 and p not in crew:
+            continue
+        for t in sorted(teams - {k["name"] for k in kids(s, p)}):
+            join(t, "team", p, "g")
+            s["projects"][p]["size"] = "teams"
+            crew.add(p)
+    got = []
+    for x in rest:
+        sid, at = x["sessionId"], title(x)
+        who, w = to.get(sid) or owner(x), split_title(at)
+        if who and sid not in to:
+            who = max((k for k in subtree(s, who) if k == who or s["org"][k]["name"] in at), key=lambda k: (k != who, -RANK[s["org"][k]["level"]]), default=who)
+        if not who:
+            got.append((x, "", None, False))
+            continue
+        n = s["org"][who]
+        home = next((i in crew for i in [who, *ancestors(s, who)] if i in s["projects"]), False)
+        job = w[-1] if n["level"] == "team" and sid not in to and n["name"] not in w[-1] else ""
+        fresh = (now() - dt.timedelta(days=7)).strftime("%Y-%m-%d") <= (x.get("lastActivityAt") or "")[:10]
+        if job and home and fresh and sid not in (a.past or []):  # 这几天还在干活的组员，照常在岗
+            who, job = join(job, "staff", who, "m"), ""
+            n = s["org"][who]
+        lead = n["level"] != "project" or not home or LEADER.search(at)
+        ver = re.search(r"[vV]\d+(?:\.\d+)*", at)
+        tag = ver[0].lower() if ver and n["level"] == "project" else ""
+        on = not job and not n.get("session") and sid not in (a.past or []) and (home and lead or fresh and lead or sid in (a.now or []))
+        if on:
+            n.update(session=sid, kind="chat", tag=tag, was=at)
+        got.append((x, who, None if on else {"job": job, "tag": tag}, home))
+    for x, who, old, home in got[::-1]:  # 从最早的开始编号
+        if old is not None:
+            e = advisor(s["org"][who], x["sessionId"], old["job"], was=title(x), tag=old["job"] or old["tag"], keep=home)
+            old["x"] = e
+    for k in s["org"].values():
+        for e in k.get("past", []):
+            if e["session"] not in known:
+                e["told"] = past_title(s, k["id"], e)
+    return got, many, known, crew
 
 
 def cmd_chat_scan(a):
-    """把 App 的对话清单压成一张短表：已经登记的、小窗、定时任务一轮轮留下的都收起来，其余的猜一猜归谁。只读。"""
+    """把 App 的对话清单压成一张短表，猜好归谁、该怎么安排。不加 --apply 只看不改。"""
     t = Path(a.file).expanduser().read_text("utf-8")
     try:
         rows, _end = json.JSONDecoder().raw_decode(t[t.index("["):])
     except ValueError:
         raise Stop(2, _("读不懂这个文件，要 list_sessions 返回的那份 JSON"))
-    s = load()
-    known = {y for n in s["org"].values() for y in [n.get("session"), *(x["session"] for x in n.get("past", []))] if y}
-    title = lambda x: " ".join((x.get("title") or "").split())
-    cnt = {}
-    for x in rows:
-        cnt[title(x)] = cnt.get(title(x), 0) + 1
-    side = [x for x in rows if x.get("sideChat")]
-    many = {k: v for k, v in cnt.items() if v >= 4}  # 同一个标题出现很多次，是定时任务每轮留下的
-    rest = [x for x in rows if x["sessionId"] not in known and not x.get("sideChat") and title(x) not in many]
-    names = lambda i, n: [y for y in (i, re.sub(r"[（(].*?[）)]", "", n).strip()) if len(y) > 1]
-    taken, out = {n["id"] for n in s["org"].values() if n.get("session")}, {}
-    for x in sorted(rest, key=lambda x: x.get("lastActivityAt") or "", reverse=True):
-        at, sec, cwd = title(x), (x.get("group") or {}).get("name") or "", (x.get("cwd") or "").rstrip("/")
-        score = lambda p: max([len(y) + 100 for y in names(p["id"], p["name"]) if y in at] + [90] * bool(p["dir"] and os.path.expanduser(p["dir"]).rstrip("/") == cwd)
-                              + [len(p["id"])] * (p["id"] in sec) + [0])
-        p = max(s["projects"].values(), key=score, default=None)
-        who = p["id"] if p and score(p) else ""
-        if who:  # 项目里再对一对组和员工
-            who = max((k for k in subtree(s, who) if k == who or s["org"][k]["name"] in at), key=lambda k: (k != who, RANK[s["org"][k]["level"]] * -1), default=who)
-        one = who and s["org"][who]["level"] == "team" and s["org"][who]["name"] not in re.split(r"[·・|｜/]", at)[-1]  # 「场景组组员·树根」这种，是组员不是组长
-        out.setdefault(who, []).append((x, "" if not who else _("收工？") if one else _("前任？") if who in taken else _("现任？")))
-        if not one:
-            taken.add(who)
-    print(_("一共 {} 个对话：已登记 {}，小窗 {}，定时任务留下的 {}，要分的 {}", len(rows), sum(x["sessionId"] in known for x in rows), len(side), sum(many.values()), len(rest)))
-    for k, v in sorted(many.items(), key=lambda x: -x[1]):
-        print("  " + _("不纳入：「{}」{} 个，标题都一样，像定时任务每轮留下的", k, v))
-    for who in sorted(out, key=lambda k: (not k, k)):
-        print(f"\n{who} {chat_title(s, who)}" if who else "\n" + _("看不出归谁："))
-        for x, g in out[who]:
-            print(f"  {g}\t{x['sessionId']}\t{(x.get('lastActivityAt') or '')[:10]}\t{title(x)[:50]}")
-    print("\n" + _("上面归谁是照标题和目录猜的，先给用户看过再登记"))
+    if a.apply:
+        need_quote(a.quote, _("接管旧对话"))
+    with edit() if a.apply else contextlib.nullcontext(load()) as s:
+        act_as(s, "partner")
+        got, many, known, crew = sort_chats(s, rows, a)
+        print(_("一共 {} 个对话：已登记 {}，小窗 {}，定时任务留下的 {}，要分的 {}", len(rows), sum(x["sessionId"] in known for x in rows), sum(bool(x.get("sideChat")) for x in rows), sum(many.values()), len(got)))
+        for p in sorted(crew):
+            print("  " + _("原班进驻：{}，{} 个组照常在岗，旧组员留作顾问，都不删", s["projects"][p]["name"], sum(k["level"] == "team" for k in kids(s, p))))
+        for k, v in sorted(many.items(), key=lambda x: -x[1]):
+            print("  " + _("不纳入：「{}」{} 个，标题都一样，像定时任务每轮留下的", k, v))
+        for who in sorted({g[1] for g in got}, key=lambda k: (not k, k)):
+            print("\n" + (f"{who}  {chat_title(s, who)}" if who else _("看不出归谁，问用户：")))
+            for x, i, old, home in got:
+                if i == who:
+                    kind = "" if not who else (_("进驻") if home else _("现任")) if old is None else _("顾问，留着") if home else _("顾问，交接完可删")
+                    new = "" if not who else " → " + (chat_title(s, who) if old is None else past_title(s, who, old["x"]))
+                    print(f"  {kind}\t{x['sessionId']}\t{(x.get('lastActivityAt') or '')[:10]}\t{' '.join((x.get('title') or '').split())[:50]}{new}")
+        if a.apply:
+            log(s, "partner", _("接管了 {} 个旧对话", sum(bool(g[1]) for g in got)))
+    print("\n" + (_("登记好了。照箭头后面的标题逐个改名，再跑 chat next 开始交接") if a.apply else _("上面是照标题和目录猜的。给用户看过、改对了，再加 --apply --quote 登记")))
 
 
 def tree(s, i="user", d=0, out=None):
@@ -1363,6 +1660,10 @@ def cmd_ask_answer(a):
             for t in s["tasks"].values():
                 if t["project"] == p["id"] and t["state"] == "dropped" and "was" in t:
                     t["state"] = t.pop("was")
+        if k.get("dissolve") and a.pick == 1:  # 项目不做了，它的对话转成顾问，走交接
+            for i in p.get("team", []):
+                if s["org"][i].get("session"):
+                    retire(s["org"][i])
         if k.get("resource") and a.pick in (2, 3):
             p["state"] = "paused" if a.pick == 2 else "archived"
         if k.get("autorun") and a.pick == 1:
@@ -1545,7 +1846,7 @@ def cmd_tick(a):
                 late.append(_("{}：{}", t['id'], back(s, t, _("超过 6 小时没交活，当作断了"))))
         log(s, "partner", _("开始值班"))
         late += add_plans(s)
-    print("\n".join([usage_plan(s)["why"]] + late + heard_lines(s) + login_lines(s)))
+    print("\n".join([usage_plan(s)["why"]] + late + heard_lines(s) + login_lines(s) + chat_lines(s)))
     cmd_next(argparse.Namespace(n=None))
 
 
@@ -2093,8 +2394,18 @@ def build():
     x = c("past", cmd_chat_past, ch); x.add_argument("id"); as_(x); x.add_argument("--session", required=True); x.add_argument("--remove", action="store_true", help=_("登记错了，拿掉"))
     for f in ("was", "tag", "handover"):
         x.add_argument("--" + f)
-    x.add_argument("--job", help=_("组员的对话，干完一件活就走的：写那件活的名字"))
-    x = c("scan", cmd_chat_scan, ch); x.add_argument("file")
+    x.add_argument("--job", help=_("组员的对话，干完一件活就走的：写那件活的名字")); x.add_argument("--keep", action="store_true", help=_("留作顾问，不进删除流程"))
+    x = c("scan", cmd_chat_scan, ch); x.add_argument("file"); x.add_argument("--apply", action="store_true", help=_("照这张表登记，要 --quote")); x.add_argument("--quote", default="")
+    x.add_argument("--to", action="append", metavar=_("对话=岗位"), help=_("猜错的、看不出的，写明归谁")); x.add_argument("--skip", action="append", help=_("不纳入"))
+    x.add_argument("--now", action="append", help=_("还在用，当现任")); x.add_argument("--past", action="append", help=_("不当现任，转顾问"))
+    chat_as = lambda x: x.add_argument("--as", dest="as_", default="partner", help=_("以哪个岗位的身份"))
+    x = c("next", cmd_chat_next, ch); x.add_argument("-n", type=int, default=1, help=_("同时请几个写")); x.add_argument("--manual", action="store_true", help=_("用户当面让做的，不看用量"))
+    x = c("handover", cmd_chat_handover, ch); x.add_argument("id"); as_(x)
+    x = c("handed", cmd_chat_handed, ch); x.add_argument("--file", required=True); x.add_argument("--session"); chat_as(x)
+    x = c("settle", cmd_chat_settle, ch); x.add_argument("session"); x.add_argument("--evidence", required=True); chat_as(x)
+    x = c("redo", cmd_chat_redo, ch); x.add_argument("session"); x.add_argument("--reason", required=True); chat_as(x)
+    x = c("keep", cmd_chat_keep, ch); x.add_argument("session"); x.add_argument("sw", choices=["on", "off"]); chat_as(x)
+    x = c("gone", cmd_chat_gone, ch); x.add_argument("session", nargs="+"); chat_as(x)
     x = c("route", cmd_route); x.add_argument("--from", dest="from_", required=True); x.add_argument("--scope", choices=SCOPES, required=True)
     x.add_argument("--text", required=True); x.add_argument("--source", required=True)
     x = c("issue", cmd_issue); x.add_argument("id"); as_(x); x.add_argument("--decision", required=True)

@@ -109,7 +109,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 | 「游戏部以后都使用这个 skill」 | 应用到游戏部现有和未来的所有项目 |
 | 「停止这个项目」 | 停止并归档，不删除任何文件，之后可以恢复 |
 
-现有项目不需要移动位置，登记所在文件夹即可。已有的对话也可以纳入管理：在用的继续使用，旧的作为历史记录保留，标题统一为「项目·岗位」，便于查找。如果进度已经记录在其他工具中，可以参考 [sources.md](skill/crab-company/references/zh/sources.md)，用十几行 Python 接入看板。[Mishu](https://github.com/T0nyN1/Mishu-skill) 已内置支持。
+现有项目不需要移动位置，登记所在文件夹即可。已有的对话也可以纳入管理：在用的继续使用，已按小组分工的项目整组进驻，旧对话转为顾问，自动写好交接并经过检查后，提醒你删除以释放空间。标题统一为「项目·岗位」，便于查找。如果进度已经记录在其他工具中，可以参考 [sources.md](skill/crab-company/references/zh/sources.md)，用十几行 Python 接入看板。[Mishu](https://github.com/T0nyN1/Mishu-skill) 已内置支持。
 
 ## 安全边界
 

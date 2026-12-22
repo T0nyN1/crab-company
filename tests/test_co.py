@@ -432,7 +432,7 @@ class Chats(Base):
         self.team(); t = self.title("art")
         out = self.run_("chat", "open", "art", "--as", "p1", "--handover", "docs/h.md", "--text", "画树")
         code = re.search(r"--ticket (\w+)", out)[1]
-        for x in (f"标题：{t}\n", "短名：art", f"改成「{t}」", "local_a1，交接在 docs/h.md", "第一件活：画树", f"{t}（前任 1）"):
+        for x in (f"标题：{t}\n", "短名：art", f"改成「{t}」", "local_a1，交接在 docs/h.md", "第一件活：画树"):
             self.assertIn(x, out)
         self.as_session("local_a2")
         self.run_("bind", "--id", "art", "--replace", code=0)                                  # 没有单独对话的上级，没绑岗位的对话可以替它换
@@ -444,7 +444,7 @@ class Chats(Base):
         self.run_("bind", "--id", "art", "--replace", code=4)                                  # 上级有自己的对话，外人不能自己换
         self.run_("bind", "--id", "art", "--ticket", code, code=4)                             # 旧码不能用
         out = self.run_("bind", "--id", "art", "--ticket", code2)
-        self.assertIn(f"「{t}·v2」", out); self.assertIn(f"上一任 local_a2 的标题改成「{t}（前任 2）」", out); self.assertIn("local_p1", out)
+        self.assertIn(f"「{t}·v2」", out); self.assertIn(f"把对话 local_a2 的标题改成「{t}（顾问 2）」", out); self.assertIn("local_p1", out)
         self.as_session("local_x"); self.run_("bind", "--id", "art", "--ticket", code2, code=4)  # 用过一次作废
         self.as_session("local_a3"); self.assertIn(f"标题应该是：{t}·v2", self.run_("context"))
         self.assertEqual([x["session"] for x in co.load()["org"]["art"]["past"]], ["local_a1", "local_a2"])
@@ -463,9 +463,9 @@ class Chats(Base):
 
     def test_old_chats_become_history(self):
         self.team(); t = self.title("art")
-        self.assertIn(f"「{t}（前任 1）」", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o1", "--was", "旧美术"))
-        self.assertIn(f"「{t}·藤蔓（已收工）」", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o2", "--was", "美术组组员·藤蔓", "--job", "藤蔓"))
-        self.assertIn("（前任 2）", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o3"))
+        self.assertIn(f"「{t}（顾问 1）」", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o1", "--was", "旧美术"))
+        self.assertIn(f"「{t}·藤蔓（顾问）」", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o2", "--was", "美术组组员·藤蔓", "--job", "藤蔓"))
+        self.assertIn("（顾问 2）", self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o3"))
         self.run_("chat", "past", "art", "--as", "p1", "--session", "local_o1", code=2)        # 登记过了
         self.run_("chat", "past", "art", "--as", "p1", "--session", "local_a1", code=2)        # 现任不能又是前任
         self.assertIn("local_o1", self.run_("chat", "list", "旧美术")); self.assertIn("没有对得上", self.run_("chat", "list", "没这个"))
@@ -477,24 +477,114 @@ class Chats(Base):
         self.team(); t = self.title("art")
         self.run_("bind", "--id", "a1", "--session", "local_s")
         out = self.run_("dismiss", "--as", "p1", "--id", "art", "--reason", "r", "--handover", "h.md", "--with-team")
-        self.assertIn(f"local_a1 的标题改成「{t}（已收工）」", out); self.assertIn(f"local_s 的标题改成「{t}·树根（已收工）」", out)
+        self.assertIn(f"local_a1 的标题改成「{t}（顾问 1）」", out); self.assertIn(f"local_s 的标题改成「{t}·树根（顾问 1）」", out)
         self.assertIn("local_a1", self.run_("chat", "list"))
         self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x")   # 编号再用，前任还在
         self.assertEqual([x["session"] for x in co.load()["org"]["art"]["past"]], ["local_a1"])
 
+    def note(self, name="h.md", text="做到哪了：都在这里。" * 20):
+        f = co.HOME / name
+        f.write_text(text, "utf-8")
+        return f
+
+    def old(self):
+        """一个没有组的项目，旧对话两个，都要交接。"""
+        self.firm("teams"); self.as_session("local_boss"); self.run_("bind", "--id", "partner", "--session", "local_boss", "--quote", "你来当")
+        for i in ("local_o1aaaaaaa", "local_o2bbbbbbb"):
+            self.run_("chat", "past", "p1", "--as", "partner", "--session", i)
+        return "local_o1aaaaaaa", "local_o2bbbbbbb"
+
+    def test_pipeline_runs_to_deletable(self):
+        a, b = self.old(); past = lambda: {x["session"]: x for x in co.load()["org"]["p1"]["past"]}
+        out = self.run_("chat", "next")
+        self.assertIn(f"发给 {a}", out); self.assertNotIn(b, out); self.assertIn("没提交的改动", out); self.assertEqual(past()[a]["state"], "asked")
+        self.assertIn("现在没有要做的", self.run_("chat", "next"))                             # 一次只请一个，等它写
+        self.as_session(a)                                                                    # 旧对话自己交
+        self.run_("chat", "handed", "--file", co.HOME / "没有.md", code=2)
+        self.run_("chat", "handed", "--file", self.note(text="手机 13800138000" + "字" * 200), code=2)
+        self.assertIn("告诉 local_boss", self.run_("chat", "handed", "--file", self.note(text="仓库 git@github.com:a/b.git " + "字" * 200)))
+        self.run_("chat", "settle", a, "--evidence", "我自己看过", code=4)                      # 写的人不能自己验
+        self.as_session("local_boss"); out = self.run_("chat", "next")
+        self.assertIn(f"chat settle {a}", out); self.assertIn("发给 " + b, out)                # 验这个，同时请下一个
+        self.run_("chat", "settle", b, "--evidence", "x", code=2)                              # 还没交
+        self.run_("chat", "redo", a, "--reason", "没写怎么测"); self.assertEqual(past()[a]["state"], "")
+        self.as_session(b); self.run_("chat", "handed", "--file", self.note("b.md")); self.as_session("local_boss")
+        self.assertIn("缺的是：没写怎么测", self.run_("chat", "next"))
+        self.as_session(a); self.run_("chat", "handed", "--file", self.note()); self.as_session("local_boss")
+        self.assertIn("「p1·负责人（可删除 1）」", self.run_("chat", "settle", a, "--evidence", "五条都对上"))
+        self.run_("chat", "settle", b, "--evidence", "五条都对上")
+        ks = [k for k in co.load()["asks"].values() if k.get("chats")]
+        self.assertEqual([(k["state"], k["title"][:1]) for k in ks], [("open", "2")])         # 并成一条
+        self.run_("ask", "answer", ks[0]["id"], "--quote", "办好了")
+        self.assertIn(f"get_session 逐个查，查不到的跑 chat gone，还在的不用管：{a} {b}", self.run_("chat", "next"))
+        self.run_("chat", "gone", a)                                                           # 还剩一个：重新挂上
+        self.assertEqual([k["title"][:1] for k in co.load()["asks"].values() if k.get("chats") and k["state"] == "open"], ["1"])
+        self.run_("chat", "gone", b); self.assertFalse([k for k in co.load()["asks"].values() if k["state"] == "open"])
+        self.assertEqual(board.org_data(co.load(), {"p1": {"g": "go"}})["p1"]["h"], [])
+        self.assertIn("已删", self.run_("chat", "list")); self.assertIn("交接", self.run_("chat", "list", a))
+
+    def test_pipeline_retries_and_stops(self):
+        a, b = self.old(); self.run_("chat", "next")
+        for d in ("23", "25"):
+            os.environ["CO_NOW"] = f"2026-12-{d}T18:00:00"; self.run_("usage", "--used", 15, "--resets", RESET)
+            out = self.run_("chat", "next")
+        self.assertIn("请了两次都没写", out); self.assertIn(f"--session {a}", out); self.assertNotIn(b, out)
+        self.run_("usage", "--used", 95, "--resets", RESET); self.run_("chat", "next", code=5)   # 到停线不请
+        self.assertIn(b, self.run_("chat", "next", "--manual", "-n", "2"))
+
+    def test_kept_ones_are_never_deletable(self):
+        a, b = self.old(); self.run_("chat", "keep", a, "on"); out = self.run_("chat", "next")
+        self.assertNotIn(a, out); self.assertIn(b, out)
+        self.run_("chat", "handed", "--file", self.note(), "--session", a); self.run_("chat", "settle", a, "--evidence", "对过")
+        self.assertFalse([k for k in co.load()["asks"].values() if k.get("chats")]); self.assertIn("留着不删", self.run_("chat", "list"))
+
+    def test_shift_mentions_old_chats(self):
+        self.old(); self.run_("config", "autopilot", "on", "--quote", "开")
+        self.assertIn("旧对话交接：还没写 2", self.run_("tick", "begin"))
+
+    def test_closed_project_hands_over(self):
+        self.firm(); self.run_("bind", "--id", "p1", "--session", "local_l")
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r"); k = next(iter(co.load()["asks"]))
+        self.assertEqual(co.load()["org"]["p1"]["session"], "local_l")                          # 还能挽留，先不动
+        self.run_("ask", "answer", k, "--pick", 1, "--quote", "同意")
+        self.assertEqual([x["session"] for x in co.load()["org"]["p1"]["past"]], ["local_l"]); self.assertIn("local_l", self.run_("chat", "next"))
+
+    def row(self, i, t, d="2026-12-02", **k):
+        return {"sessionId": i, "title": t, "lastActivityAt": d + "T01:00:00Z", "cwd": "/w", **k}
+
+    def scan(self, rows, *a, **k):
+        f = co.HOME / "chats.txt"; f.write_text("说明文字\n" + json.dumps(rows, ensure_ascii=False), "utf-8")
+        return self.run_("chat", "scan", f, *a, **k)
+
     def test_scan_sorts_old_chats(self):
-        self.team(); p = co.load()["projects"]["p1"]["name"]; f = co.HOME / "chats.json"
-        row = lambda i, t, d, **k: {"sessionId": i, "title": t, "lastActivityAt": d, "cwd": "/w", **k}
-        rows = [row("local_a1", "x", "2026-12-20"), row("local_n1", f"{p}v2", "2026-12-19"), row("local_n0", f"{p}v1", "2026-12-01"), row("local_t", "美术组组员·云朵", "2026-12-02", group={"name": "Toy-p1"}),
-                row("local_b", "btw: 问一下", "2026-12-02", sideChat=True), row("local_q", "别的事", "2026-12-02"), *(row(f"local_c{i}", "巡检", "2026-12-03") for i in range(5))]
-        f.write_text("说明文字\n" + json.dumps(rows, ensure_ascii=False), "utf-8")
-        before = co.STATE.read_text("utf-8"); out = self.run_("chat", "scan", f)
-        self.assertEqual(before, co.STATE.read_text("utf-8"))                                  # 只读
-        self.assertIn("一共 11 个对话：已登记 1，小窗 1，定时任务留下的 5，要分的 4", out)
-        for a, b in (("现任？", "local_n1"), ("前任？", "local_n0"), ("收工？", "local_t")):
+        self.firm("teams", p1=1, p2=1)
+        rows = [self.row("local_n1", "p1v2", "2026-12-19"), self.row("local_n0", "p1v1"), self.row("local_m", "p2 随便聊"), self.row("local_b", "btw: 问一下", sideChat=True),
+                self.row("local_q", "别的事"), *(self.row(f"local_c{i}", "巡检") for i in range(5))]
+        before = co.STATE.read_text("utf-8"); out = self.scan(rows)
+        self.assertEqual(before, co.STATE.read_text("utf-8"))                                  # 不加 --apply 只看
+        self.assertIn("一共 10 个对话：已登记 0，小窗 1，定时任务留下的 5，要分的 4", out)
+        for a, b in (("现任", "local_n1.*→ p1·负责人·v2"), ("顾问，交接完可删", "local_n0.*→ p1·负责人·v1（顾问 1）"), ("顾问，交接完可删", "local_m")):  # 一周没动的不当现任
             self.assertRegex(out, f"{a}\t{b}")
         self.assertIn("local_q", out.split("看不出归谁")[1]); self.assertNotIn("local_c1", out)
-        f.write_text("不是清单", "utf-8"); self.run_("chat", "scan", f, code=2)
+        self.scan(rows, "--apply", code=3)                                                     # 要用户看过
+        self.scan(rows, "--apply", "--quote", "可以", "--to", "local_q=p2", "--now", "local_q", "--skip", "local_m")
+        o = co.load()["org"]; self.assertEqual((o["p1"]["session"], o["p1"]["was"], o["p2"]["session"]), ("local_n1", "p1v2", "local_q"))
+        self.assertEqual([x["session"] for i in ("p1", "p2") for x in o[i].get("past", [])], ["local_n0"])
+        self.assertIn("已登记 3", self.scan(rows))                                              # 再跑一遍不会重复登记
+        (co.HOME / "chats.txt").write_text("不是清单", "utf-8"); self.run_("chat", "scan", co.HOME / "chats.txt", code=2)
+
+    def test_whole_team_moves_in(self):
+        """本来就按「项目·组」分工的：整组上岗，一个都不删。"""
+        self.firm()
+        rows = [self.row("local_L", "p1·项目总管"), self.row("local_A", "p1·美术组"), self.row("local_B", "p1·玩法组"), self.row("local_C", "p1·宣发组"),
+                self.row("local_s", "美术组组员·树根"), self.row("local_x", "p1 早先的讨论"), self.row("local_y", "美术组组员·藤蔓", "2026-12-20")]
+        out = self.scan(rows, "--apply", "--quote", "可以"); s = co.load(); o = s["org"]
+        self.assertIn("原班进驻：p1，3 个组", out); self.assertEqual(o["p1"]["session"], "local_L")
+        self.assertEqual({k["name"]: k["session"] for k in co.kids(s, "p1")}, {"美术组": "local_A", "玩法组": "local_B", "宣发组": "local_C"})
+        art = next(k for k in co.kids(s, "p1") if k["name"] == "美术组")
+        self.assertEqual([(x["session"], x["keep"]) for x in art["past"] + o["p1"]["past"]], [("local_s", True), ("local_x", True)])
+        self.assertEqual([(k["name"], k["session"]) for k in co.kids(s, art["id"])], [("藤蔓", "local_y")])      # 这几天还在干活的，照常在岗
+        self.assertIn("→ p1·美术组·树根（顾问）", out); self.assertIn("现在没有要做的", self.run_("chat", "next"))
 
 
 class Lang(Base):

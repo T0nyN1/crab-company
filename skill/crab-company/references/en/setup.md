@@ -15,7 +15,7 @@ Ask one thing at a time, and skip what you can work out. The user should see the
    - Projects: `co.py project add --as game --id cat --name Name --goal "the goal in one sentence" --dir ~/projects/cat --state active`. For anything about money, résumés, school, health or family add `--private`, so its content never goes to outside AI. If you forget, add it later with `project set`.
 4. One or two departments and three to five projects are enough to start. No need to register everything at once.
 5. `co.py skill find` shows the skills installed on this computer. If one clearly fits a department, ask whether to attach it (`skills.md`).
-6. If these projects already have chats, ask whether to bring them in: active ones carry on, old ones are renamed and kept as history, and none are deleted ("Taking in the user's existing chats" in `chats.md`).
+6. If these projects already have chats, ask whether to bring them in: active ones carry on, projects already split into teams move in as they are, and old ones become advisors until their handover is written and checked, then the user is asked to delete them ("Taking in the user's existing chats" in `chats.md`).
 
 ## 3. Look at the board
 `co.py sync`, then `co.py app`. Tell the user: picks are only collected until they click "Submit". Light and dark, language, the stop line and auto-run are in Settings.

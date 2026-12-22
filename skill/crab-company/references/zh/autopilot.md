@@ -11,7 +11,7 @@
    - `claude`：`task start <编号>`，派子代理，让它自己跑 `task brief <编号>` 看简报（目标、边界、之前为什么没过、前人记下的都在里面）。回来后 `task submit --summary --source --tokens <子代理用量>`。
    - `codex`：`co.py run codex <编号>`，放后台跑，别占着前台等。
 5. 验收：派**另一个**子代理当审查员，照「做成什么样算完」自己检查一遍，再 `task review <编号> --as <部门编号> accept --evidence …`。验收记在部门名下；想单独记给某个审查员，先由部门 `hire --level staff` 把这个人登记进来。有检查命令就跑命令。
-6. 做完回到第 1 步。每一轮都过一遍用量。
+6. 项目的活都派出去了，`tick begin` 又说还有旧对话要交接，就跑一次 `co.py chat next`，见 `chats.md`。做完回到第 1 步。每一轮都过一遍用量。
 7. 收尾：`co.py nag`，有输出就用 PushNotification 发一条，合并成一句。然后 `co.py tick end --note "做了什么、停在哪"`。
 
 值班对话上下文过半就交班结束，下一次从账本接着来，不靠聊天记录。

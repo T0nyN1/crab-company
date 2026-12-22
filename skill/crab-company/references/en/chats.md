@@ -13,38 +13,52 @@ Titles are for people, ids are for machines. Searching the sidebar for a project
 | Team | `Pixel Cat Run · Art team` |
 | Staff | `Pixel Cat Run · Art team · Tree roots` |
 | One chat per version | add `--tag v7`: `Pixel Cat Run · Lead · v7` |
-| Replaced | `Pixel Cat Run · Art team (former 1)`, higher numbers are more recent |
-| Staff who did one job and left | `Pixel Cat Run · Art team · Tree roots (finished)` |
+| Replaced, now an advisor | `Pixel Cat Run · Art team (advisor 1)`, higher numbers are more recent |
+| Staff who did one job and left, now an advisor | `Pixel Cat Run · Art team · Tree roots (advisor)` |
+| Handover checked, can be deleted | `Pixel Cat Run · Art team (can be deleted 1)`. Search "can be deleted" to see them all |
 | Scheduled task | `Company · Duty`, `Tools · Comment patrol`, set when the task is created |
 
 A title with nothing in brackets belongs to whoever is in charge now. A chat bound to a role sees its proper title every time it runs `context`. If they differ, fix it (`set_session_title`).
 
 ## Opening a new chat
 
-1. `co.py chat open <role> --as <self or manager> [--handover handover file] [--tag v7] [--text first task]`. It prints the title, the short name and the full prompt, which already covers naming, taking over the role, who to contact and what to read first.
-2. If you can open it: `start_session` with the title, short name and prompt copied exactly. If you cannot (see "Limits on opening new chats" in `roles.md`), or the user prefers to: give the user the whole prompt to paste into a new chat.
-3. The new chat sets its title and runs `bind --ticket`, and is then on duty. A ticket works once, within 24 hours.
+1. When replacing a chat, first run `co.py chat handover <role> --as <manager>`, send the printed text to the current chat, and wait for its handover.
+2. `co.py chat open <role> --as <self or manager> [--handover handover file] [--tag v7] [--text first task]`. It prints the title, the short name and the full prompt, which already covers naming, taking over the role, who to contact and what to read first.
+3. If you can open it: `start_session` with the title, short name and prompt copied exactly. If you cannot (see "Limits on opening new chats" in `roles.md`), or the user prefers to: give the user the whole prompt to paste into a new chat.
+4. The new chat sets its title and runs `bind --ticket`, and is then on duty. A ticket works once, within 24 hours.
 
 ## Finding a chat and passing messages
 
-- `co.py chat list <project, role or old title>` shows the current chat, the former ones and their ids.
-- Send messages with `SendMessage` to the current chat's id. **Give no work and send no messages** to former or finished chats: one reply makes them reread their whole history.
+- `co.py chat list <project, role or old title>` shows the current chat, the advisors, their ids and how far each handover is.
+- Send messages with `SendMessage` to the current chat's id. **Advisors get no work.** Ask one only when its history does not have the answer, ask everything at once, and write the answers to memory: each reply makes it reread its whole history.
 
 ## Looking up the past
 
-Go in this order and stop when you find it: memory and handover files in the ledger → `search_session_transcripts` with keywords (add `include_archived` for archived chats) → `list_events` for the last part of that chat. If it will be needed again, write it to memory.
+Go in this order and stop when you find it: memory and handover files in the ledger → `search_session_transcripts` with keywords (add `include_archived` for archived chats) → `list_events` for the last part of that chat → only then ask the advisor. If it will be needed again, write it to memory.
+
+## Handover: from advisor to deletable
+
+Every replaced chat becomes an advisor first. `co.py chat next` moves it along: each run tells you what to do now. Do it, then run it again.
+
+1. **Ask it to write.** It prints a text; send it to the old chat with `SendMessage`. The old chat knows the background best, so it writes the handover itself. One at a time (raise with `-n`), so the quota does not spike.
+2. **It hands in.** When done, it runs `chat handed` and messages you, and you run `chat next` again. If it does not answer twice, a subagent reads its history and writes the handover instead.
+3. **Someone else checks.** A subagent that was not involved sees whether the handover alone answers where things stand, what comes next, the rules, how to test and what is unfinished, then compares it with the old chat. If it holds up, `chat settle`. If not, `chat redo` with what is missing, and the old chat is asked to add it.
+4. **Rename.** The title changes to "can be deleted", and the board gets **one** to-do that collects all of them.
+5. **The user deletes.** Only the user decides this. They delete in the sidebar, or say "delete them": list the names, and once they agree use `delete_session` (up to 25 at a time; the app asks once more). Never pass `force_worktree_cleanup`: anything it skips still has uncommitted changes, so deal with those first.
+6. **Close it out.** Confirm with `get_session` that the chat is gone, then run `chat gone`. The handover file and the record stay.
+
+During a shift this comes after project work and stops at the stop line. With auto-run off, the same steps apply when the user says "carry on with the handovers". If the app refuses a rename (the user set that title), skip it and mention the old title in the to-do.
+
+For chats the user wants to keep: `chat keep <id> on`. They stay advisors and never reach step 4.
 
 ## Taking in the user's existing chats
 
-**Delete none of them.** A deleted chat cannot be recovered, and this skill cannot read it either. Bring old chats in like this:
-
-1. `list_sessions` with a large `limit` and `include_archived` on. The result is long and gets saved to a file. Do not read all of it: run `co.py chat scan <file>`, which condenses it into a short table and guesses the owners.
-2. Sort them into four kinds, and show the user before changing anything:
-   - **Current**: still in use, with a short enough history. `co.py bind --id <role> --session <id> --was "old title"`. It keeps working in that role.
-   - **Former**: earlier chats of the same role. `co.py chat past <role> --as <manager> --session <id> --was "old title"`, oldest first. Add `--tag v6` if it belongs to a version.
-   - **Finished**: staff chats that did one job. Same command, with `--job "Tree roots"`.
-   - **Left out**: one chat per scheduled run, `btw` side chats, quick experiments. Do not register these.
-3. Rename each one to the title the command prints. If the user set the title themselves, the app asks them first. Renaming does not affect the content, and the old title stays in the ledger and can still be searched.
+1. `list_sessions` with a large `limit` and `include_archived` on. The result is long and gets saved to a file. Do not read all of it: run `co.py chat scan <file>`, which condenses it into a short table with a guess at the owner and what to do:
+   - **Whole team moves in**: projects already organised as "Project · Team". The lead, the teams and staff active in the last few days go on duty as they are. Earlier staff stay as advisors, and **none are deleted**. Teams missing from the ledger are added.
+   - **Current**: used within the last week, carries on.
+   - **Advisor, deletable after handover**: the rest, handled as above.
+   - **Left out**: one chat per scheduled run, `btw` side chats. There is nothing to hand over. Look at two or three, and if their results are stored elsewhere, list them for the user to delete.
+2. Show the user the table. Fix wrong guesses with `--to chat=role`, `--now` for current, `--past` for advisor, `--skip` to leave out. Ask about the ones with no clear owner.
+3. Once the user agrees, run the same command with `--apply --quote "their words"` to register everything at once. Rename each chat to the title after the arrow (`set_session_title`; if the user set the title, the app asks them first). Old titles stay in the ledger and can still be searched.
 4. One sidebar section per project. If one is missing, ask the user before creating it.
-5. If a chat is long and old but the work goes on, do not bind it as current. Write a handover from its last part, register it as former, then use `chat open` for a new one.
-6. Former, finished and left-out chats can be archived to clear the sidebar. Archived chats can be restored and searched. **List them and archive only after the user agrees.** If a chat worked in its own worktree, archiving cleans up that worktree, and files ignored by Git are lost, so check for anything worth keeping first.
+5. Run `chat next` until every advisor reaches "can be deleted". No need to ask the user in between.
