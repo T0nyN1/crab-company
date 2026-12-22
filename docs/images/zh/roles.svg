@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 520" role="img" aria-label="层级与职责图：你拥有最终决定权；合伙人和部门组成管理层，负责人事、看板与汇报；项目负责人、团队和员工组成项目组，负责执行、测试与验收。任务逐级交办，问题由高一级的上级决定">
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.t{font-size:24px;font-weight:700}.h{font-size:24px;font-weight:800}.s{font-size:17px;font-weight:500;fill-opacity:.88}.c{font-size:18px;font-weight:600}
+.ln{fill:none;stroke-width:2.5;stroke-opacity:.55;stroke-dasharray:7 7;animation:d 1s linear infinite}.bob{animation:b .6s steps(1) infinite}.a{animation:l .6s steps(1) infinite}.b{opacity:0;animation:l .6s steps(1) -.3s infinite}
+@keyframes d{to{stroke-dashoffset:-14}}@keyframes b{50%{transform:translateY(3px)}}@keyframes l{0%{opacity:1}50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ln,.bob,.a,.b{animation:none}.pk{display:none}}
+</style>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2a1656"/><stop offset=".5" stop-color="#141226"/><stop offset="1" stop-color="#0f2350"/></linearGradient><pattern id="dot" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="3" height="3" fill="#fff" fill-opacity=".055"/></pattern>
+<g id="crab"><path fill="#ff6a52" d="M1 1h2v1h-2zM14 1h2v1h-2zM0 2h2v1h-2zM4 2h1v1h-1zM12 2h1v1h-1zM15 2h2v1h-2zM0 3h2v1h-2zM3 3h2v1h-2zM12 3h2v1h-2zM15 3h2v1h-2zM0 4h5v1h-5zM12 4h5v1h-5zM1 5h3v1h-3zM13 5h3v1h-3zM2 6h1v1h-1zM4 6h9v1h-9zM14 6h1v1h-1zM2 7h13v1h-13zM3 8h3v1h-3zM7 8h3v1h-3zM11 8h3v1h-3zM1 9h5v1h-5zM7 9h3v1h-3zM11 9h5v1h-5z"/><path fill="#1c1430" d="M6 8h1v1h-1zM10 8h1v1h-1zM6 9h1v1h-1zM10 9h1v1h-1z"/></g><path id="a" fill="#ff6a52" transform="translate(0 10)" d="M0 0h1v1h-1zM3 0h11v1h-11zM16 0h1v1h-1zM1 1h15v1h-15zM0 2h1v1h-1zM4 2h9v1h-9zM16 2h1v1h-1zM2 3h2v1h-2zM13 3h2v1h-2z"/><path id="b" fill="#ff6a52" transform="translate(0 10)" d="M1 0h1v1h-1zM3 0h11v1h-11zM15 0h1v1h-1zM0 1h1v1h-1zM2 1h13v1h-13zM16 1h1v1h-1zM1 2h1v1h-1zM4 2h9v1h-9zM15 2h1v1h-1zM1 3h2v1h-2zM14 3h2v1h-2z"/><g id="t-dept"><path fill="#fff" d="M1 0h7v1h1v7h-1v1h-7v-1h-1v-7h1z"/><g transform="translate(1.6 2) scale(.64)"><path fill="#4a1fd6" d="M1 0h3v1h-3zM0 1h9v1h-9zM0 2h9v1h-9zM0 3h9v1h-9zM0 4h9v1h-9zM0 5h9v1h-9zM0 6h9v1h-9z"/></g></g><g id="t-lead"><path fill="#ffd873" d="M1 0h1v1h-1zM4 0h1v1h-1zM7 0h1v1h-1zM1 1h7v2h-7z"/></g></defs>
+<rect width="1280" height="520" rx="28" fill="url(#bg)"/><rect width="1280" height="520" rx="28" fill="url(#dot)"/>
+<rect x="236" y="36" width="400" height="350" rx="24" fill="#ff9a7a" fill-opacity=".05" stroke="#ff9a7a" stroke-opacity=".55" stroke-width="2.5"/>
+<text x="258" y="82" fill="#fff"><tspan class="h">管理层</tspan><tspan class="c" dx="14" fill="#ff9a7a">人事、看板与汇报</tspan></text>
+<rect x="680" y="36" width="564" height="350" rx="24" fill="#5fe0b0" fill-opacity=".05" stroke="#5fe0b0" stroke-opacity=".55" stroke-width="2.5"/>
+<text x="702" y="82" fill="#fff"><tspan class="h">项目组</tspan><tspan class="c" dx="14" fill="#5fe0b0">执行、测试与验收</tspan></text>
+<path class="ln" d="M200 238H252" stroke="#8fb4ff"/>
+<path class="ln" d="M416 238H456" stroke="#8fb4ff"/>
+<path class="ln" d="M620 238H696" stroke="#8fb4ff"/>
+<path class="ln" d="M860 238H880" stroke="#8fb4ff"/>
+<path class="ln" d="M1044 238H1064" stroke="#8fb4ff"/>
+<rect x="36" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#8fb4ff" stroke-opacity="0.7" stroke-width="2"/>
+<g transform="translate(90.5 132) scale(5)"><path fill="#3a2a5c" d="M3 0h5v1h-5zM2 1h7v1h-7zM2 2h1v1h-1zM8 2h1v1h-1z"/><path fill="#ffd2b0" d="M3 2h5v1h-5zM2 3h1v1h-1zM4 3h3v1h-3zM8 3h1v1h-1zM2 4h7v1h-7zM3 5h5v1h-5zM4 6h3v1h-3z"/><path fill="#1c1430" d="M3 3h1v1h-1zM7 3h1v1h-1z"/><path fill="#5b8cff" d="M2 7h7v1h-7zM1 8h9v1h-9zM1 9h9v1h-9zM1 10h9v1h-9z"/></g>
+<text class="t" x="118.0" y="238" text-anchor="middle" fill="#fff">你</text>
+<text class="s" x="118.0" y="272" text-anchor="middle" fill="#fff">确定方向</text>
+<text class="s" x="118.0" y="301" text-anchor="middle" fill="#fff">验收成果</text>
+<text class="s" x="118.0" y="330" text-anchor="middle" fill="#fff">最终决定</text>
+<rect x="252" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#ff9a7a" stroke-opacity="0.7" stroke-width="2"/>
+<g class="bob"><g transform="translate(291.5 130) scale(5)"><path fill="#ff6a52" d="M1 1h2v1h-2zM14 1h2v1h-2zM0 2h2v1h-2zM4 2h1v1h-1zM12 2h1v1h-1zM15 2h2v1h-2zM0 3h2v1h-2zM3 3h2v1h-2zM12 3h2v1h-2zM15 3h2v1h-2zM0 4h5v1h-5zM12 4h5v1h-5zM1 5h3v1h-3zM13 5h3v1h-3zM2 6h1v1h-1zM4 6h9v1h-9zM14 6h1v1h-1zM2 7h13v1h-13zM3 8h3v1h-3zM7 8h3v1h-3zM11 8h3v1h-3zM1 9h5v1h-5zM7 9h3v1h-3zM11 9h5v1h-5z"/><path fill="#1c1430" d="M6 8h1v1h-1zM10 8h1v1h-1zM6 9h1v1h-1zM10 9h1v1h-1z"/><path fill="#a4622c" d="M5 2h7v1h-7zM5 3h7v1h-7zM5 5h7v1h-7z"/><path fill="#5f3214" d="M6 0h5v1h-5zM6 1h1v1h-1zM10 1h1v1h-1zM5 4h1v1h-1zM7 4h3v1h-3zM11 4h1v1h-1z"/><path fill="#ffd873" d="M6 4h1v1h-1zM10 4h1v1h-1z"/></g></g><g transform="translate(291.5 180) scale(5)"><path fill="#ff6a52" d="M0 0h1v1h-1zM3 0h11v1h-11zM16 0h1v1h-1zM1 1h15v1h-15zM0 2h1v1h-1zM4 2h9v1h-9zM16 2h1v1h-1zM2 3h2v1h-2zM13 3h2v1h-2z"/></g>
+<text class="t" x="334.0" y="238" text-anchor="middle" fill="#fff">合伙人</text>
+<text class="s" x="334.0" y="272" text-anchor="middle" fill="#fff">协调部门</text>
+<text class="s" x="334.0" y="301" text-anchor="middle" fill="#fff">分配额度</text>
+<text class="s" x="334.0" y="330" text-anchor="middle" fill="#fff">向你汇报</text>
+<rect x="456" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#ff9a7a" stroke-opacity="0.7" stroke-width="2"/>
+<g transform="translate(498.9 138.2) scale(4.6)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.34s"><g transform="translate(498.9 138.2) scale(4.6)"><use href="#crab"/><use href="#t-dept" x="4" y="-3"/></g></g>
+<text class="t" x="538.0" y="238" text-anchor="middle" fill="#fff">部门</text>
+<text class="s" x="538.0" y="272" text-anchor="middle" fill="#fff">审批立项</text>
+<text class="s" x="538.0" y="301" text-anchor="middle" fill="#fff">任免负责人</text>
+<text class="s" x="538.0" y="330" text-anchor="middle" fill="#fff">终止与收尾</text>
+<rect x="696" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#5fe0b0" stroke-opacity="0.7" stroke-width="2"/>
+<g transform="translate(738.9 138.2) scale(4.6)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.51s"><g transform="translate(738.9 138.2) scale(4.6)"><use href="#crab"/><use href="#t-lead" x="4" y="-2"/></g></g>
+<text class="t" x="778.0" y="238" text-anchor="middle" fill="#fff">项目负责人</text>
+<text class="s" x="778.0" y="272" text-anchor="middle" fill="#fff">拆分任务</text>
+<text class="s" x="778.0" y="301" text-anchor="middle" fill="#fff">组建团队</text>
+<text class="s" x="778.0" y="330" text-anchor="middle" fill="#fff">组织验收</text>
+<rect x="880" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#5fe0b0" stroke-opacity="0.7" stroke-width="2"/>
+<g transform="translate(900.2 149.8) scale(3.4)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.68s"><g transform="translate(900.2 149.8) scale(3.4)"><use href="#crab"/></g></g>
+<g transform="translate(966.0 149.8) scale(3.4)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.85s"><g transform="translate(966.0 149.8) scale(3.4)"><use href="#crab"/></g></g>
+<text class="t" x="962.0" y="238" text-anchor="middle" fill="#fff">团队</text>
+<text class="s" x="962.0" y="272" text-anchor="middle" fill="#fff">本组分工</text>
+<text class="s" x="962.0" y="301" text-anchor="middle" fill="#fff">管理组员</text>
+<text class="s" x="962.0" y="330" text-anchor="middle" fill="#fff">按需设立</text>
+<rect x="1064" y="112" width="164" height="252" rx="16" fill="#1d1a2e" stroke="#5fe0b0" stroke-opacity="0.7" stroke-width="2"/>
+<g transform="translate(1115.4 147.2) scale(3.6)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.85s"><g transform="translate(1115.4 147.2) scale(3.6)"><use href="#crab"/></g></g>
+<text class="t" x="1146.0" y="238" text-anchor="middle" fill="#fff">员工</text>
+<text class="s" x="1146.0" y="272" text-anchor="middle" fill="#fff">完成任务</text>
+<text class="s" x="1146.0" y="301" text-anchor="middle" fill="#fff">上报问题</text>
+<text class="s" x="1146.0" y="330" text-anchor="middle" fill="#fff">完成后离岗</text>
+<path id="q0" class="ln" d="M36 430 H1244" stroke="#8fb4ff"/>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#8fb4ff"><animateMotion dur="14s" begin="0.0s" repeatCount="indefinite"><mpath href="#q0"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#8fb4ff"><animateMotion dur="14s" begin="-2.8s" repeatCount="indefinite"><mpath href="#q0"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#8fb4ff"><animateMotion dur="14s" begin="-5.6s" repeatCount="indefinite"><mpath href="#q0"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#8fb4ff"><animateMotion dur="14s" begin="-8.4s" repeatCount="indefinite"><mpath href="#q0"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#8fb4ff"><animateMotion dur="14s" begin="-11.2s" repeatCount="indefinite"><mpath href="#q0"/></animateMotion></rect>
+<rect x="487" y="411" width="306" height="38" rx="19" fill="#1d1a2e" stroke="#8fb4ff" stroke-width="2"/>
+<text class="c" x="640" y="436" text-anchor="middle" fill="#8fb4ff">交办：逐级下达，只说明目标</text>
+<path id="q1" class="ln" d="M1244 476 H36" stroke="#ffd873"/>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#ffd873"><animateMotion dur="14s" begin="0.0s" repeatCount="indefinite"><mpath href="#q1"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#ffd873"><animateMotion dur="14s" begin="-2.8s" repeatCount="indefinite"><mpath href="#q1"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#ffd873"><animateMotion dur="14s" begin="-5.6s" repeatCount="indefinite"><mpath href="#q1"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#ffd873"><animateMotion dur="14s" begin="-8.4s" repeatCount="indefinite"><mpath href="#q1"/></animateMotion></rect>
+<rect class="pk" x="-6" y="-6" width="12" height="12" fill="#ffd873"><animateMotion dur="14s" begin="-11.2s" repeatCount="indefinite"><mpath href="#q1"/></animateMotion></rect>
+<rect x="438" y="457" width="403" height="38" rx="19" fill="#1d1a2e" stroke="#ffd873" stroke-width="2"/>
+<text class="c" x="640" y="482" text-anchor="middle" fill="#ffd873">上报：按影响范围，由高一级的上级决定</text>
+</svg>

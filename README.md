@@ -3,7 +3,7 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
   &nbsp;|&nbsp;
-  <a href="#installation">Installation</a> · <a href="#supported-ais">Supported AIs</a> · <a href="#features">Features</a> · <a href="#bring-your-own-skills">Skills</a> · <a href="#safety-boundaries">Safety</a> · <a href="#architecture">Architecture</a>
+  <a href="#installation">Installation</a> · <a href="#supported-ais">Supported AIs</a> · <a href="#features">Features</a> · <a href="#bring-your-own-skills">Skills</a> · <a href="#levels-and-responsibilities">Responsibilities</a> · <a href="#safety-boundaries">Safety</a> · <a href="#architecture">Architecture</a>
 </p>
 
 <p align="center">
@@ -149,6 +149,27 @@ Skills you already have can become the company's working standards. Attach a pro
 | "Stop this project" | Stops it, then you decide: archive a packed copy of the source, give it up and move the folder to the Trash, or take it out of the company with its files untouched |
 
 Existing projects stay where they are; you only register the folder. Existing chats can be brought in too: active ones carry on, projects already split into teams move in as they are, and old ones become advisors. Once an old chat has written its handover and it has been checked, you are reminded to delete it and free the space. All follow one title format, "Project · Role", so they are easy to find. If progress is already tracked in another tool, about a dozen lines of Python connect it to the board, as described in [sources.md](skill/crab-company/references/en/sources.md). [Mishu](https://github.com/T0nyN1/Mishu-skill) is supported out of the box.
+
+## Levels and responsibilities
+
+The company consists of management and project groups. Management handles staffing, the board and reporting, and does not take part in the work inside a project. Execution, testing and review belong to the project group. The same division applies whichever AI runs the company.
+
+<p align="center"><img src="docs/images/en/roles.svg" alt="Levels and responsibilities: you have the final say; the partner and the departments form the management; project leads, teams and staff form the project group. Work is handed down level by level, and issues are decided one level up" width="100%"></p>
+
+| Level | Responsible for | May decide | May not |
+|---|---|---|---|
+| **You** | Setting requirements and direction, accepting results | Everything, with the final say. Only you decide the stop line, auto-run, which AI is in charge, and what happens to the files of a stopped project | — |
+| **Partner** | Coordinating departments and priorities, maintaining the main board, reporting to you | Creating and closing departments, moving projects between them, setting each project's share of the quota | Take part in project work; approve projects, open project chats or close projects on behalf of a department |
+| **Department** | Staffing and progress of its projects, reporting to the partner | Approving projects, appointing and replacing leads and opening their chats, setting project budgets, stopping projects | Take part in project work |
+| **Project lead** | All work in the project: splitting, assigning, testing, review and handover | Methods and division of work, forming teams, hiring staff | Raise the project's quota, change its status, or review their own work |
+| **Team** | Its share of the work; formed only in large projects | Its own methods, hiring and dismissing its staff | Edit files that belong to another team |
+| **Staff** | One assigned task, ending with that task | Nothing. Issues must be reported | Hire, make decisions, or contact anyone outside |
+
+- **Staffing**: each level may hire and dismiss only its direct reports.
+- **Reporting**: an issue is decided by the nearest manager one level above what it affects. If it affects a whole project, the department decides and the partner is informed at the same time.
+- **To-dos**: the company completes whatever it can by itself. Anything it has no permission to do is placed on the board for you, with the steps written out.
+
+`co.py` refuses staffing across levels, project work by management, and reviews of one's own work. The remaining rules depend on the AI following them. The full rules are in [roles.md](skill/crab-company/references/en/roles.md).
 
 ## Safety boundaries
 
