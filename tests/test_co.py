@@ -264,8 +264,8 @@ class WrapUp(Base):
             p = self.dir / f; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(os.urandom(n))
         (self.dir / "run.sh").write_text("echo 1"); (self.dir / "run.sh").chmod(0o755); (self.dir / "link").symlink_to("src")
         (self.dir / ".gitignore").write_text("out/\nnode_modules/\n.DS_Store\n")
-        for c in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "第一版"]):
-            subprocess.run(["git", "-C", str(self.dir), *c], check=True)
+        for c in (["init", "-q"], ["config", "maintenance.auto", "false"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "第一版"]):
+            subprocess.run(["git", "-C", str(self.dir), *c], check=True)  # 关掉后台整理：不然提交完会冒出临时的锁文件，「只看不动」就对不上
         p = mock.patch.object(wrapup, "BIG", 1000); p.start(); self.addCleanup(p.stop)
 
     def chat(self):
