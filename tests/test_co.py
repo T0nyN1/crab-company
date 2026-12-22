@@ -1585,6 +1585,15 @@ class Board(Base):
         self.run_("bind", "--id", "p1", "--session", "local_lead"); self.assertEqual(self.goes(a), chat + "local_lead"); self.assertNotIn("chat open", co.reach(co.load(), "p1"))      # 负责人后来有了自己的对话，就去那里
         self.assertEqual(self.goes(self.ask("local_boss", "partner")), chat + "local_boss")                           # 合伙人自己提的，还是去合伙人
 
+    def test_app_opens_results_but_never_programs(self):
+        import app
+        names = {"截图 v3.0.2-第46集": 1, "v1.2": 1, "普通": 1, "坏.app": 0, "x.workflow": 0, "成片.mp4": 1, "a.png": 1, "run.sh": 0, "a.command": 0}; d = Path(self.tmp.name, "o"); d.mkdir()
+        for n in names:
+            (d / n).write_text("x") if n.split(".")[-1] in ("mp4", "png", "sh", "command") else (d / n).mkdir()
+        site = app.Site.__new__(app.Site); site.links = {str(d / n) for n in names}; (d / "没列出").mkdir()
+        with mock.patch("app.subprocess.run") as r:
+            self.assertEqual({n: int(site.open(str(d / n))["ok"]) for n in names}, names); self.assertFalse(site.open(str(d / "没列出"))["ok"]); self.assertEqual(r.call_count, sum(names.values()))
+
     def test_every_to_do_looks_the_same(self):
         self.firm(p1=1, p2=1); self.ask("S", "p1", "--urgency", "now"); self.ask("S", "p1", "--urgency", "later", "--option", "甲", "--option", "乙", kind="choice"); self.ask("S", kind="look")
         h = self.page({"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}, "x:x")[0]; v = h[h.index('id="v-asks"'):h.index('id="v-projects"')]

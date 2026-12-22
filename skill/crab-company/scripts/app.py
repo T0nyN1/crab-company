@@ -34,7 +34,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from lang import _, langs  # noqa: E402
 MINE = ("app.py", "co.py", "ai.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
-OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv"}
+OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv", ".gif", ".svg", ".mp4", ".mov", ".mp3", ".wav", ".m4a"}
+BUNDLE = re.compile(r"\.[A-Za-z][A-Za-z0-9]*")  # 名字像「某某.app」的文件夹是程序，点了会跑起来，不开；「v3.0.2-截图」这样的只是文件夹
 SYNC_EVERY = 300
 
 
@@ -146,7 +147,7 @@ class Site:
 
     def open(self, path):
         p = Path(path)
-        if path not in self.links or not p.exists() or not (p.suffix.lower() in OPENABLE or p.is_dir() and not p.suffix):
+        if path not in self.links or not p.exists() or not (p.suffix.lower() in OPENABLE or p.is_dir() and not BUNDLE.fullmatch(p.suffix)):
             return {"ok": False, "msg": _("打不开这个文件")}
         subprocess.run(["/usr/bin/open", str(p)], timeout=20)
         return {"ok": True}
