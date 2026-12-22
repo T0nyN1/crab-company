@@ -953,6 +953,10 @@ def cmd_chat_gone(a):
                     k["chat"] = ""
                 if sid in k["link"]:
                     k["link"] = ""
+            for y in s["logins"].values():  # 它那份登录也跟着没了，等着的活先放出来
+                for i in login_lost(s, y, _("原来的对话没了，换到别处登录")) if y.get("chat") == sid else []:
+                    if s["tasks"][i]["state"] == "waiting":
+                        s["tasks"][i]["state"] = "todo"
             log(s, a.as_, _("旧对话删了：{}", past_title(s, n["id"], x)))
         ready_ask(s)
         left = len(advisors(s, "ready"))
@@ -2769,6 +2773,16 @@ def login_elsewhere(x):
     return bool(in_app(x) and x.get("chat") and session() and x["chat"] != session())
 
 
+def login_lost(s, x, why):
+    """登录所在的对话没了，那份登录也就没了：回到没登记过的样子，原来的待办收掉。返回还在等它的活。"""
+    old = s["asks"].get(x["ask"], {})
+    left = list(old["tasks"]) if old.get("state") == "open" else []
+    if old.get("state") == "open":
+        old.update(state="done", answer=why, quote="", done=ts())
+    x.update(state="", chat="", ask="")
+    return left
+
+
 def login_seat(s, who, x):
     """登录在哪个对话，活就由哪个对话办，所以不能开在合伙人和部门那里。"""
     if node(s, who)["level"] in BOSSES:
@@ -2778,13 +2792,16 @@ def login_seat(s, who, x):
 
 
 def login_text(s, x):
+    gone = _("。那个对话要是已经删了（get_session 查不到），就自己接手：{} login need {} --as <岗位> --gone", ai.cli(), x["site"]) if login_elsewhere(x) else ""
+    if not x["state"]:
+        return _("{}：登录着的那个对话没了。先看一眼自己这边登录着没有，再 login ok 或 login need", x["site"])
     if x["state"] == "down":
-        return _("{} 要登录，{} 在等用户。别打开登录页，用到它的活先放着", x['site'], x['ask'])
+        return _("{} 要登录，{} 在等用户。别打开登录页，用到它的活先放着", x['site'], x['ask']) + gone
     if x["state"] == "said":
         if login_elsewhere(x):
-            return _("{}：用户 {} 说登录好了，在{}。请那个对话看一眼，真好了由它 login ok", x['site'], x['t'], login_at(s, x))
+            return _("{}：用户 {} 说登录好了，在{}。请那个对话看一眼，真好了由它 login ok", x['site'], x['t'], login_at(s, x)) + gone
         return _("{}：用户 {} 说登录好了。去{}看一眼，真好了就 login ok", x['site'], x['t'], login_at(s, x))
-    return _("{}：{} 确认过是登录着的，在{}", x['site'], x['t'], login_at(s, x)) + (_("。你这边没登录的话，把要办的发给那个对话办，别请用户再登录一次") if login_elsewhere(x) else "")
+    return _("{}：{} 确认过是登录着的，在{}", x['site'], x['t'], login_at(s, x)) + (_("。你这边没登录的话，把要办的发给那个对话办，别请用户再登录一次") + gone if login_elsewhere(x) else "")
 
 
 def login_lines(s):
@@ -2808,16 +2825,16 @@ def cmd_login_need(a):
         x = s["logins"].setdefault(d, {"site": d, "state": "", "where": a.where or _("内置浏览器"), "ask": "", "t": "", "wait": []})
         login_seat(s, a.as_, {**x, "where": a.where} if a.move and a.where else x)
         moved = []
+        if a.gone and login_elsewhere(x):  # 那边已经没有登录了，接手不算让用户多登录一次
+            log(s, a.as_, _("{} 登录在的对话没了：{}", d, x["chat"]))
+            moved = login_lost(s, x, _("原来的对话没了，换到别处登录"))
         if a.move:  # 换个对话或换个浏览器登录：原来那条待办收掉，等着的活带过来
-            old = s["asks"].get(x["ask"], {})
-            if old.get("state") == "open":
-                old.update(state="done", answer=_("换个地方登录"), quote="", done=ts())
-                moved = old["tasks"]
-            x.update(where=a.where or x["where"], chat="", ask="")
+            moved += login_lost(s, x, _("换个地方登录"))
+            x["where"] = a.where or x["where"]
         if a.where and a.where != x["where"]:
             raise Stop(2, _("{} 固定在{}登录。换一个浏览器，用户就得多登录一次。用户同意换的，加 --move", d, x['where']))
         if x["state"] in ("ok", "said") and login_elsewhere(x):
-            raise Stop(2, _("{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。非在你这里办不可、用户也同意再登录一次的，加 --move", d, login_at(s, x)))
+            raise Stop(2, _("{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。那个对话已经删了的（get_session 查不到），加 --gone。非在你这里办不可、用户也同意再登录一次的，加 --move", d, login_at(s, x)))
         first = s["asks"].get(x["ask"], {}).get("state") != "open"
         if first:
             x["chat"] = session() if in_app(x) else ""  # 登录页开在这个对话里；别的浏览器就直接去那个网站
@@ -3268,7 +3285,7 @@ def build():
 
     lg = sub.add_parser("login").add_subparsers(dest="sub", required=True)
     x = c("show", cmd_login_show, lg); x.add_argument("site", nargs="?")
-    x = c("need", cmd_login_need, lg); x.add_argument("site"); as_(x); x.add_argument("--task", action="append"); x.add_argument("--where"); x.add_argument("--link"); x.add_argument("--move", action="store_true", help=_("换到这个对话或 --where 写的浏览器登录，用户要多登录一次，先问过用户"))
+    x = c("need", cmd_login_need, lg); x.add_argument("site"); as_(x); x.add_argument("--task", action="append"); x.add_argument("--where"); x.add_argument("--link"); x.add_argument("--gone", action="store_true", help=_("登录着的那个对话已经删了，由这里接手。先用 get_session 查过才能写")); x.add_argument("--move", action="store_true", help=_("换到这个对话或 --where 写的浏览器登录，用户要多登录一次，先问过用户"))
     x = c("ok", cmd_login_ok, lg); x.add_argument("site"); as_(x)
 
     ak = sub.add_parser("ask").add_subparsers(dest="sub", required=True)

@@ -1141,6 +1141,19 @@ class Login(Base):
         self.assertEqual((a["state"], b["state"], b["tasks"], b["link"]), ("done", "open", a["tasks"], "https://member.example.com/x")); self.assertIn("所有对话", b["title"])
         self.as_session("local_b"); self.run_("login", "ok", "example.com", "--as", "p1"); self.as_session("local_c"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com")); self.need("local_c")  # Chrome 里的谁都看得到
 
+    def test_take_over_when_that_chat_is_gone(self):
+        self.firm(); y, z = self.task(), self.task(path="z"); self.as_session("local_old"); self.run_("login", "ok", "example.com", "--as", "p1")
+        self.assertIn("--gone", self.need("local_b", code=2)); self.assertIn("--gone", self.run_("login", "show", "example.com"))
+        self.assertIn("第一个", self.need("local_b", "--task", y, "--gone")); x = co.load()["logins"]["example.com"]; self.assertEqual((x["chat"], x["state"]), ("local_b", "down"))   # 不用用户另外同意换地方
+        self.assertIn("第一个", self.need("local_c", "--task", z, "--gone")); s = co.load(); a, b = s["asks"]["A001"], s["asks"]["A002"]                                                # 待办还挂着，开着登录页的对话没了
+        self.assertEqual((a["state"], b["state"], b["tasks"], b["link"]), ("done", "open", [y, z], "claude://claude.ai/epitaxy/local_c")); self.assertEqual(a["tasks"], [y])
+        self.assertIn("已经在等", self.need("local_c", "--gone")); self.assertEqual(len(co.load()["asks"]), 2)                                                                     # 自己就是那个对话，写了也不算
+
+    def test_deleted_chat_takes_its_login_along(self):
+        self.firm(); t = self.task(); self.run_("bind", "--id", "p1", "--session", "local_l"); self.need("local_l", "--task", t); self.run_("chat", "gone", "local_l", "--as", "p1")
+        s = co.load(); self.assertEqual((s["asks"]["A001"]["state"], s["tasks"][t]["state"], s["logins"]["example.com"]["chat"]), ("done", "todo", ""))
+        self.as_session("local_b"); self.assertIn("没了", self.run_("login", "show", "example.com")); self.assertIn("第一个", self.need("local_b"))
+
 
 class Usage(Base):
     def mode(self, used, now=NOW):

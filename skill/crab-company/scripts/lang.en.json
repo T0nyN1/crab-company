@@ -993,7 +993,6 @@
  "。你这边没登录的话，把要办的发给那个对话办，别请用户再登录一次": ". If it is not signed in on your side, send the work to that chat; do not ask the user to sign in again",
  "换个地方登录": "signing in somewhere else",
  "{} 固定在{}登录。换一个浏览器，用户就得多登录一次。用户同意换的，加 --move": "{} is always signed in with {}. Another browser would cost the user one more sign-in. If the user agreed to switch, add --move",
- "{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。非在你这里办不可、用户也同意再登录一次的，加 --move": "{} is signed in in {}; not being signed in on your side does not mean it expired. Send the work to that chat. If it really expired there, that chat runs login need. If it has to be done in yours and the user agreed to sign in once more, add --move",
  "登录 {}（在{}里）。用到它的事都由这个对话办，不用去别的对话再登录": "Sign in to {0} (in {1}). That chat then does everything that needs it, so you need not sign in in others",
  "。登录好以后，把要办的发给登录着的那个对话": ". Once it is signed in, send your work to the chat that has the sign-in",
  "记下了，用到 {} 的活以后都由这个对话办": "Noted. Work that needs {} is done in this chat from now on",
@@ -1116,5 +1115,11 @@
  "移不到废纸篓：{}": "could not move it to the Trash: {}",
  "「{}」": "\"{}\"",
  "归档：源码打包留着，原文件夹{}移到废纸篓": "Archive: keep a packed copy of the source, move the folder {} to the Trash",
- "放弃：文件夹{}移到废纸篓，从看板上撤掉": "Give up: move the folder {} to the Trash, take it off the board"
+ "放弃：文件夹{}移到废纸篓，从看板上撤掉": "Give up: move the folder {} to the Trash, take it off the board",
+ "{} 登录在{}，你这边没登录不等于它过期了。把要办的发给那个对话办；它那边真过期了，由它来跑 login need。那个对话已经删了的（get_session 查不到），加 --gone。非在你这里办不可、用户也同意再登录一次的，加 --move": "{} is signed in in {}; not being signed in on your side does not mean it expired. Send the work to that chat. If it really expired there, that chat runs login need. If that chat has been deleted (get_session cannot find it), add --gone. If it has to be done in yours and the user agreed to sign in once more, add --move",
+ "。那个对话要是已经删了（get_session 查不到），就自己接手：{} login need {} --as <岗位> --gone": ". If that chat has been deleted (get_session cannot find it), take over yourself: {} login need {} --as <role> --gone",
+ "{}：登录着的那个对话没了。先看一眼自己这边登录着没有，再 login ok 或 login need": "{}: the chat that was signed in is gone. Look whether you are signed in on your side, then run login ok or login need",
+ "{} 登录在的对话没了：{}": "The chat signed in to {} is gone: {}",
+ "原来的对话没了，换到别处登录": "The chat it was in is gone, signing in elsewhere",
+ "登录着的那个对话已经删了，由这里接手。先用 get_session 查过才能写": "the chat that was signed in has been deleted and this one takes over. Only after checking with get_session"
 }
