@@ -950,5 +950,19 @@
  "。这台电脑没装它的命令行，现在请不了": ". Its command line tool is not installed here, so it cannot be hired yet",
  "外包，跑 co.py run {} {}": "outsourced, run co.py run {} {}",
  "：{}": ": {}",
- "对话 {} 还在「{}」岗位上，不算顾问": "Chat {} still holds the post “{}”, so it is not an advisor"
+ "对话 {} 还在「{}」岗位上，不算顾问": "Chat {} still holds the post “{}”, so it is not an advisor",
+ "还有没做完的活：{}。归别的项目的先 task move 挪走，不做了的先 task drop 撤掉，再改成「{}」": "There is unfinished work: {}. Move what belongs to another project with task move, drop what will not be done with task drop, then set it to “{}”",
+ "{} 本来就在「{}」": "{} is already in “{}”",
+ "跨项目挪活，由两边共同的上级来：{}": "Moving work between projects is up to the superior they share: {}",
+ "{} 是「{}」，挪不了": "{} is “{}” and cannot be moved",
+ "「{}」的内容不给外部 AI，这件活不能直接挪到「{}」。真要挪，请用户看过，再重新登记一件": "“{}” is kept from outside AIs, so this task cannot be moved to “{}”. If it must move, have the user look at it and register it again",
+ "{} 从「{}」挪过来": "{} moved here from “{}”",
+ "{}「{}」从「{}」挪到「{}」": "{} “{}” moved from “{}” to “{}”",
+ "挪到「{}」了，归 {}": "Moved to “{}”, owned by {}",
+ "挪到哪个项目": "the project to move it to",
+ "；另有 {} 件没做完，但项目停着，不会派：{}": "; {} more unfinished, but their projects are stopped, so they will not be handed out: {}",
+ "里面没有文件夹": "There are no folders in it",
+ "{} 个文件夹都登记过了": "All {} folders are registered already",
+ "还有 {} 个登记过了，没列": "{} more are registered already and not listed",
+ "以上都没登记过": "None of these are registered yet"
 }

@@ -48,6 +48,7 @@ Ten chats looking up the same thing cost ten times the tokens. The bulletin look
 
 ## Splitting work
 - Drop old tasks that no longer fit with `task drop <id> --as --reason`.
+- Move a task that sits in the wrong project with `task move <id> --as <shared superior> --to <project>`. Before a project is set to done, move or drop whatever is unfinished.
 - A task is what one subagent can finish in one go, with a "Done when" you can write down. If you cannot, it is not thought through yet.
 - Give `--path`. Without it the task counts as the whole project and nothing else in that project can run beside it.
 - Put blocking tasks first, and get samples to the user early.

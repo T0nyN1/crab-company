@@ -69,7 +69,7 @@
 | `issue <编号> --as --decision` | 处理上报 |
 | `project add\|check\|approve\|set\|dissolve` | 立项全程，见 intake.md |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | 给公司、部门、项目挂 skill，见 skills.md |
-| `task add\|brief\|start\|submit\|review\|drop` `next` | 派活到验收；现在该派哪几件，见 autopilot.md。用户当面派的，`start` 加 `--manual` |
+| `task add\|brief\|start\|submit\|review\|drop\|move` `next` | 派活到验收；现在该派哪几件，见 autopilot.md。用户当面派的，`start` 加 `--manual` |
 | `login show\|need\|ok <网站>` | 登录过期只挂一条待办，登录好了大家一起接着做，见 boundaries.md |
 | `memory show\|add\|drop` | 各级自己的记忆，见 roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001]` | 挂一件等用户的事 |

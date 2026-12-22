@@ -1210,6 +1210,12 @@ def cmd_project_set(a):
             if v is not None:
                 if k == "state" and a.as_ == a.id:
                     raise Stop(4, _("项目状态由上级改"))
+                if k == "state" and v in ("done", "archived"):
+                    if left := [t["id"] for t in s["tasks"].values() if t["project"] == a.id and not t.get("plan") and t["state"] not in ("done", "dropped")]:
+                        raise Stop(2, _("还有没做完的活：{}。归别的项目的先 task move 挪走，不做了的先 task drop 撤掉，再改成「{}」", _("、").join(left), P_STATES[v]))
+                    for t in s["tasks"].values():
+                        if t["project"] == a.id and t.get("plan") and t["state"] in ("todo", "blocked", "waiting"):
+                            t["state"] = "dropped"
                 p[k] = v
                 ch.append(f"{k}={v}")
         for k in ("weight", "budget"):
@@ -1445,7 +1451,7 @@ def cmd_task_add(a):
             raise Stop(4, _("只能给自己管的项目派活"))
         if not under(s, owner, a.project):
             raise Stop(4, _("{} 不在这个项目里", owner))
-        if p["state"] in ("paused", "archived", "idea"):
+        if p["state"] in ("paused", "archived", "idea", "done"):
             raise Stop(2, _("项目现在是「{}」，不派活", P_STATES[p['state']]))
         for d in a.dep or []:
             if d not in s["tasks"]:
@@ -1546,6 +1552,36 @@ def cmd_task_drop(a):
         t["notes"].append(_("{} 不做了：{}", ts(), a.reason))
         log(s, a.as_, _("{}「{}」不做了：{}", a.id, t['title'], a.reason))
     print(_("撤掉了"))
+
+
+def cmd_task_move(a):
+    """登记错了项目，或者项目做完了还剩一件：挪到该去的项目，记录跟着走。"""
+    with edit() as s:
+        t, to = get_task(s, a.id), proj(s, a.to)
+        was, owner = proj(s, t["project"]), a.owner or a.to
+        act_as(s, a.as_)
+        if was is to:
+            raise Stop(2, _("{} 本来就在「{}」", a.id, to["name"]))
+        both = [x for x in ancestors(s, was["id"]) if x in ancestors(s, to["id"])]
+        if a.as_ not in both:
+            raise Stop(4, _("跨项目挪活，由两边共同的上级来：{}", both[0]))
+        if not under(s, owner, a.to):
+            raise Stop(4, _("{} 不在这个项目里", owner))
+        if t.get("plan") or t["state"] not in ("todo", "blocked", "waiting"):
+            raise Stop(2, _("{} 是「{}」，挪不了", a.id, T_STATES[t["state"]]))
+        if to["state"] in ("paused", "archived", "idea", "done"):
+            raise Stop(2, _("项目现在是「{}」，不派活", P_STATES[to["state"]]))
+        if not was["share"] and (to["share"] or to.get("only") != was.get("only")):
+            raise Stop(3, _("「{}」的内容不给外部 AI，这件活不能直接挪到「{}」。真要挪，请用户看过，再重新登记一件", was["name"], to["name"]))
+        if was["dir"] and was["dir"] != to["dir"]:  # 相对路径换了项目会指到别的文件，写成完整的
+            t["paths"] = [x if x.startswith(("/", "~")) else os.path.join(was["dir"], x) for x in t["paths"]]
+        t.update(project=a.to, owner=owner)
+        t["notes"].append(_("{} 从「{}」挪过来", ts(), was["name"]))
+        for k in s["asks"].values():
+            if a.id in k["tasks"] and k["project"] == was["id"]:
+                k["project"] = a.to
+        log(s, a.as_, _("{}「{}」从「{}」挪到「{}」", a.id, t["title"], was["name"], to["name"]))
+    print(_("挪到「{}」了，归 {}", to["name"], owner))
 
 
 def cmd_task_brief(a):
@@ -2341,7 +2377,8 @@ def last_touch(d):
     if not d.is_dir():
         return ""
     if (d / ".git").exists():
-        return sh(["git", "-C", str(d), "log", "-1", "--format=%cs"], 8).strip()
+        if t := sh(["git", "-C", str(d), "log", "-1", "--format=%cs"], 8).strip():
+            return t  # 一次都没提交过的，往下看文件日期
     best = 0
     for root, dirs, files in os.walk(d):
         dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "dist", "build")]
@@ -2382,9 +2419,12 @@ def cmd_find(a):
     top = Path(a.dir).expanduser()
     if not top.is_dir():
         raise Stop(2, _("没有这个文件夹：{}", a.dir))
-    ds = [d for d in top.iterdir() if d.is_dir() and not d.name.startswith(".") and d.resolve() not in have]
+    al = [d for d in top.iterdir() if d.is_dir() and not d.name.startswith(".")]
+    ds = [d for d in al if d.resolve() not in have]
     for t, d in sorted(((last_touch(d), d) for d in ds), reverse=True):
         print(f"{t or _('没有文件')}\t{d}")
+    n = len(al) - len(ds)
+    print(_("里面没有文件夹") if not al else _("{} 个文件夹都登记过了", n) if not ds else _("还有 {} 个登记过了，没列", n) if n else _("以上都没登记过"))
 
 
 CLOUD = re.compile(r"/(Mobile Documents|CloudStorage|Dropbox|OneDrive[^/]*|Google Drive|iCloud[^/]*)(/|$)", re.I)
@@ -2493,9 +2533,12 @@ def cmd_context(a):
     me, p = session(), s["projects"]
     mine = [n["name"] for n in s["org"].values() if n.get("session") == me and me]
     op = [k for _, _, k in todo_list(s)]
-    cnt = {}
+    cnt, idle = {}, []
     for t in s["tasks"].values():
-        cnt[t["state"]] = cnt.get(t["state"], 0) + 1
+        if t["state"] not in ("done", "dropped") and p[t["project"]]["state"] not in LIVE:  # 项目停着，这件不会派
+            idle.append(t["id"])
+        else:
+            cnt[t["state"]] = cnt.get(t["state"], 0) + 1
     if ai.host() and s.get("host") != ai.host():
         with contextlib.suppress(Stop), edit() as s:
             pass
@@ -2511,7 +2554,7 @@ def cmd_context(a):
     print(_("自动运行：{}；{}", _("开") if s['config']['autopilot'] else _("关"), usage_plan(s)['why']))
     print(_("项目 {} 个：", len(p)) + _("、").join(f"{v} {sum(1 for x in p.values() if x['state'] == k)}" for k, v in P_STATES.items()
                                        if any(x["state"] == k for x in p.values())))
-    print(_("任务：") + (_("、").join(f"{T_STATES[k]} {v}" for k, v in cnt.items()) or _("没有")))
+    print(_("任务：") + (_("、").join(f"{T_STATES[k]} {v}" for k, v in cnt.items()) or _("没有")) + (_("；另有 {} 件没做完，但项目停着，不会派：{}", len(idle), _("、").join(idle[:5])) if idle else ""))
     print(_("等用户：{} 件", len(op)) + ("".join(_("""
   {}（{}）{}""", k['id'], ASK_KINDS[k['kind']], k['title'][:60]) for k in op[:8])))
     for x in heard_lines(s) + login_lines(s):
@@ -2682,6 +2725,7 @@ def build():
     x = c("review", cmd_task_review, tk); x.add_argument("id"); as_(x); x.add_argument("verdict", choices=["accept", "reject"])
     x.add_argument("--evidence", default=""); x.add_argument("--reason", default="")
     x = c("drop", cmd_task_drop, tk); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True)
+    x = c("move", cmd_task_move, tk); x.add_argument("id"); as_(x); x.add_argument("--to", required=True, help=_("挪到哪个项目")); x.add_argument("--owner")
     x = c("brief", cmd_task_brief, tk); x.add_argument("id")
     x = c("next", cmd_next); x.add_argument("-n", type=int)
 

@@ -69,7 +69,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `issue <id> --as --decision` | Decide on a report |
 | `project add\|check\|approve\|set\|dissolve` | From idea to closing, see intake.md |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | Attach skills to the company, a department or a project, see skills.md |
-| `task add\|brief\|start\|submit\|review\|drop` `next` | From assigning to review; which tasks to hand out now, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
+| `task add\|brief\|start\|submit\|review\|drop\|move` `next` | From assigning to review; which tasks to hand out now, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
 | `login show\|need\|ok <website>` | One to-do per expired sign-in; everyone carries on once it is done, see boundaries.md |
 | `memory show\|add\|drop` | Notes kept at each level, see roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due date] [--option …] [--best] [--task T001]` | Put something on the board for the user |

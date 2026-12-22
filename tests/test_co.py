@@ -1307,6 +1307,35 @@ class First(Base):
         self.run_("init", "--name", ""); s = co.load()
         self.assertIn('ME=""', board.render(s, {}, [], co.usage_plan(s)))
 
+    def test_finished_project_leaves_no_work_behind(self):
+        self.firm(p1=1, p2=1); b, c = self.task(path="y"), self.task(path="z"); d = Path(self.tmp.name, "other"); d.mkdir(); self.run_("project", "set", "p2", "--as", "game", "--dir", d)
+        a = self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d", "--path", "docs/x").strip()
+        out = self.run_("project", "set", "p1", "--as", "game", "--state", "done", code=2); self.assertTrue(all(x in out for x in (a, b, c, "task move", "task drop"))); self.assertEqual(co.load()["projects"]["p1"]["state"], "active")
+        self.run_("task", "move", a, "--as", "p1", "--to", "p2", code=4)                        # 要两边共同的上级
+        self.run_("task", "move", a, "--as", "game", "--to", "p2", "--owner", "p1", code=4); self.run_("task", "move", a, "--as", "game", "--to", "p1", code=2)
+        self.run_("task", "move", a, "--as", "game", "--to", "p2"); self.run_("task", "move", b, "--as", "game", "--to", "p2"); x = co.load()["tasks"]
+        self.assertEqual([(x[i]["project"], x[i]["owner"], x[i]["paths"]) for i in (a, b)], [("p2", "p2", [f"{self.tmp.name}/docs/x"]), ("p2", "p2", ["/w/p1/y"])])        # 相对路径还指原来的文件
+        self.run_("task", "drop", c, "--as", "game", "--reason", "r"); self.run_("project", "set", "p1", "--as", "game", "--state", "done")
+        self.run_("task", "move", a, "--as", "game", "--to", "p1", code=2); self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d", code=2)      # 做完的不再接活
+        self.run_("project", "add", "--as", "game", "--id", "p3", "--name", "p3", "--goal", "g", "--state", "active"); self.run_("project", "set", "p2", "--as", "game", "--private")
+        self.assertIn("不给外部 AI", self.run_("task", "move", a, "--as", "game", "--to", "p3", code=3))
+
+    def test_stopped_projects_are_not_counted_as_waiting(self):
+        self.firm(p1=1, p2=1); a, b = self.task(), self.task(p="p2"); self.run_("project", "set", "p2", "--as", "game", "--state", "paused")
+        out = self.run_("context"); self.assertIn("待派 1", out); self.assertRegex(out, f"另有 1 件.*{b}"); self.assertNotIn(a, out)
+        self.run_("project", "set", "p2", "--as", "game", "--state", "active"); self.assertIn("待派 2", self.run_("context"))
+
+    def test_last_change_without_any_commit(self):
+        d = co.HOME / "repo"; d.mkdir(); subprocess.run(["git", "init", "-q", str(d)], check=True); self.assertEqual(co.last_touch(d), "")
+        f = d / "a.txt"; f.write_text("x"); os.utime(f, (dt.datetime(2026, 11, 22, 12).timestamp(),) * 2); self.assertEqual(co.last_touch(d), "2026-11-22")
+        subprocess.run(["git", "-C", str(d), "add", "."], check=True); subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "m", "--date", "2026-12-01T12:00:00"], check=True, env={**os.environ, "GIT_COMMITTER_DATE": "2026-12-01T12:00:00"})
+        self.assertEqual(co.last_touch(d), "2026-12-01")                                       # 提交过的照旧看提交
+
+    def test_find_says_what_it_left_out(self):
+        self.firm(); top = co.HOME / "all"; (top / "a").mkdir(parents=True); self.run_("project", "set", "p1", "--as", "game", "--dir", top / "a")
+        self.assertIn("都登记过了", self.run_("find", top)); (top / "b").mkdir(); out = self.run_("find", top); self.assertIn(str(top / "b"), out); self.assertIn("1 个", out)
+        e = co.HOME / "empty"; e.mkdir(); self.assertIn("没有文件夹", self.run_("find", e))
+
     def test_find_lists_unregistered_folders(self):
         top = Path(self.tmp.name, "all")
         for d in ("a", "b", ".git"):
