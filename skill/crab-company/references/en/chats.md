@@ -51,6 +51,8 @@ During a shift this comes after project work and stops at the stop line. With au
 
 For chats the user wants to keep: `chat keep <id> on`. They stay advisors and never reach step 4.
 
+A chat that moves to another post and keeps working is not an advisor. Bind it to the new post and it drops off the old post's advisor list by itself: no handover, never marked deletable.
+
 ## Taking in the user's existing chats
 
 1. `list_sessions` with a large `limit` and `include_archived` on. The result is long and gets saved to a file. Do not read all of it: run `co.py chat scan <file>`, which condenses it into a short table with a guess at the owner and what to do:

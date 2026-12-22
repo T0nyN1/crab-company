@@ -949,5 +949,6 @@
  "。这台电脑没装它的命令行，要你贴一下简报": ". Its command line tool is not installed here, so you would paste the brief",
  "。这台电脑没装它的命令行，现在请不了": ". Its command line tool is not installed here, so it cannot be hired yet",
  "外包，跑 co.py run {} {}": "outsourced, run co.py run {} {}",
- "：{}": ": {}"
+ "：{}": ": {}",
+ "对话 {} 还在「{}」岗位上，不算顾问": "Chat {} still holds the post “{}”, so it is not an advisor"
 }

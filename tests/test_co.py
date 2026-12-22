@@ -545,6 +545,31 @@ class Chats(Base):
         self.run_("chat", "handed", "--file", self.note(), "--session", a); self.run_("chat", "settle", a, "--evidence", "对过")
         self.assertFalse([k for k in co.load()["asks"].values() if k.get("chats")]); self.assertIn("留着不删", self.run_("chat", "list"))
 
+    def test_a_chat_on_duty_is_nobodys_advisor(self):
+        """对话换了岗位还在干活：不请它交接，更不能标成可删除。"""
+        self.old(); boss, hist = "local_boss", lambda i: [x["session"] for x in co.load()["org"][i].get("past", [])]
+        for i in ("p2", "p3"):
+            self.run_("project", "add", "--as", "game", "--id", i, "--name", i, "--goal", "g", "--dir", self.tmp.name, "--state", "active")
+        self.as_session("local_new")                                                          # 先被换下来，再去别的岗位
+        self.assertIn("它现在是顾问", self.run_("bind", "--id", "partner", "--replace", "--quote", "你来当")); self.assertEqual(hist("partner"), [boss])
+        self.run_("bind", "--id", "p2", "--session", boss); self.assertEqual(hist("partner"), [])
+        self.assertIn("不算顾问", self.run_("chat", "past", "partner", "--as", "partner", "--session", boss, "--remove"))
+        self.assertNotIn(boss, self.run_("chat", "next", "--manual", "-n", "9")); self.assertNotIn("顾问", self.run_("chat", "list", boss))
+        out = self.run_("bind", "--id", "p3", "--session", boss) + self.run_("bind", "--id", "p2", "--session", "local_z", "--replace")   # 先有了新岗位，再被换下来
+        self.assertIn(f"{boss} 还在「p3·负责人」岗位上，不算顾问", out); self.assertNotIn(f"把对话 {boss}", out); self.assertNotIn("它现在是顾问", out); self.assertEqual(hist("p2"), [])
+        self.run_("project", "dissolve", "p3", "--as", "game", "--reason", "r"); self.run_("bind", "--id", "p2", "--session", boss, "--replace")   # 项目解散了，人去了别处
+        k = next(k["id"] for k in co.load()["asks"].values() if "p3" in k["title"]); self.run_("ask", "answer", k, "--pick", 1, "--quote", "同意"); self.assertEqual(hist("p3"), [])
+        self.run_("chat", "gone", boss); self.assertEqual([k for k, n in co.load()["org"].items() if n.get("session") == boss], []); self.assertEqual(hist("p2"), ["local_z", boss])
+
+    def test_back_on_duty_leaves_the_delete_list(self):
+        a, b = self.old(); past = lambda: [x["session"] for x in co.load()["org"]["p1"]["past"]]; asks = lambda: [k["title"][:1] for k in co.load()["asks"].values() if k.get("chats") and k["state"] == "open"]
+        for i in (a, b):
+            self.run_("chat", "handed", "--file", self.note(), "--session", i); self.run_("chat", "settle", i, "--evidence", "对过")
+        self.assertEqual(asks(), ["2"])
+        self.run_("hire", "--as", "p1", "--id", "ui", "--name", "界面组", "--level", "team", "--brief", "x", "--kind", "chat", "--session", a); self.assertEqual((past(), asks()), ([b], ["1"]))
+        s = json.loads(co.STATE.read_text("utf-8")); s["org"]["p1"]["session"] = b; co.STATE.write_text(json.dumps(s), "utf-8")                    # 以前的版本已经记错了的
+        self.assertEqual(past(), []); self.run_("config", "cap", 70, "--quote", "x"); self.assertEqual(asks(), [])
+
     def test_shift_mentions_old_chats(self):
         self.old(); self.run_("config", "autopilot", "on", "--quote", "开")
         self.assertIn("旧对话交接：还没写 2", self.run_("tick", "begin"))

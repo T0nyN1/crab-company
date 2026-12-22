@@ -145,6 +145,7 @@ def load():
             if not p["share"]:
                 p["only"] = "claude"
     s["workers"] = {k: {"on": True, **{x: v for x, v in s["workers"].get(k, {}).items() if x != "how"}, "name": n} for k, n in ai.NAMES.items()}
+    off_list(s)
     return s
 
 
@@ -170,6 +171,9 @@ def edit():
         s = load()
         s["host"], s["_ev"] = ai.host() or s.get("host", ""), []
         yield s
+        off_list(s)
+        if any(k.get("chats") and k["state"] == "open" for k in s["asks"].values()):
+            ready_ask(s)
         ev = s.pop("_ev")
         if STATE.exists():
             shutil.copy2(STATE, STATE.with_suffix(".json.bak"))
@@ -565,11 +569,11 @@ def cmd_bind(a):
         if ok:
             n.pop("ticket")
         log(s, a.id, _("「{}」绑到对话 {}", n['name'], sid))
-        old = rename(s, a.id, was) if was else ""
+        old = "" if not was else rename(s, a.id, was) + ("" if post(s, was["session"]) else _("。它现在是顾问，先别删"))
         t, up = chat_title(s, a.id), next((s["org"][x] for x in ancestors(s, a.id) if s["org"][x].get("session")), None)
     print(_("绑好了。这个对话的标题应该是「{}」，不是就用 set_session_title 改过来", t))
     if was:
-        print(old + _("。它现在是顾问，先别删"))
+        print(old)
     if up:
         print(_("侧边栏：和上级「{}」（{}）放进同一个分区", chat_title(s, up["id"]), up["session"]))
 
@@ -627,7 +631,22 @@ def retire(n, handover=""):
     return x
 
 
+def post(s, sid):
+    """这个对话现在在哪个岗位上；不在岗返回空。"""
+    return next((n for n in s["org"].values() if sid and n.get("session") == sid and n.get("status") != "left"), None)
+
+
+def off_list(s):
+    """在岗的对话不算任何人的顾问：换到别的岗位接着干的，不请它交接，更不能标成可删除。读写账本都过这里，哪条命令换的人都管得到。"""
+    on = {n["session"] for n in s["org"].values() if n.get("session") and n.get("status") != "left"}
+    for n in s["org"].values():
+        if any(x["session"] in on for x in n.get("past", [])):
+            n["past"] = [x for x in n["past"] if x["session"] not in on]
+
+
 def rename(s, i, x):
+    if n := post(s, x["session"]):
+        return _("对话 {} 还在「{}」岗位上，不算顾问", x["session"], chat_title(s, n["id"]))
     x["told"] = past_title(s, i, x)
     return _("把对话 {} 的标题改成「{}」", x["session"], x["told"])
 
@@ -724,6 +743,9 @@ def cmd_chat_past(a):
         n = chat_boss(s, a)
         old = n.get("past", [])
         if a.remove:
+            if m := post(s, a.session):
+                print(_("对话 {} 还在「{}」岗位上，不算顾问", a.session, chat_title(s, m["id"])))
+                return
             if not any(x["session"] == a.session for x in old):
                 raise Stop(2, _("顾问里没有 {}", a.session))
             n["past"] = [x for x in old if x["session"] != a.session]
@@ -890,6 +912,9 @@ def cmd_chat_gone(a):
             mine(s, a, n, sid)
             x = x or retire(n)
             x.update(state="gone", keep=False)
+            for m in s["org"].values():  # 一个对话管着两个岗位的，一起空出来
+                if m.get("session") == sid:
+                    m.update(session="", was="", handover="")
             log(s, a.as_, _("旧对话删了：{}", past_title(s, n["id"], x)))
         ready_ask(s)
         left = len(advisors(s, "ready"))
