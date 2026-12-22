@@ -447,6 +447,11 @@ def ancestors(s, i):
     return out
 
 
+def shared(s, x, y):
+    """两边共同的上级，近的在前。"""
+    return [i for i in ancestors(s, x) if i in ancestors(s, y)]
+
+
 def under(s, i, root):
     return i == root or root in ancestors(s, i)
 
@@ -1248,6 +1253,40 @@ def cmd_project_set(a):
     print(_("改好了：") + _("，").join(ch))
 
 
+def cmd_project_move(a):
+    """给项目换部门，能一次挪几个，有一个不对就都不动。团队、对话、任务、记忆都挂在项目上，跟着走。"""
+    with edit() as s:
+        act_as(s, a.as_)
+        to, ps = node(s, a.to), [proj(s, i) for i in dict.fromkeys(a.id)]
+        if to["level"] != "dept" or to["status"] == "left":
+            raise Stop(2, _("{} 不是在岗的部门", a.to))
+        stay, go = [p["name"] for p in ps if p["dept"] == a.to], [p for p in ps if p["dept"] != a.to]
+        for p in ps:
+            both = shared(s, p["dept"], a.to)
+            if a.as_ not in both:
+                raise Stop(4, _("换部门由两边共同的上级来：{}", both[0]))
+        if not go:
+            raise Stop(2, _("本来就在「{}」：{}", to["name"], _("、").join(stay)))
+        for old in dict.fromkeys(p["dept"] for p in go):
+            log(s, a.as_, _("从「{}」换到「{}」：{}", node(s, old)["name"], to["name"], _("、").join(p["name"] for p in go if p["dept"] == old)), True)
+        for p in go:
+            old, p["dept"] = p["dept"], a.to
+            s["org"][p["id"]]["parent"] = a.to
+            for t in s["tasks"].values():  # 以部门名义登记的活（调研）。在做的不换，谁开的工谁交
+                if t["project"] == p["id"] and t["owner"] == old and t["state"] in ("todo", "blocked", "waiting"):
+                    t["owner"] = a.to
+            for i in s["issues"].values():
+                if i["state"] == "open" and under(s, i["from"], p["id"]):
+                    i["to"], i["cc"] = a.to if i["to"] == old else i["to"], [a.to if x == old else x for x in i["cc"]]
+        ks, chats = [k["id"] for k in skills_for(s, a.to)], [f"{p['name']}（{s['org'][p['id']]['session']}）" for p in go if s["org"][p["id"]].get("session")]
+    print(_("换到「{}」了：{}", to["name"], _("、").join(p["name"] for p in go)))
+    if stay:
+        print(_("本来就在「{}」：{}", to["name"], _("、").join(stay)))
+    print(_("部门的 skill：{}", _("、").join(ks) or _("没有")))
+    if chats:
+        print(_("这些负责人有自己的对话，告诉它们重新看一遍 context：{}", _("、").join(chats)))
+
+
 def cmd_dissolve(a):
     """解散 = 停工 + 归档。不删任何文件和对话，用户随时能挽留。"""
     with edit() as s:
@@ -1562,7 +1601,7 @@ def cmd_task_move(a):
         act_as(s, a.as_)
         if was is to:
             raise Stop(2, _("{} 本来就在「{}」", a.id, to["name"]))
-        both = [x for x in ancestors(s, was["id"]) if x in ancestors(s, to["id"])]
+        both = shared(s, was["id"], to["id"])
         if a.as_ not in both:
             raise Stop(4, _("跨项目挪活，由两边共同的上级来：{}", both[0]))
         if not under(s, owner, a.to):
@@ -2702,6 +2741,7 @@ def build():
         x.add_argument("--" + f)
     g = x.add_mutually_exclusive_group(); g.add_argument("--private", action="store_true", help=_("内容不许给外部 AI")); g.add_argument("--share", action="store_true", help=_("可以给，要 --quote"))
     x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)
+    x = c("move", cmd_project_move, pr); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--to", required=True, help=_("换到哪个部门"))
     x = c("dissolve", cmd_dissolve, pr); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True); x.add_argument("--source")
 
     sk = sub.add_parser("skill").add_subparsers(dest="sub", required=True)

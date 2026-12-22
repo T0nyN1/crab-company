@@ -145,6 +145,31 @@ class Org(Base):
 
 
 class Project(Base):
+    def test_move_to_another_department(self):
+        self.firm(p1=1, p2=1, p3=1); self.run_("hire", "--as", "partner", "--id", "video", "--name", "视频部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术", "--level", "staff", "--kind", "role", "--brief", "x"); self.run_("bind", "--id", "p1", "--session", "local_p1"); t = self.task(p="p2")
+        with co.edit() as s:
+            s["skills"] = {k: {"id": k, "what": k, "on": True, "at": {at: True}, "n": 0, "last": ""} for k, at in (("old", "game"), ("new", "video"), ("own", "p1"))}
+            s["tasks"]["T900"] = {**s["tasks"][t], "id": "T900", "project": "p1", "owner": "game", "plan": True}; s["tasks"]["T901"] = {**s["tasks"]["T900"], "id": "T901", "state": "doing"}
+        self.run_("route", "--from", "art", "--scope", "project", "--text", "x", "--source", "s"); self.run_("route", "--from", "p1", "--scope", "project", "--text", "y", "--source", "s"); before = co.load()
+        self.assertIn("game", [i["to"] for i in before["issues"].values()])
+        self.run_("project", "move", "p1", "--as", "game", "--to", "video", code=4); self.run_("project", "move", "p1", "--as", "video", "--to", "video", code=4)      # 要两边共同的上级
+        self.run_("project", "move", "p1", "没有", "--as", "partner", "--to", "video", code=2); self.assertEqual(co.load()["projects"]["p1"]["dept"], "game")       # 有一个不对就都不动
+        for bad in ("p2", "partner"):
+            self.run_("project", "move", "p1", "--as", "partner", "--to", bad, code=2)
+        self.run_("project", "dissolve", "p3", "--as", "game", "--reason", "r")
+        out = self.run_("project", "move", "p1", "p3", "--as", "partner", "--to", "video"); s = co.load()
+        self.assertTrue("new" in out and "local_p1" in out, out)
+        self.assertEqual([(s["projects"][i]["dept"], s["org"][i]["parent"]) for i in ("p1", "p2", "p3")], [("video", "video"), ("game", "game"), ("video", "video")])     # 归档的也能挪
+        self.assertEqual([k["id"] for k in co.skills_for(s, "art")], ["new", "own"]); self.assertEqual([k["id"] for k in co.skills_for(s, "p2")], ["old"])
+        self.assertEqual((s["org"]["art"]["parent"], s["org"]["p1"]["session"], s["projects"]["p3"]["state"]), ("p1", "local_p1", "archived"))
+        self.assertEqual([s["tasks"][i]["owner"] for i in ("T900", "T901", t)], ["video", "game", "p2"])                                                               # 在做的还归正在做的人交
+        self.assertFalse([i for i in s["issues"].values() if "game" in (i["to"], *i["cc"])]); self.assertEqual([e["what"] for e in co.read_events(50) if "视频部" in e["what"] and "p1" in e["what"]], ["从「游戏部」换到「视频部」：p1、p3"])
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r", code=4); self.assertIn("本来就在", self.run_("project", "move", "p1", "--as", "partner", "--to", "video", code=2))
+        self.assertIn("本来就在", self.run_("project", "move", "p1", "p2", "--as", "partner", "--to", "video")); self.assertEqual(co.load()["projects"]["p2"]["dept"], "video")
+        self.run_("ask", "answer", next(k["id"] for k in co.load()["asks"].values() if k.get("dissolve")), "--pick", 2, "--quote", "留着"); self.assertNotEqual(co.load()["projects"]["p3"]["state"], "archived")
+        self.run_("dismiss", "--id", "video", "--as", "partner", "--reason", "r", "--with-team"); self.run_("project", "move", "p1", "--as", "partner", "--to", "video", code=2)      # 不在岗的部门不收
+
     def test_id_cannot_shadow_org(self):
         self.firm()
         for i in ("partner", "user", "game", "p1"):

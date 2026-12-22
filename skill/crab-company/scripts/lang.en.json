@@ -964,5 +964,13 @@
  "{} 个文件夹都登记过了": "All {} folders are registered already",
  "还有 {} 个登记过了，没列": "{} more are registered already and not listed",
  "以上都没登记过": "None of these are registered yet",
- "反馈": "Feedback"
+ "反馈": "Feedback",
+ "{} 不是在岗的部门": "{} is not an active department",
+ "换部门由两边共同的上级来：{}": "Changing departments is up to the superior they share: {}",
+ "本来就在「{}」：{}": "Already in “{}”: {}",
+ "换到「{}」了：{}": "Now in “{}”: {}",
+ "部门的 skill：{}": "Department skills: {}",
+ "这些负责人有自己的对话，告诉它们重新看一遍 context：{}": "These leads have chats of their own; tell them to read context again: {}",
+ "换到哪个部门": "the department to move to",
+ "从「{}」换到「{}」：{}": "Moved from “{}” to “{}”: {}"
 }
