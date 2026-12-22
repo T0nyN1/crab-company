@@ -32,10 +32,10 @@ It is ready to use now. Bring up the rest **only when the user asks or after a f
 4. The user turns on "Auto-run" on the board for **one** project whose results a machine can check, then turns on auto-run in Settings.
 5. Look at the records after each of the first three shifts. If quota, reviews and to-dos all look right, add a second project.
 
-Scheduled tasks run only while the AI's desktop app is open and the computer is awake. The path above is Claude's; other AIs use the folder they read this skill from.
+Scheduled tasks run only while the AI's desktop app is open and the computer is awake. In the path above, use the folder you read this skill from.
 
 ## Making the guard cover every chat
-If you are not Claude, see "The guard" in `hosts.md`. In Claude, by default the guard works only in chats that loaded this skill. It blocks payments, ID numbers and direct edits to the ledger. To cover every chat, **add one entry** to `hooks.PreToolUse` in `~/.claude/settings.json` and leave the existing ones alone:
+For ChatGPT and Gemini, see "The guard" in `hosts.md`. In Claude, by default the guard works only in chats that loaded this skill. It blocks payments, ID numbers and direct edits to the ledger. To cover every chat, **add one entry** to `hooks.PreToolUse` in `~/.claude/settings.json` and leave the existing ones alone:
 ```json
 {"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*",
  "hooks": [{"type": "command", "timeout": 10, "command": "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"}]}

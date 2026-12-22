@@ -35,7 +35,7 @@ The guard blocks phone numbers and email addresses until `grant use`, and bank c
 - Once the user has signed in, whoever sees it first runs `login ok`; even if the user clicked "Done" on the board, look first. The waiting tasks are released together, and the command lists the other chats that were waiting: message each of them and ask for the work they want done.
 - When you ask the user to sign in, mention that the browser pane's "⋯" menu has Keep cookies, which keeps sign-ins after the app is quit. The user turns it on; do not change it for them.
 
-**Never**: sign out, switch accounts, clear browsing data, quit the Claude app for the user, store passwords, or write scripts that read passwords or cookies.
+**Never**: sign out, switch accounts, clear browsing data, quit the AI's desktop app for the user, store passwords, or write scripts that read passwords or cookies.
 
 ## Anything public: the user's OK in the chat that does it
 Releasing, submitting, posting, replying to comments, sending mail or messages for the user, permanent deletion, opening accounts, accepting terms, authorising third parties, downloading and installing software.

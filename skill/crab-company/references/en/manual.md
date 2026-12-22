@@ -21,7 +21,7 @@ When you send a subagent as a department head, have it run `co.py flow new|open|
 | Opening or naming a chat, replacing one, finding or taking in old chats | `chats.md` |
 | Attaching, swapping or stopping a skill for a department or project | `skills.md` |
 | Hiring another AI for a task, adding a new one | `workers.md` |
-| Handing a whole department or project group to another AI; you are not Claude (tool names, what to allow, the guard) | `hosts.md` |
+| Handing a whole department or project group to another AI; tool names, what to allow and the guard in each AI | `hosts.md` |
 | A message from Duet, or looking for new things in mail or Slack | `duet.md` |
 | First run, turning on auto-run, making the guard cover every chat | `setup.md` |
 | Showing progress from another tool on the board | `sources.md` |

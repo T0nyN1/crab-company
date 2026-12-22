@@ -5,7 +5,7 @@ There is one ledger, so it is the same company whichever AI opens it. Several AI
 - **Outsourcing**: one task goes to another AI, the project stays with you (`co.py run`, see `workers.md`).
 - **Handing over a whole group**: a department, project group or team is run by another AI, and both sides work at the same time. See the next section.
 
-The tool names in the rules are Claude's. If you are not Claude, translate them with this table. "Ask the user" means you have no such tool: say exactly what to click, and never pretend it was done.
+The rules use one name per tool. Claude has them under that name; in any other AI, translate them with this table. "Ask the user" means you have no such tool: say exactly what to click, and never pretend it was done.
 
 | In the rules | ChatGPT (Codex) | Gemini (Antigravity) | Any other AI |
 |---|---|---|---|

@@ -76,14 +76,14 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 
 | 你使用的 AI | 打开方式 | 验证情况 |
 |---|---|---|
-| Claude（Claude Code） | `/crab-company` | 开发所用的环境，支持最完整 |
+| Claude（Claude Code） | `/crab-company` | 已在桌面应用中实际使用：建立公司、分派任务、独立验收、守卫拦截 |
 | ChatGPT（Codex） | `$crab-company` | 已在命令行中完整运行：建立公司、分派任务、独立验收 |
 | Gemini（Antigravity） | `/crab-company` | 依据官方文档适配，尚未实际运行 |
 | 其他 AI | 「使用 crab-company」 | 通用接法：能读取 `~/.agents/skills` 中的 skill、能在本机运行 Python 即可，尚未逐一验证 |
 
 - **由谁运行，谁就是主人。** 任务默认交给主人的子代理完成，另外几家作为外包，承接适合它们的任务。
 - **整个部门或项目组可以交给另一家 AI。** 例如软件部由 ChatGPT 负责，其余由 Claude 负责。两边同时工作，各自执行、验收并使用自己的额度，进度和汇报集中在同一个看板。
-- **随时更换。** 所有 AI 共用一份账本。今天用 ChatGPT 打开，明天用 Claude 打开，看到的是同一家公司、同样的进度。
+- **随时更换。** 所有 AI 共用一份账本。今天用一家打开，明天换另一家，看到的是同一家公司、同样的进度。
 - **额度分别计算。** 主人用到停线后停工，已允许外包的任务由其他 AI 接着完成。
 
 各家的工具差异、首次使用需要允许的权限和守卫的安装方法，见 [hosts.md](skill/crab-company/references/zh/hosts.md)。
@@ -223,8 +223,8 @@ CrabProjects/
 ## 已知限制
 
 - 在 macOS 上开发和试用；Linux 目前只通过了自动测试，看板需在浏览器中打开；不支持 Windows。
-- 各家 AI 的支持程度不同：Claude 最完整；ChatGPT 已验证主要流程，守卫的实际拦截尚未验证；Gemini 尚未实际运行。开启新对话、修改标题等操作，在部分 AI 中需要由你完成。
-- 自动运行依赖 AI 桌面应用的定时任务，需要保持应用打开、电脑处于唤醒状态，目前只在 Claude 中试用过。
+- 各家 AI 提供的工具和验证进度不同，见[支持的 AI](#支持的-ai)。ChatGPT 中守卫的实际拦截尚未验证，Gemini 尚未实际运行。开启新对话、修改标题等操作，在部分 AI 中需要由你完成。
+- 自动运行依赖 AI 桌面应用的定时任务，需要保持应用打开、电脑处于唤醒状态。目前已在 Claude 中试用，其他 AI 尚未验证。
 - 用量可以自动查询的有 Claude（桌面应用）和 ChatGPT，其他 AI 需要由你告知。
 - 看板应用需要 macOS 和 Xcode 命令行工具，不满足条件时可使用浏览器。
 - 外包需要对应 AI 的命令行工具，并由你登录一次。调用 ChatGPT 已经过实际验证，调用 Claude 和 Gemini 尚未验证。没有安装 Gemini 命令行工具时，需要授权 AI 操作电脑，或手动粘贴任务简报。

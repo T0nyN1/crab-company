@@ -76,14 +76,14 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 
 | Your AI | Open it with | Verified |
 |---|---|---|
-| Claude (Claude Code) | `/crab-company` | The environment it is developed in, with the most complete support |
+| Claude (Claude Code) | `/crab-company` | In real use in the desktop app: setting up the company, assigning tasks, independent review, the guard blocking actions |
 | ChatGPT (Codex) | `$crab-company` | Run end to end on the command line: setting up the company, assigning a task, independent review |
 | Gemini (Antigravity) | `/crab-company` | Adapted from the official documentation, not yet run |
 | Any other AI | "Use crab-company" | Shared method: it needs to read skills from `~/.agents/skills` and run Python on your computer. Not verified one by one |
 
 - **Whichever AI runs the company is the host.** Its subagents do the work by default, and the other AIs are contractors for the tasks that suit them.
 - **A whole department or project group can be run by another AI.** For example, ChatGPT runs the software department and Claude runs the rest. Both work at the same time, each doing and reviewing its own work on its own quota, and all progress and reports arrive on one board.
-- **Switch at any time.** All AIs share one ledger. Open it with ChatGPT today and Claude tomorrow, and you see the same company and the same progress.
+- **Switch at any time.** All AIs share one ledger. Open it with one today and another tomorrow, and you see the same company and the same progress.
 - **Quotas are counted separately.** When the host reaches the stop line it rests, and the other AIs carry on with the tasks you allowed to be outsourced.
 
 [hosts.md](skill/crab-company/references/en/hosts.md) covers how the tools differ, which permissions to allow on first use and how to install the guard.
@@ -225,8 +225,8 @@ Code comments are in Chinese.
 ## Known limitations
 
 - Developed and tried on macOS. Linux has only passed the automated tests, and the board opens in the browser there. Windows is not supported.
-- Support differs between AIs. Claude is the most complete. In ChatGPT the main flow is verified, but the guard has not yet been seen blocking an action there. Gemini has not been run. In some AIs you open new chats and change titles yourself.
-- Auto-run depends on scheduled tasks in the AI's desktop app, which requires the app to be open and the computer awake. It has only been tried in Claude.
+- AIs differ in the tools they offer and in how far they have been verified; see [Supported AIs](#supported-ais). The guard has not yet been seen blocking an action in ChatGPT, and Gemini has not been run. In some AIs you open new chats and change titles yourself.
+- Auto-run depends on scheduled tasks in the AI's desktop app, which requires the app to be open and the computer awake. It has been tried in Claude and is not yet verified in other AIs.
 - Usage can be looked up automatically in Claude (desktop app) and ChatGPT. For other AIs you provide it.
 - The board app needs macOS and the Xcode command line tools. Otherwise, use the browser.
 - Hiring another AI needs its command line tool, signed in once by you. Hiring ChatGPT is verified; hiring Claude and Gemini is not yet. Without the Gemini command line tool, either allow the AI to control the computer or paste the brief manually.

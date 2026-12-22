@@ -32,10 +32,10 @@
 4. 用户在看板给**一个**机器能判对错的项目打开「自动跑」，再到设置里打开「自动运行」。
 5. 头三轮每轮看一次记录，额度、验收和待办都对，再放开第二个。
 
-定时任务只在 AI 的桌面 App 开着、电脑醒着时跑。上面的路径是 Claude 的，别家换成自己读到这个 skill 的文件夹。
+定时任务只在 AI 的桌面 App 开着、电脑醒着时跑。上面的路径换成你读到这个 skill 的文件夹。
 
 ## 守卫管到所有对话
-不是 Claude 的，看 `hosts.md`「守卫」。在 Claude 里，默认只有加载了这个 skill 的对话有守卫（拦付款、证件号、直接改账本）。要管到全部，在 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里**加一条**，别动已有的：
+ChatGPT、Gemini 的装法看 `hosts.md`「守卫」。Claude 里默认只有加载了这个 skill 的对话有守卫（拦付款、证件号、直接改账本）。要管到全部，在 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里**加一条**，别动已有的：
 ```json
 {"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*",
  "hooks": [{"type": "command", "timeout": 10, "command": "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"}]}

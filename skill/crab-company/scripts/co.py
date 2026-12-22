@@ -811,7 +811,7 @@ def chat_prompt(s, i):
     out = [_("你是「{}」。先做两件事，再开始干活：", t),
            _("1. 把这个对话的标题改成「{}」：set_session_title，session_id 填 self。一个字都别改，用户和别的对话都按它找你。", t) if k == "claude" else _("1. 请用户把这个对话的标题改成「{}」，一个字都别改，用户和别的对话都按它找你。", t),
            _("2. 跑 {}，照它打印的办。", f"{me} bind --id {i} --ticket {tk['code']}"),
-           *([] if k == "claude" else [_("说「写不了」的，先读 {} 的「先放行」。规矩里的工具名是 Claude 的叫法，也在那里对照着换。", f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")]), ""]
+           *([] if k == "claude" else [_("说「写不了」的，先读 {} 的「先放行」。规矩里的工具名和你这边对不上的，也在那里对照着换。", f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")]), ""]
     out += [_("管什么：{}", n["brief"])] if n.get("brief") else []
     out += [_("只动这些文件：{}", _("、").join(n["scope"]))] if n.get("scope") else []
     out += [_("项目目录：{}。这个对话没开在这里的，跟用户说一声，读写都用完整路径。", p["dir"])] if p and p["dir"] else []
@@ -2206,7 +2206,7 @@ def cmd_call(a):
     else:
         raise Stop(2, _("叫组里的人要写明哪件活：--task"))
     text = _("""{}
-你是被 {} 那边从后台叫起来的，用户看不到你说的话：要用户做的、要用户定的，都用 `ask add` 挂上看板。规矩里的工具名是 Claude 的叫法，对照表在 {}。不提交、不推送、不发布、不装东西。""", do, me, f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")
+你是被 {} 那边从后台叫起来的，用户看不到你说的话：要用户做的、要用户定的，都用 `ask add` 挂上看板。规矩里的工具名和你这边对不上的，对照表在 {}。不提交、不推送、不发布、不装东西。""", do, me, f"{ai.base(k)}/references/{s['config']['lang']}/hosts.md")
     folder = Path(work_dir(s, a.id)).expanduser()
     if not folder.is_dir():
         raise Stop(2, _("项目目录不存在：{}", folder))
@@ -3555,7 +3555,7 @@ def cmd_flow(a):
     for f, n in [*([] if head else [("manual.md", 1)]), ("manual.md", 3), *{**FLOWS, **MORE_FLOWS}[a.name]]:
         print("\n" + re.split(r"(?m)^(?=## )", rules(s, f))[n].strip())
     if boss_ai(s) != "claude":
-        print("\n" + _("规矩里的工具名是 Claude 的叫法，对照表在 {}", f"references/{s['config']['lang']}/hosts.md"))
+        print("\n" + _("规矩里的工具名和你这边对不上的，对照表在 {}", f"references/{s['config']['lang']}/hosts.md"))
     print("\n" + _("别的命令和规矩看：{} manual", ai.cli()))
 
 
