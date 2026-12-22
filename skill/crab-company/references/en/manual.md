@@ -10,7 +10,7 @@ Look at "This chat's role". If a role is bound, act in that role. If none is bou
 
 If what the user typed is the name of a flow, run `co.py flow today|new|tell|close|shift` first and follow what it prints. The user can also go straight in with `/crab-today`, `/crab-new`, `/crab-tell`, `/crab-close` or `/crab-shift`; the content is the same. Only the user can type those; an AI that needs a flow runs `co.py flow`.
 
-When you send a subagent as a department head to start, hand over or wrap up a project, have it run `co.py flow new|tell|close --as <department>` first. It shares the chat id of whoever sent it, so without `--as` it is taken for the partner.
+When you send a subagent as a department head to start a project, open its chat, hand it work or wrap it up, have it run `co.py flow new|open|tell|close --as <department>` first. It shares the chat id of whoever sent it, so without `--as` it is taken for the partner.
 
 | Situation | Read |
 |---|---|
@@ -72,7 +72,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `today [-n 7]` `nag` | To-dos by urgency; the ones due for a reminder (printing counts as reminding) |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <id>` | Look things up |
 | `hire --as <boss> --id --name --level --brief [--kind chat\|role\|subagent]` | Hire a direct report |
-| `chat open <role…> --as [--all]` `chat prompt <role>` `chat cancel <role…> --as` | Open new chats: write the prompt and add the to-do; print the whole prompt; call it off |
+| `chat open <role…> --as [--all]` `chat prompt <role>` `chat cancel <role…> --as` | Open new chats: write the prompt and add the to-do, **run by the direct manager** (the department, for projects); print the whole prompt; call it off |
 | `chat list [word]` `chat scan <file>` `chat next` | Find chats, take in old chats, next handover step |
 | `dismiss --as <boss> --id --reason [--handover] [--with-team]` | Let a direct report go |
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |

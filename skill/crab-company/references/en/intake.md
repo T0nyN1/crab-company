@@ -26,7 +26,7 @@ Registering attaches the skills of the company and the department automatically.
 For mixed projects set it per task with `task add --judge`.
 
 ## 3. Approve
-`project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then hand the user's own words to the lead with `project tell`; the lead splits the work and writes the first tasks, not the department. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
+`project approve --as <department>`, then `chat open <project> --as <department>` to open the lead's chat (skip it if the user does not want one; until it is open a subagent acts as the lead, so the work does not wait). A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then hand the user's own words to the lead with `project tell`; the lead splits the work and writes the first tasks, not the department. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
 
 ## 4. Close and wrap up
 **The department head does this; the partner only assigns it.** The partner sends a subagent as the department head (or a message, if the department has its own chat), passes on the project id and the user's exact words, has it run `co.py flow close --as <department>` first (it opens by saying who it is, then prints this section), and gets one line back. Projects in different departments go to different heads. The script and the guard block these commands for any other role. The department head goes through:

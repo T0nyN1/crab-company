@@ -764,6 +764,26 @@ def chat_boss(s, a):
     return n
 
 
+def opener(s, i):
+    """给这个岗位开新对话归谁办：直属上级；上级已经撤了的，归还在的最近一级。项目的归部门，部门的归合伙人。"""
+    return next(x for x in ancestors(s, i) if x == "user" or s["org"][x]["status"] != "left")
+
+
+def by_opener(s, ids, who):
+    """合伙人和部门只给自己的直系下属开。项目组里面的，由负责人和组长看着办。"""
+    if s["org"][who]["level"] not in BOSSES:
+        return
+    far = {}
+    for i in ids:
+        if i != who and (c := opener(s, i)) != who:
+            far.setdefault(c, []).append(i)
+    if not far:
+        return
+    heads = [c for c in far if s["org"][c]["level"] == "dept"]
+    rows = _("；").join(_("「{}」（{}）开 {}", s["org"][c]["name"], c, _("、").join(x)) for c, x in far.items())
+    raise Stop(4, _("开新对话由直属上级办：{}。", rows) + (_("各派一个子代理当部门的领导（它有自己的对话就发消息），给它这几个编号和用户的原话，让它先跑 `{} flow open --as <部门>`，照着办", ai.cli()) if heads else _("用 project tell 交给项目负责人")))
+
+
 def new_chat_url(k, folder, text):
     """点了就在那家的 App 里打开一个新对话，文件夹和提示词都填好，由用户发出去。没有这种链接的返回空。"""
     way = {"claude": ("claude://code/new", "q", "folder"), "codex": ("codex://threads/new", "prompt", "path")}.get(k)
@@ -852,7 +872,10 @@ def cmd_chat_open(a):
             raise Stop(2, _("--tag、--handover、--text 一次只能给一个岗位"))
         for i in ids:
             a.id = i
-            n = chat_boss(s, a)
+            chat_boss(s, a)
+        by_opener(s, ids, a.as_)
+        for i in ids:
+            n = node(s, i)
             not_here(s, i)
             if n["parent"] == "user":
                 need_quote(a.quote, _("换合伙人的对话"))
@@ -860,7 +883,7 @@ def cmd_chat_open(a):
             log(s, a.as_, _("给「{}」开新对话", n['name']))
         k = open_ask(s, *ids, by=a.as_)
         rows = [(i, chat_title(s, i, s["org"][i]["ticket"]["tag"]), work_dir(s, i), s["org"][i], ai_of(s, i)) for i in ids]
-        text, me = chat_prompt(s, ids[0]), boss_ai(s)
+        text, me, sent = chat_prompt(s, ids[0]), boss_ai(s), node(s, a.as_)["level"] == "dept" and not node(s, a.as_).get("session")
     print(_("待办 {} 挂上了，新对话一上岗它就自己销掉：", k))
     for i, t, d, n, w in rows:
         print(_("- 标题：{}", t) + _("；短名：{}", i[:24]) + _("；文件夹：{}", d) + (_("；归 {}，在它那边开", ai.name(w)) if w != me else ""))
@@ -869,6 +892,8 @@ def cmd_chat_open(a):
     print(_("用户只要提示词、要自己开的：到此为止，回一句「在看板的待办里，点去开」，不再问要不要代开。"))
     if any(w == me for *_x, w in rows):
         print(_("没说自己开的：现在就用 start_session 开，标题、短名、文件夹照上面填，提示词用{}，一个字不改。没有这个工具，用户放行过操作电脑的就用电脑开。", _("下面整段") if len(ids) == 1 else _(" {} chat prompt <岗位> 打印的整段", ai.cli())))
+        if sent:
+            print(_("你是派来当领导的、没有这些工具：把岗位编号带回去，由派你来的那个对话照 chat prompt 打印的开。"))
     print(_("被拒绝、没有权限：不换条路绕，待办已经在那里，告诉用户去点，转去做别的。"))
     if len(ids) == 1:
         print("--------\n" + text)
@@ -1381,7 +1406,7 @@ def cmd_project_approve(a):
             make_ask(s, "choice", _("「{}」立项了，让公司自动往下做吗？", p['name']) + (_("会同时打开自动运行的总开关") if off else ""), p["dir"] or _("立项"), project=a.id,
                      autorun=True, master=off, options=[_("自动往下做"), _("先不用")])
         log(s, a.as_, _("「{}」正式立项，{}", p['name'], SIZES[p['size']]), True)
-    print(_("立项了"))
+    print(_("立项了。给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等", ai.cli(), a.id, a.as_))
 
 
 def cmd_project_set(a):
@@ -2070,7 +2095,7 @@ def reach(s, i, extra=""):
         return _("负责人有自己的对话（{}）：发消息请它先跑 `{}`，照着办", chat, cmd)
     way = _("派一个子代理当负责人，让它先跑 `{}`，照着办。你只收它最后那几行", cmd)
     if p and any(t["project"] == i and t["judge"] == "user" and t["state"] in ("todo", "doing", "blocked") for t in s["tasks"].values()):
-        way = _("里面有要用户亲自看的活，在负责人自己的对话里做，用户点「去完成」才到得了那里。{}。用户在场的，等对话开好再做；值班时不等，{}", _("新对话已经挂了待办，等用户开") if s["org"][i].get("ticket") else _("先跑 `{} chat open {} --as {}`，照它打印的开", ai.cli(), i, p["dept"]), way)
+        way = _("里面有要用户亲自看的活，在负责人自己的对话里做，用户点「去完成」才到得了那里。{}。用户在场的，等对话开好再做；值班时不等，{}", _("新对话已经挂了待办，等用户开") if s["org"][i].get("ticket") else _("先由「{}」的领导跑 `{} chat open {} --as {}`", s["org"][opener(s, i)]["name"], ai.cli(), i, opener(s, i)), way)
     return way
 
 
@@ -3494,7 +3519,8 @@ def cmd_manual(a):
 # 常用的流程，各有一条能直接打的命令（/crab-close 这样）。内容从规矩里取第几节，不另写一份
 FLOWS = {"today": [("manual.md", 4)], "new": [("intake.md", 1), ("intake.md", 2), ("intake.md", 3)], "tell": [("autopilot.md", 4)],
          "close": [("intake.md", 4)], "shift": [("autopilot.md", 2)]}
-HEAD_FLOWS = ("new", "tell", "close")  # 部门的领导也走得了的，别的归合伙人
+MORE_FLOWS = {"open": [("chats.md", 2)]}  # AI 自己走的，不另做用户能打的命令
+HEAD_FLOWS = ("new", "open", "tell", "close")  # 部门的领导也走得了的，别的归合伙人
 
 
 def as_head(s, n, name):
@@ -3526,7 +3552,7 @@ def cmd_flow(a):
         cmd_context(a)
     if not s:
         return
-    for f, n in [*([] if head else [("manual.md", 1)]), ("manual.md", 3), *FLOWS[a.name]]:
+    for f, n in [*([] if head else [("manual.md", 1)]), ("manual.md", 3), *{**FLOWS, **MORE_FLOWS}[a.name]]:
         print("\n" + re.split(r"(?m)^(?=## )", rules(s, f))[n].strip())
     if boss_ai(s) != "claude":
         print("\n" + _("规矩里的工具名是 Claude 的叫法，对照表在 {}", f"references/{s['config']['lang']}/hosts.md"))
@@ -3667,7 +3693,7 @@ def build():
 
     c("context", cmd_context)
     c("manual", cmd_manual)
-    x = c("flow", cmd_flow); x.add_argument("name", choices=[*FLOWS]); x.add_argument("--as", dest="as_", help=_("以哪个岗位的身份"))
+    x = c("flow", cmd_flow); x.add_argument("name", choices=[*FLOWS, *MORE_FLOWS]); x.add_argument("--as", dest="as_", help=_("以哪个岗位的身份"))
     c("sync", cmd_sync)
     x = c("init", cmd_init); x.add_argument("--at", help=_("CrabProjects 建在哪个文件夹里")); x.add_argument("--from", dest="from_", help=_("把以前的账本文件夹抄进来")); x.add_argument("--name"); x.add_argument("--lang", choices=langs())
     x = c("find", cmd_find); x.add_argument("dir")

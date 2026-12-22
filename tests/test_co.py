@@ -695,11 +695,11 @@ class Chats(Base):
 
     def test_new_chats_wait_on_one_todo(self):
         self.firm(p1=1, p2=1); self.off(); self.run_("project", "add", "--as", "game", "--id", "idea", "--name", "n", "--goal", "g", "--dir", self.tmp.name, "--state", "idea"); ask = lambda: co.opening(co.load())
-        out = self.run_("chat", "open", "--all", "--as", "partner"); k = ask(); self.assertEqual((k["opens"], k["kind"]), (["p1", "p2"], "self")); self.assertIn(k["id"], out)       # 没立项的不开
+        out = self.run_("chat", "open", "--all", "--as", "game"); k = ask(); self.assertEqual((k["opens"], k["kind"]), (["p1", "p2"], "self")); self.assertIn(k["id"], out)       # 没立项的不开
         for x in ("start_session", "到此为止", "不换条路绕", "chat prompt"):
             self.assertIn(x, out)
         self.assertNotIn("--ticket", out); text = self.run_("chat", "prompt", "p1"); self.assertIn("先接手，再干活", text); self.assertIn("等用户说开工", text); self.assertIn("project brief p1", text)
-        self.assertIn("p1·负责人", self.run_("today")); self.assertIn("去开", self.run_("today")); self.run_("chat", "open", "p1", "p2", "--as", "partner", "--text", "x", code=2)
+        self.assertIn("p1·负责人", self.run_("today")); self.assertIn("去开", self.run_("today")); self.run_("chat", "open", "p1", "p2", "--as", "game", "--text", "x", code=2)
         self.run_("chat", "open", "p2", "--as", "game", "--text", "做小样"); self.assertEqual((ask()["id"], ask()["opens"]), (k["id"], ["p1", "p2"])); self.assertIn("说完接着做", self.run_("chat", "prompt", "p2"))  # 并进同一条
         self.run_("ask", "answer", k["id"], "--quote", "随便", code=2)
         h = board.render(co.load(), {}, [], co.usage_plan(co.load())); self.assertEqual(h.count('ask wide'), 4)                                                            # 首页、待办页，两个项目页里只列自己的
@@ -709,7 +709,7 @@ class Chats(Base):
         self.as_session("local_zz"); self.run_("bind", "--id", "p2"); self.assertIsNone(ask()); self.assertEqual(co.load()["asks"][k["id"]]["answer"], "都开好了")                 # 不带接岗码自己接上的也算
 
     def test_new_chats_can_be_called_off(self):
-        self.firm(p1=1, p2=1); self.run_("chat", "open", "--all", "--as", "partner"); k = co.opening(co.load())["id"]
+        self.firm(p1=1, p2=1); self.run_("chat", "open", "--all", "--as", "game"); k = co.opening(co.load())["id"]
         self.run_("project", "dissolve", "p2", "--as", "game", "--reason", "r"); self.assertEqual(co.opening(co.load())["opens"], ["p1"])                                         # 项目停了，不用开了
         self.assertTrue(app.do(co.load(), k, f"{k} 选 1：剩下的先不开")["ok"]); s = co.load(); self.assertIsNone(co.opening(s)); self.assertNotIn("ticket", s["org"]["p1"])
         self.run_("chat", "prompt", "p1", code=2); self.run_("chat", "open", "--as", "p1", code=2)
@@ -718,7 +718,7 @@ class Chats(Base):
         self.firm()
         for host, link in (("codex", "codex://threads/new?prompt="), ("gemini", "")):
             with mock.patch.dict(os.environ, {"CO_HOST": host}):
-                self.run_("chat", "open", "p1", "--as", "partner"); h = board.render(co.load(), {}, [], co.usage_plan(co.load())); text = self.run_("chat", "prompt", "p1")
+                self.run_("chat", "open", "p1", "--as", "game"); h = board.render(co.load(), {}, [], co.usage_plan(co.load())); text = self.run_("chat", "prompt", "p1")
             self.assertNotIn("claude://code/new", h); self.assertIn("data-copy=", h); self.assertIn(link or "把提示词贴进去", h); self.assertIn("请用户把这个对话的标题", text); self.assertNotIn("search_session_transcripts", text)
 
     def test_bosses_hear_that_the_manual_changed(self):
@@ -733,6 +733,15 @@ class Chats(Base):
         self.run_("chat", "open", "p1", "--as", "art", code=4)                                 # 下级不能给上级换人
         self.run_("chat", "open", "partner", "--as", "partner", code=3)                        # 换合伙人要用户的原话
         self.run_("chat", "past", "p1", "--as", "art", "--session", "local_z", code=4)
+
+    def test_the_direct_manager_opens_the_chat(self):
+        self.firm(p1=1, p2=1); self.run_("project", "set", "p1", "--as", "game", "--size", "teams"); self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); self.run_("hire", "--as", "art", "--id", "tree", "--name", "树根", "--level", "staff", "--brief", "x")
+        for a in (["--all"], ["p1", "p2"], ["game", "p1"]):
+            out = self.run_("chat", "open", *a, "--as", "partner", code=4); self.assertIn("「游戏部」（game）开 p1", out); self.assertIn("flow open --as <部门>", out)
+        self.assertIsNone(co.opening(co.load())); self.assertIn("project tell", self.run_("chat", "open", "tree", "--as", "game", code=4))      # 一个不对就都不开
+        self.run_("chat", "open", "game", "--as", "partner"); self.assertIn("把岗位编号带回去", self.run_("chat", "open", "p1", "--as", "game"))
+        self.run_("chat", "open", "tree", "--as", "p1"); self.run_("chat", "open", "p2", "--as", "p2"); self.assertEqual(set(co.opening(co.load())["opens"]), {"game", "p1", "p2", "tree"})      # 几处发起，看板上还是一条
+        out = self.run_("flow", "open", "--as", "game"); self.assertIn("你现在是「游戏部」的领导", out); self.assertIn("## 开新对话", out)
 
     def test_old_chats_become_history(self):
         self.team(); t = self.title("art")
@@ -1333,6 +1342,10 @@ class HandsOff(Base):
         ends = ("project close p1 --as game --how drop --quote 删", "project dissolve p1 --as game --reason r", "project restore p1 --as game --quote 要", "for i in p1 p2; do " + co_ + "project close $i --as game; done")
         self.assertEqual([go("B", "Bash", command=co_ + c) for c in ends], [2] * 4); self.assertEqual([go("B", "Bash", "ag1", command=co_ + c) for c in ends], [0] * 4)                       # 收尾：合伙人只指派，派出去的部门领导去跑
         self.assertIn("flow close --as game", go("B", "Bash", said=True, command=co_ + ends[0])); self.assertIn("flow close --as <部门>", go("B", "Bash", said=True, command=co_ + ends[3]))
+        opens = ("chat open p1 --as game", "chat open --all --as game", "chat open p1 --text '第一件' --as game 2>&1 | head", "for i in p1; do " + co_ + "chat open $i --as game; done")
+        self.assertEqual([go("B", "Bash", command=co_ + c) for c in opens], [2] * 4); self.assertEqual([go("B", "Bash", "ag1", command=co_ + c) for c in opens], [0] * 4)                     # 给项目开对话也一样
+        self.assertIn("flow open --as game", go("B", "Bash", said=True, command=co_ + opens[0])); self.assertIn("flow open --as <部门>", go("B", "Bash", said=True, command=co_ + opens[1]))
+        self.assertEqual([go(w, "Bash", command=co_ + c) for w, c in (("B", "chat open game --text '先看交办' --tag v2 --as partner 2>&1"), ("B", "chat prompt p1"), ("B", "chat cancel p1 --as partner"), ("L", "chat open p1 --as p1"))], [0] * 4)
         self.assertEqual([go("B", "Bash", command=co_ + "project close p1 --as game --look"), go("L", "Bash", command=co_ + ends[0]), go("B", "Bash", command=co_ + "project tell p1 --as partner --text 'co.py project close p1'")], [0] * 3)
         self.run_("bind", "--id", "game", "--session", "D"); self.assertEqual(go("D", "Bash", command=co_ + ends[0]), 0)                                                                      # 部门自己的对话可以
         self.assertEqual([go("B", "Bash", command=f'python3 "/a b/co.py" task submit T001'), go("B", "Edit", file_path=f), go("B", "Write", file_path=str(d / "new/b.md"))], [2] * 3)

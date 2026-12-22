@@ -4,13 +4,13 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 - `role`: only a job description, called when needed. Department heads work this way by default; the partner sends a subagent to play the part, and it leaves when done.
 - `subagent`: the default for staff. By default they nest at most three deep.
-- `chat`: its own chat. Only for roles the user wants to watch or steer in person, such as an art team or the lead of a project that is changing fast. Do work the user has to look at in such a chat: "Do it" on the board goes straight there, and changes can be asked for on the spot. Work done by a subagent has no chat to go to, so the board can only open the result itself.
+- `chat`: its own chat. A project lead gets one by default once the project is approved; other roles only if the user wants to watch or steer them in person, such as an art team. Do work the user has to look at in such a chat: "Do it" on the board goes straight there, and changes can be asked for on the spot. Work done by a subagent has no chat to go to, so the board can only open the result itself.
 - `external`: an outside AI.
 
 | Role | Handles | Does not handle | Can hire |
 |---|---|---|---|
 | Partner | coordinating department staffing, priorities and usage across departments, keeping the board, reporting to the user | **anything inside a project** | departments |
-| Department | coordinating project staffing (starting, closing and wrapping up, changing leads, weights and budgets), keeping its part of the board, reporting to the partner | **anything inside a project** | project leads, staff (researchers, reviewers) |
+| Department | coordinating project staffing (starting, opening the lead's chat, changing leads, closing and wrapping up, weights and budgets), keeping its part of the board, reporting to the partner | **anything inside a project** | project leads, staff (researchers, reviewers) |
 | Project lead | everything inside the project: size and split, tasks, testing, review, checking progress, sign-ins, handovers, project notes | raising its own quota, accepting its own work | teams, staff |
 | Team | how the team's work is done, its roster | other teams' folders | staff |
 | Staff | the one task at hand | decisions, outside contact, hiring | nobody |
@@ -19,7 +19,9 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 **Wrapping up belongs to the department**: its head archives, gives up or takes out a project. The partner only assigns it and passes on the user's words, see section 4 of `intake.md`.
 
-**If the department has no chat of its own**: send a subagent as its head and have it run `co.py flow new|tell|close --as <department>` first. The output opens by saying who it is and which projects it looks after.
+**Opening a project's chat belongs to the department**: it settles the prompt with `chat open`, and the partner only assigns it. See "Opening a new chat" in `chats.md`.
+
+**If the department has no chat of its own**: send a subagent as its head and have it run `co.py flow new|open|tell|close --as <department>` first. The output opens by saying who it is and which projects it looks after.
 
 **If the lead has no chat of its own**: send a subagent as the lead and let it run `project brief <project>`. The whole round happens there and you only get its last few lines. Do not take the tasks it splits back to do yourself, and do not check it all again.
 

@@ -10,7 +10,7 @@
 
 用户写的参数正好是一个流程的，先跑 `co.py flow today|new|tell|close|shift`（今天、立项、交办、收尾、值班），照打印的办。用户也可以直接打 `/crab-today`、`/crab-new`、`/crab-tell`、`/crab-close`、`/crab-shift` 进去，内容是同一份；这几条只有用户能打，AI 自己要走流程就跑 `co.py flow`。
 
-派子代理当部门领导去立项、交办或收尾的，让它先跑 `co.py flow new|tell|close --as <部门>`。它和派它的对话会话号一样，不带 `--as` 会被认成合伙人。
+派子代理当部门领导去立项、给项目开对话、交办或收尾的，让它先跑 `co.py flow new|open|tell|close --as <部门>`。它和派它的对话会话号一样，不带 `--as` 会被认成合伙人。
 
 | 情况 | 先读 |
 |---|---|
@@ -72,7 +72,7 @@
 | `today [-n 7]` `nag` | 按紧急程度列待办；该催的（打印即算催过） |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <编号>` | 查账 |
 | `hire --as 上级 --id --name --level --brief [--kind chat\|role\|subagent]` | 招直系下属 |
-| `chat open <岗位…> --as [--all]` `chat prompt <岗位>` `chat cancel <岗位…> --as` | 开新对话：写好提示词、挂上待办；打印整段提示词；不开了 |
+| `chat open <岗位…> --as [--all]` `chat prompt <岗位>` `chat cancel <岗位…> --as` | 开新对话：写好提示词、挂上待办，**由直属上级跑**（项目的归部门）；打印整段提示词；不开了 |
 | `chat list [词]` `chat scan <文件>` `chat next` | 找对话、接管旧对话、交接的下一步 |
 | `dismiss --as 上级 --id --reason [--handover] [--with-team]` | 辞直系下属 |
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` | 上报，脚本算出归谁定 |

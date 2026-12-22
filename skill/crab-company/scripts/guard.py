@@ -30,6 +30,7 @@ TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude
 
 HANDS = re.compile(r"co\.py\s+(?:task\s+(?:add|set|start|submit|review|drop)|run\s+(?:claude|codex|gemini))\b")
 ENDING = re.compile(r"co\.py\s+project\s+(?:dissolve|close|restore)\b([^;&|\n]*)")
+OPENING = re.compile(r"co\.py\s+chat\s+open\b([^;&|\n]*)")
 SEEN = ".subagents-seen"  # 见过带编号的子代理，才知道这台电脑上分得清谁在动手
 
 
@@ -174,6 +175,12 @@ def hands_off(s, d, tool, cmd):
         p = next((s["projects"][w] for w in x.split() if w in s["projects"]), None)
         if "--look" not in x and not (p and co.closer(s, p) == "partner"):
             deny(_("收尾由部门的领导办，合伙人只指派。派一个子代理当{}的领导，给它项目编号和用户的原话，让它先跑 co.py flow close --as {}，照着办", _("「{}」", s["org"][co.closer(s, p)]["name"]) if p else _("那个部门"), co.closer(s, p) if p else _("<部门>")))
+    for x in OPENING.findall(cmd) if co.only_partner(s) else []:
+        ids = [w for w in re.sub(r"--\w+[= ]+(?!--)\S+", " ", x.replace("--all", " ")).split() if re.fullmatch(r"[\w${}][\w${}-]*", w)]
+        far = {co.opener(s, w) if w in s["org"] else "" for w in ids} - {"partner", "user"}
+        if far or "--all" in x:
+            one = s["org"].get(next(iter(far))) if len(far) == 1 else None
+            deny(_("给项目开新对话由部门的领导办，合伙人只指派。派一个子代理当{}的领导，给它项目编号和用户的原话，让它先跑 co.py flow open --as {}，照着办", _("「{}」", one["name"]) if one else _("那个部门"), one["id"] if one else _("<部门>")))
     if HANDS.search(cmd):
         deny(_("派活、开工、交活、验收由项目组自己跑。") + how)
     for x in d["paths"] if tool in WRITERS else []:
