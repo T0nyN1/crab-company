@@ -678,17 +678,20 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  const rank=k=>(ORG[k].s?0:2)+((kids[k]||[]).length?0:1);Object.values(kids).forEach(a=>a.sort((x,y)=>(x==='x')-(y==='x')||(ORG[x].l==='dept'?0:rank(x)-rank(y))));
  const was=RE.tree?.root===rootId&&ORG[RE.tree.sel]?RE.tree:null;RE.tree=null;keepers.tree=()=>({root:rootId,open:[...open],sel,cam});
  const open=new Set((was?.open||[rootId]).filter(k=>ORG[k])),els={},cam={x:0,y:0,k:1};let sel=was?.sel||rootId,raf=0,late=0,tgt={},ct={...cam};
- box.innerHTML='<div class="wd"><svg class="ln"></svg></div><div class="tb"><button type="button" data-t="fit">«看全图»</button><button type="button" data-t="fold">«全部收起»</button></div><div class="wh"></div>';
+ box.innerHTML='<div class="wd"><svg class="ln"></svg></div><div class="tb"><button type="button" data-t="fit">«恢复视角»</button><button type="button" data-t="fold"></button></div><div class="wh"></div>';
  const wd=$('.wd',box),ln=$('.ln',box),wh=$('.wh',box),up=k=>{const a=[];for(let p=ORG[k].p;p&&k!==rootId;p=ORG[p].p){a.push(p);if(p===rootId)break}return a};
  function layout(){tgt={};let row=0;(function walk(k,d){const c=open.has(k)?kids[k]||[]:[];if(!c.length){tgt[k]={x:d*DX,y:row++*DY,o:1};return}c.forEach(x=>walk(x,d+1));tgt[k]={x:d*DX,y:(tgt[c[0]].y+tgt[c[Math.min(c.length,8)-1]].y)/2,o:1}})(rootId,0)}
  function aim(ks,all){const W=box.clientWidth,H=box.clientHeight-(wh.offsetHeight+26),xs=ks.map(k=>tgt[k].x),ys=ks.map(k=>tgt[k].y),x0=Math.min(...xs),x1=Math.max(...xs)+NW,y0=Math.min(...ys),y1=Math.max(...ys)+NH,
   fit=Math.min(1.08,(W-48)/(x1-x0),(H-90)/(y1-y0)),k=all?Math.max(.2,fit):Math.max(.84,fit);let y=H/2+20-(y0+y1)/2*k;if((y1-y0)*k>H-60)y=62-y0*k;ct={k,x:W/2-(x0+x1)/2*k,y};if((x1-x0)*k>W-30)ct.x=W-20-x1*k;return fit}
  const focus=()=>{const c=open.has(sel)?kids[sel]||[]:[],p=ORG[sel].p;if(!(sel!==rootId&&tgt[p]&&aim([sel,...c,p])>=.84))aim([sel,...c])};
+ // 恢复视角：整棵树放得下又看得清就放整棵；不然回到拖动之前的样子：选中的那块，选着最上面时从头看起
+ const back=()=>{if(aim(Object.keys(tgt),1)<.84)sel===rootId?aim(Object.keys(tgt)):focus()};
+ const bosses=[];(function walk(k){if(kids[k]){bosses.push(k);kids[k].forEach(walk)}})(rootId);const folded=()=>!bosses.some(k=>k!==rootId&&open.has(k)),fold=$('[data-t=fold]',box);fold.hidden=bosses.length<2;
  function node(k){const n=ORG[k],c=(kids[k]||[]).length,b=document.createElement('button');b.type='button';b.className='nd';b.innerHTML=(PROJ[k]?.ic||ico(n.l==='partner'?'boss':n.d,n.n))+`<span><b>${esc(n.n)}</b><small>${esc(n.r)}</small></span>`+(c?`<em>${c}</em>`:'');b.title=n.n;
   b.onclick=()=>{if(drag>6)return;if(c){if(open.has(k)&&(sel===k||k===rootId&&sel===k)){(function shut(x){open.delete(x);(kids[x]||[]).forEach(shut)})(k)}else{(kids[n.p]||[]).forEach(function shut(x){if(x!==k){open.delete(x);(kids[x]||[]).forEach(shut)}});open.add(k)}}sel=k;paint(focus)};wd.append(b);return b}
  function paint(cam0){layout();
   for(const k in tgt)if(!els[k]){const p=ORG[k].p,s=els[p]?.c||tgt[p]||tgt[k];els[k]={b:node(k),c:{x:s.x,y:s.y,o:0},l:p&&k!==rootId?ln.appendChild(document.createElementNS('http://www.w3.org/2000/svg','path')):null}}
-  const hot=new Set([sel,...up(sel),...(open.has(sel)?kids[sel]||[]:[])]);info();
+  const hot=new Set([sel,...up(sel),...(open.has(sel)?kids[sel]||[]:[])]);info();fold.textContent=folded()?'«全部展开»':'«全部收起»';
   for(const k in els){const e=els[k],n=ORG[k];e.b.classList.toggle('sel',k===sel);if((kids[k]||[]).length)e.b.setAttribute('aria-expanded',open.has(k));e.t=tgt[k]?{...tgt[k],o:hot.has(k)||sel===rootId?1:.45}:{...(tgt[n.p]||e.c),o:0};if(e.l)e.l.classList.toggle('hot',hot.has(k)&&sel!==rootId)}
   cam0();run()}
  function put1(){wd.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.k})`;for(const k in els){const e=els[k],c=e.c;e.b.style.transform=`translate(${c.x}px,${c.y}px)`;e.b.style.opacity=c.o;if(e.l){const p=els[ORG[k].p]?.c||c,x=p.x+NW,y=p.y+NH/2,Y=c.y+NH/2,m=(c.x-x)/2;e.l.setAttribute('d',`M${x},${y}C${x+m},${y} ${c.x-m},${Y} ${c.x},${Y}`);e.l.style.opacity=c.o}}}
@@ -700,7 +703,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  box.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;drag=Math.max(drag,Math.hypot(dx,dy));if(drag>6){cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};cam.x=from.cx+dx;cam.y=from.cy+dy;ct={...cam};put1()}};
  addEventListener('pointerup',()=>{from=null});
  box.addEventListener('wheel',e=>{e.preventDefault();cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};if(e.ctrlKey||e.metaKey){const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,k=Math.max(.35,Math.min(1.8,cam.k*Math.exp(-e.deltaY*.006)));cam.x=x-(x-cam.x)*k/cam.k;cam.y=y-(y-cam.y)*k/cam.k;cam.k=k}else{cam.x-=e.deltaX;cam.y-=e.deltaY}ct={...cam};put1()},{passive:false});
- $('[data-t=fit]',box).onclick=()=>{layout();aim(Object.keys(tgt),1);run()};$('[data-t=fold]',box).onclick=()=>{open.clear();open.add(rootId);sel=rootId;paint(focus)};
+ $('[data-t=fit]',box).onclick=()=>{layout();back();run()};fold.onclick=()=>{const all=folded();open.clear();(all?bosses:[rootId]).forEach(k=>open.add(k));sel=rootId;paint(all?back:focus)};
  paint(()=>{if(was){Object.assign(cam,was.cam);ct={...cam};return}focus();Object.assign(cam,ct,{k:ct.k*.9})})}
 
 // 项目详情

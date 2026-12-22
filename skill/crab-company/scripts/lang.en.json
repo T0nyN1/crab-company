@@ -686,7 +686,7 @@
  "取消置顶": "Unpin",
  "已置顶": "Pinned",
  "收起侧边栏": "Collapse sidebar",
- "看全图": "Show all",
+ "恢复视角": "Reset view",
  "全部收起": "Fold all",
  "，归 ${esc(b.n)} 管": ", reports to ${esc(b.n)}",
  "没有专人对话，有事找合伙人": "No chat of its own, ask the partner",
