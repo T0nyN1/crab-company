@@ -3,12 +3,12 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
   &nbsp;|&nbsp;
-  <a href="#installation">Installation</a> · <a href="#features">Features</a> · <a href="#bring-your-own-skills">Skills</a> · <a href="#safety-boundaries">Safety</a> · <a href="#architecture">Architecture</a>
+  <a href="#installation">Installation</a> · <a href="#supported-ais">Supported AIs</a> · <a href="#features">Features</a> · <a href="#bring-your-own-skills">Skills</a> · <a href="#safety-boundaries">Safety</a> · <a href="#architecture">Architecture</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
-  <img src="https://img.shields.io/badge/Claude_Code-skill-d97757" alt="Claude Code skill">
+  <a href="#supported-ais"><img src="https://img.shields.io/badge/works_with-Claude_%7C_ChatGPT_%7C_Gemini_%7C_any_AI-d97757" alt="Works with Claude, ChatGPT, Gemini and other AIs"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/dependencies-0-0f8a5f" alt="No third-party dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a1fd6" alt="MIT license"></a>
@@ -22,6 +22,8 @@ Crab Company takes them on side by side: feasibility, planning, staffing, execut
 <b>You are the client. You set the requirements, make the decisions and accept the results.</b>
 </p>
 
+<p align="center"><b>Any AI can run the company.</b> Open it with the one you already use, and the others become contractors it can hire.</p>
+
 <p align="center"><img src="docs/images/en/demo.webp" alt="Board demo: answering two to-dos and submitting them, then viewing progress, people, skills and dark mode" width="92%"></p>
 
 |  | Step | Example |
@@ -33,14 +35,15 @@ Crab Company takes them on side by side: feasibility, planning, staffing, execut
 ## Who it is for
 
 - ✅ You run several unrelated projects and find it hard to track where each one stands
-- ✅ You have many Claude Code chats open and carry information between them yourself
+- ✅ You have many AI chats open and carry information between them yourself
+- ✅ You subscribe to more than one AI and want them to work together rather than separately
 - ✅ Your weekly quota is often left over or runs short, and you want it allocated by priority
 - ✅ You want AI to do the work while payments, publishing and personal details stay under your control
-- ❌ You have one project and one chat is enough. In that case, Claude Code alone is the better choice
+- ❌ You have one project and one chat is enough. In that case, your AI alone is the better choice
 
 ## Installation
 
-Requires [Claude Code](https://claude.com/claude-code) and Python 3.9 or later, on macOS or Linux.
+Requires an AI that can run commands on your computer (see [Supported AIs](#supported-ais)) and Python 3.9 or later, on macOS or Linux.
 
 ```bash
 git clone https://github.com/T0nyN1/crab-company.git
@@ -49,13 +52,28 @@ git clone https://github.com/T0nyN1/crab-company.git
 ./crab-company/install.sh
 ```
 
-Then type `/crab-company` in Claude Code. On first use it guides you through registering your existing projects, which then appear on the board.
+The installer detects which AIs are on your computer and installs for each of them. You can also name one, such as `./crab-company/install.sh codex`. On first use the company guides you through registering your existing projects, which then appear on the board.
 
 **Try it without installing.** This command opens a fictional sample company. You can change anything, and the data is removed when you close it:
 
 ```bash
 python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 ```
+
+## Supported AIs
+
+| Your AI | Open it with | Verified |
+|---|---|---|
+| Claude (Claude Code) | `/crab-company` | The environment it is developed in, with the most complete support |
+| ChatGPT (Codex) | `$crab-company` | Run end to end on the command line: setting up the company, assigning a task, independent review |
+| Gemini (Antigravity) | `/crab-company` | Adapted from the official documentation, not yet run |
+| Any other AI | "Use crab-company" | Shared method: it needs to read skills from `~/.agents/skills` and run Python on your computer. Not verified one by one |
+
+- **Whichever AI runs the company is the host.** Its subagents do the work by default, and the other AIs are contractors for the tasks that suit them.
+- **Switch at any time.** All AIs share one ledger. Open it with ChatGPT today and Claude tomorrow, and you see the same company and the same progress.
+- **Quotas are counted separately.** When the host reaches the stop line it rests, and the other AIs carry on with the tasks you allowed to be outsourced.
+
+[hosts.md](skill/crab-company/references/en/hosts.md) covers how the tools differ, which permissions to allow on first use and how to install the guard.
 
 ## Features
 
@@ -72,7 +90,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 </tr>
 <tr>
 <td valign="top"><b>🧩 Skills as plugins</b><br>Attach a skill to a department and all its projects follow it. New projects inherit it automatically.</td>
-<td valign="top"><b>🤝 Several AI providers</b><br>Tasks can also go to ChatGPT (Codex) and Gemini. Projects marked private are never sent out.</td>
+<td valign="top"><b>🤝 AIs that work together</b><br>Claude, ChatGPT and Gemini can each run the company or be hired by it. Projects marked private are never sent out.</td>
 <td valign="top"><b>🌏 English and Chinese</b><br>The board, rules and commands switch together. A new language needs one table and one set of rules.</td>
 </tr>
 </table>
@@ -93,7 +111,7 @@ Skills you already have can become the company's working standards. Attach a pro
 
 - **Three levels**: the whole company, a department or a single project. The setting closest to the project applies, so one project can opt out.
 - **Replace or disable at any time.** A replacement takes over the same places. A disabled skill keeps its places for later.
-- **Included in every brief.** Claude loads the skill before starting, and ChatGPT reads the file first.
+- **Included in every brief.** Whichever AI does the work, it reads the skill before starting.
 - Manage them on the board, or tell the partner: "The maths department should always use this skill."
 
 <p align="center"><img src="docs/images/en/skills.webp" alt="Skills page: where each skill is attached and how many projects use it" width="92%"></p>
@@ -117,12 +135,12 @@ Existing projects stay where they are; you only register the folder. Existing ch
 - **Personal details need your permission every time**, and each permission expires after one use. "Always fill it in for me" still applies only once.
 - **Public actions need confirmation on the spot**: publishing, sending messages, permanent deletion and creating accounts, in the chat that performs them.
 - **Auto-run is off by default** and works only when both the main switch and the project's switch are on.
-- **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. When a task is assigned to ChatGPT or Gemini, its content is sent to that provider.
+- **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. Your conversation goes to the provider of the AI that runs the company. When a task is outsourced to another AI, its content is sent to that provider too.
 
 Most of these are rules written for the AI and depend on the AI following them. A guard script adds protection: it blocks the AI from typing bank card and ID numbers into pages and apps, requires a one-time permission for phone numbers and email addresses, and prevents direct edits to the ledger.
 
 > [!IMPORTANT]
-> The guard works by matching formats and commands. **It cannot recognise names or addresses, it can be bypassed, and it does not replace a security sandbox.** By default it is active only in chats that use this skill. To cover every chat, add the setting described in [setup.md](skill/crab-company/references/en/setup.md).
+> The guard works by matching formats and commands. **It cannot recognise names or addresses, it can be bypassed, and it does not replace a security sandbox.** In Claude it is active by default only in chats that use this skill; to cover every chat, add the setting described in [setup.md](skill/crab-company/references/en/setup.md). **In other AIs the guard has to be installed by hand**, as described in [hosts.md](skill/crab-company/references/en/hosts.md).
 
 ## Architecture
 
@@ -136,6 +154,7 @@ skill/crab-company/
 ├── references/         rules for each role, one set each in en/ and zh/
 └── scripts/
     ├── co.py           the only way to write to the ledger
+    ├── ai.py           what differs between AIs: detection, quota, hiring
     ├── board.py        generates the board
     ├── app.py          local board server, listens on 127.0.0.1 only
     ├── guard.py        guard script
@@ -161,14 +180,16 @@ Code comments are in Chinese.
 ## Known limitations
 
 - Developed and tried on macOS. Linux has only passed the automated tests, and the board opens in the browser there. Windows is not supported.
-- Auto-run depends on scheduled tasks in the Claude desktop app, which requires the app to be open and the computer awake. Automatic usage checks also need the desktop app.
+- Support differs between AIs. Claude is the most complete. In ChatGPT the main flow is verified, but the guard has not yet been seen blocking an action there. Gemini has not been run. In some AIs you open new chats and change titles yourself.
+- Auto-run depends on scheduled tasks in the AI's desktop app, which requires the app to be open and the computer awake. It has only been tried in Claude.
+- Usage can be looked up automatically in Claude (desktop app) and ChatGPT. For other AIs you provide it.
 - The board app needs macOS and the Xcode command line tools. Otherwise, use the browser.
-- Gemini cannot be called from the command line yet. Either allow the AI to control the computer or paste the brief manually.
+- Hiring another AI needs its command line tool, signed in once by you. Hiring ChatGPT is verified; hiring Claude and Gemini is not yet. Without the Gemini command line tool, either allow the AI to control the computer or paste the brief manually.
 - The "intel desk" collects leads from mail and Slack through Duet. Its rules are complete, but it has not been verified with a live connection.
 
 ## Development
 
-Run all 90 tests, which takes a few seconds:
+Run all 120 tests, which takes about twenty seconds:
 
 ```bash
 python3 tests/run.py

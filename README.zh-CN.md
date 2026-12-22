@@ -3,12 +3,12 @@
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b>
   &nbsp;｜&nbsp;
-  <a href="#安装">安装</a> · <a href="#功能">功能</a> · <a href="#接入你的-skill">接入 skill</a> · <a href="#安全边界">安全边界</a> · <a href="#架构">架构</a>
+  <a href="#安装">安装</a> · <a href="#支持的-ai">支持的 AI</a> · <a href="#功能">功能</a> · <a href="#接入你的-skill">接入 skill</a> · <a href="#安全边界">安全边界</a> · <a href="#架构">架构</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="自动测试"></a>
-  <img src="https://img.shields.io/badge/Claude_Code-skill-d97757" alt="Claude Code skill">
+  <a href="#支持的-ai"><img src="https://img.shields.io/badge/支持-Claude_%7C_ChatGPT_%7C_Gemini_%7C_任何_AI-d97757" alt="支持 Claude、ChatGPT、Gemini 和其他 AI"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9 及以上">
   <img src="https://img.shields.io/badge/依赖-0-0f8a5f" alt="没有第三方依赖">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a1fd6" alt="MIT 许可证"></a>
@@ -22,6 +22,8 @@
 <b>你是甲方，只负责提需求、做决定和验收成果。</b>
 </p>
 
+<p align="center"><b>任何 AI 都能运行这家公司。</b>用你常用的那一家打开，其他几家就是可以调用的外包。</p>
+
 <p align="center"><img src="docs/images/zh/demo.webp" alt="看板演示：答复两件待办并提交，查看项目进度、人事和插件，最后切换到深色" width="92%"></p>
 
 |  | 步骤 | 示例 |
@@ -33,14 +35,15 @@
 ## 适合谁
 
 - ✅ 同时进行多个互不相关的项目，难以掌握每个项目的进展
-- ✅ 开着许多 Claude Code 对话，需要自己在它们之间传递信息
+- ✅ 开着许多 AI 对话，需要自己在它们之间传递信息
+- ✅ 同时订阅了几家 AI，希望它们分工合作，而不是各做各的
 - ✅ 每周额度经常用不完或不够用，希望按优先级自动分配
 - ✅ 愿意让 AI 完成执行工作，但付款、发布和个人信息必须由自己决定
-- ❌ 只有一个项目，一个对话就能完成。这种情况直接使用 Claude Code 更合适
+- ❌ 只有一个项目，一个对话就能完成。这种情况直接使用你的 AI 更合适
 
 ## 安装
 
-需要 [Claude Code](https://claude.com/claude-code) 和 Python 3.9 及以上版本，支持 macOS 和 Linux。
+需要一个能在本机运行命令的 AI（见[支持的 AI](#支持的-ai)）和 Python 3.9 及以上版本，支持 macOS 和 Linux。
 
 ```bash
 git clone https://github.com/T0nyN1/crab-company.git
@@ -49,13 +52,28 @@ git clone https://github.com/T0nyN1/crab-company.git
 ./crab-company/install.sh
 ```
 
-安装后在 Claude Code 中输入 `/crab-company`。首次使用时，它会引导你登记现有项目，完成后即可在看板上查看。
+安装脚本会检测电脑上有哪几家 AI，并为每一家装好。也可以自行指定，例如 `./crab-company/install.sh codex`。首次使用时，公司会引导你登记现有项目，完成后即可在看板上查看。
 
 **无需安装也可以体验。** 下面的命令会打开一家虚构的示例公司，可以任意操作，关闭后数据自动清除：
 
 ```bash
 python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 ```
+
+## 支持的 AI
+
+| 你使用的 AI | 打开方式 | 验证情况 |
+|---|---|---|
+| Claude（Claude Code） | `/crab-company` | 开发所用的环境，支持最完整 |
+| ChatGPT（Codex） | `$crab-company` | 已在命令行中完整运行：建立公司、分派任务、独立验收 |
+| Gemini（Antigravity） | `/crab-company` | 依据官方文档适配，尚未实际运行 |
+| 其他 AI | 「使用 crab-company」 | 通用接法：能读取 `~/.agents/skills` 中的 skill、能在本机运行 Python 即可，尚未逐一验证 |
+
+- **由谁运行，谁就是主人。** 任务默认交给主人的子代理完成，另外几家作为外包，承接适合它们的任务。
+- **随时更换。** 所有 AI 共用一份账本。今天用 ChatGPT 打开，明天用 Claude 打开，看到的是同一家公司、同样的进度。
+- **额度分别计算。** 主人用到停线后停工，已允许外包的任务由其他 AI 接着完成。
+
+各家的工具差异、首次使用需要允许的权限和守卫的安装方法，见 [hosts.md](skill/crab-company/references/zh/hosts.md)。
 
 ## 功能
 
@@ -72,7 +90,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 </tr>
 <tr>
 <td valign="top"><b>🧩 skill 即插件</b><br>把 skill 挂到部门，部门内的项目都会遵循，新项目自动继承。</td>
-<td valign="top"><b>🤝 支持多家 AI</b><br>任务也可以分派给 ChatGPT（Codex）和 Gemini。标记为私密的项目不会外发。</td>
+<td valign="top"><b>🤝 多家 AI 分工</b><br>Claude、ChatGPT、Gemini 都可以运行公司，也都可以承接外包。标记为私密的项目不会外发。</td>
 <td valign="top"><b>🌏 中英双语</b><br>看板、规则和命令同步切换。新增语言只需补充一份对照表和一套规则。</td>
 </tr>
 </table>
@@ -93,7 +111,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 
 - **三级挂载**：全公司、部门、单个项目。以离项目最近的设置为准，单个项目可以单独停用。
 - **随时替换和停用**：替换时，新 skill 自动接到原来的位置；停用后，原来的位置仍会保留。
-- **自动写入任务简报**：Claude 会先加载 skill，ChatGPT 会先阅读对应文件。
+- **自动写入任务简报**：无论由哪家 AI 执行，动手之前都会先读取对应的 skill。
 - 可以在看板上操作，也可以直接告诉合伙人「数学部以后都使用这个 skill」。
 
 <p align="center"><img src="docs/images/zh/skills.webp" alt="插件页：每个 skill 挂在哪里、有多少项目在使用" width="92%"></p>
@@ -117,12 +135,12 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 - **个人信息每次填写前都需要授权，使用一次后失效。** 即使说过「以后都帮我填」，也只对当次有效。
 - **对外操作需要当场确认**：发布、发送消息、永久删除、注册账号，都需要你在执行操作的对话中同意。
 - **自动运行默认关闭**，总开关和项目开关同时打开后才会启用。
-- **数据保存在本机。** 账本位于 `CrabProjects/company/`，看板服务只监听本机地址。任务分派给 ChatGPT 或 Gemini 时，该任务的内容会发送给对应的服务商。
+- **数据保存在本机。** 账本位于 `CrabProjects/company/`，看板服务只监听本机地址。你与 AI 的对话会发送给运行公司的那家服务商；任务外包给另一家时，该任务的内容也会发送给对方。
 
 以上大多是写给 AI 的规则，依靠 AI 遵守。守卫脚本提供额外保护：拦截 AI 在网页和应用中输入银行卡号、证件号；输入手机号和邮箱前必须取得当次授权；禁止直接修改账本文件。
 
 > [!IMPORTANT]
-> 守卫通过匹配格式和命令工作，**无法识别姓名和地址，也可能被绕过，不能替代安全沙箱**。它默认只在使用本 skill 的对话中生效。如需覆盖所有对话，请按照 [setup.md](skill/crab-company/references/zh/setup.md) 添加一项设置。
+> 守卫通过匹配格式和命令工作，**无法识别姓名和地址，也可能被绕过，不能替代安全沙箱**。在 Claude 中，它默认只在使用本 skill 的对话中生效，如需覆盖所有对话，请按照 [setup.md](skill/crab-company/references/zh/setup.md) 添加一项设置。**在其他 AI 中，守卫需要手动安装**，方法见 [hosts.md](skill/crab-company/references/zh/hosts.md)。
 
 ## 架构
 
@@ -136,6 +154,7 @@ skill/crab-company/
 ├── references/         各岗位的规则，zh/ 和 en/ 各一套
 └── scripts/
     ├── co.py           账本的唯一写入口
+    ├── ai.py           各家 AI 的差异：识别、额度、外包命令
     ├── board.py        生成看板页面
     ├── app.py          看板的本机服务，只监听 127.0.0.1
     ├── guard.py        守卫脚本
@@ -159,14 +178,16 @@ CrabProjects/
 ## 已知限制
 
 - 在 macOS 上开发和试用；Linux 目前只通过了自动测试，看板需在浏览器中打开；不支持 Windows。
-- 自动运行依赖 Claude 桌面应用的定时任务，需要保持应用打开、电脑处于唤醒状态。自动查询用量同样需要桌面应用。
+- 各家 AI 的支持程度不同：Claude 最完整；ChatGPT 已验证主要流程，守卫的实际拦截尚未验证；Gemini 尚未实际运行。开启新对话、修改标题等操作，在部分 AI 中需要由你完成。
+- 自动运行依赖 AI 桌面应用的定时任务，需要保持应用打开、电脑处于唤醒状态，目前只在 Claude 中试用过。
+- 用量可以自动查询的有 Claude（桌面应用）和 ChatGPT，其他 AI 需要由你告知。
 - 看板应用需要 macOS 和 Xcode 命令行工具，不满足条件时可使用浏览器。
-- Gemini 暂不支持命令行调用，需要授权 AI 操作电脑，或手动粘贴任务简报。
+- 外包需要对应 AI 的命令行工具，并由你登录一次。调用 ChatGPT 已经过实际验证，调用 Claude 和 Gemini 尚未验证。没有安装 Gemini 命令行工具时，需要授权 AI 操作电脑，或手动粘贴任务简报。
 - 「情报组」用于通过 Duet 从邮件和 Slack 收集线索，目前规则已完成，尚未经过实际接入验证。
 
 ## 参与开发
 
-运行全部 90 项测试，约需几秒：
+运行全部 120 项测试，约需二十秒：
 
 ```bash
 python3 tests/run.py
