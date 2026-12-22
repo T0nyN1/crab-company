@@ -62,7 +62,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     // 看板以外的链接交给系统：网页去默认浏览器，「去对话」回 Claude
     func leave(_ u: URL?) {
-        if let u, ["http", "https", "claude"].contains(u.scheme ?? "") { NSWorkspace.shared.open(u) }
+        if let u, ["http", "https", "claude", "codex"].contains(u.scheme ?? "") { NSWorkspace.shared.open(u) }
     }
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler done: @escaping (WKNavigationActionPolicy) -> Void) {
         let u = a.request.url

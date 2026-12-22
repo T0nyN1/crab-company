@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """公司账本的测试。每个用例用自己的临时目录，不碰真账本。"""
 import ast
+import datetime as dt
 import io
 import json
 import os
@@ -18,6 +19,7 @@ from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skill/crab-company/scripts"
 sys.path.insert(0, str(SCRIPTS))
+import ai  # noqa: E402
 import board  # noqa: E402
 import co  # noqa: E402
 import lang  # noqa: E402
@@ -28,6 +30,9 @@ NOW = "2026-12-21T17:00:00"
 RESET = "2026-12-26T17:00:00"
 
 
+REAL_ASK = ai.ask_codex
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -35,7 +40,9 @@ class Base(unittest.TestCase):
         for k, v in {"ROOT": h, "HOME": h, "STATE": h / "state.json", "SYNC": h / "sync.json", "EVENTS": h / "events.jsonl",
                      "BOARD": h / "board/index.html", "RUNS": h / "runs", "BULLETIN": h / "public/bulletin.md"}.items():
             p = mock.patch.object(co, k, v); p.start(); self.addCleanup(p.stop)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+        p = mock.patch.object(ai, "ask_codex", lambda *a: None); p.start(); self.addCleanup(p.stop)      # 测试不去问真的额度
+        p = mock.patch.object(ai, "tool", lambda k: shutil.which(ai.TOOLS.get(k, "")) or ("/x/codex" if k == "codex" else "")); p.start(); self.addCleanup(p.stop)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "ANTIGRAVITY", "GEMINI", "CO_"))}
         p = mock.patch.dict(os.environ, {**env, "CO_NOW": NOW, "CO_HOME": str(h), "CO_SKILLS": str(h / "skills")}, clear=True); p.start(); self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
 
@@ -587,6 +594,119 @@ class Chats(Base):
         self.assertIn("→ p1·美术组·树根（顾问）", out); self.assertIn("现在没有要做的", self.run_("chat", "next"))
 
 
+class Hosts(Base):
+    """公司能跑在哪家 AI 里都行，另外几家当外包。"""
+
+    def on(self, who, sid="t1"):
+        for k in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "ANTIGRAVITY_CONVERSATION_ID"):
+            os.environ.pop(k, None)
+        os.environ[{"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID", "gemini": "ANTIGRAVITY_CONVERSATION_ID"}[who]] = sid
+
+    def fake(self, name, sh):
+        d = co.HOME / "bin"; d.mkdir(exist_ok=True); f = d / name; f.write_text("#!/bin/sh\n" + sh); f.chmod(0o755)
+        os.environ["PATH"] = f"{d}:/usr/bin:/bin"
+
+    def test_knows_who_runs_it(self):
+        self.assertEqual(ai.host(), "")
+        for k in ai.NAMES:
+            self.on(k); self.assertEqual(ai.host(), k)
+        self.assertEqual(co.session(), "gemini:t1"); self.on("codex"); self.assertEqual(co.session(), "codex:t1"); self.on("claude"); self.assertEqual(co.session(), "t1")
+        os.environ["CODEX_THREAD_ID"] = "x"                                                   # 一家套着一家：看是从哪个文件夹读到的
+        for p, k in ((".claude/skills", "claude"), (".agents/skills", "codex")):
+            with mock.patch.object(sys, "argv", [f"/h/{p}/crab-company/scripts/co.py"]):
+                self.assertEqual(ai.host(), k); self.assertEqual(ai.cli(), f"python3 /h/{p}/crab-company/scripts/co.py")
+        for k in ("CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"):
+            os.environ.pop(k)
+        with mock.patch.object(sys, "argv", ["/h/.agents/skills/crab-company/scripts/co.py"]):
+            self.assertEqual((ai.host(), ai.name(ai.host())), ("other", "这个 AI"))
+
+    def test_roles_swap_with_the_host(self):
+        self.on("codex"); self.firm(); self.run_("usage", "--used", 10, "--resets", RESET); out = self.run_("context")
+        self.assertRegex(out, "公司跑在：ChatGPT；外包：Claude.*Gemini"); self.assertIn("spawn_agent", self.run_("manual"))
+        x = board.org_data(co.load(), {"p1": {"g": "go"}}); self.assertIn("x-claude", x); self.assertNotIn("x-codex", x)
+        self.on("claude"); self.run_("post", "--as", "partner", "--key", "k", "--text", "t", "--source", "s")
+        self.assertIn("公司跑在：Claude", self.run_("context")); self.assertNotIn("spawn_agent", self.run_("manual"))
+        self.assertIn("x-codex", board.org_data(co.load(), {"p1": {"g": "go"}}))
+        self.assertEqual(co.usage_plan(co.load())["mode"], "unknown"); self.assertEqual(co.usage_plan(co.load(), "codex")["used"], 10)      # 额度各算各的
+        os.environ.pop("CLAUDE_CODE_SESSION_ID"); self.assertEqual(co.boss_ai(co.load()), "claude")                                         # 看板自己开的时候，用上一次那家
+
+    def test_outsourcing_takes_over_at_the_stop_line(self):
+        self.on("codex"); self.fake("claude", "exit 0"); self.firm(); own = self.task(path="a"); both = self.task(path="b", worker=["own", "claude"])
+        self.run_("usage", "--used", 10, "--resets", RESET); self.assertEqual({(t["id"], w) for t, w in co.pick(co.load(), 5)}, {(own, "own"), (both, "own")})
+        self.run_("usage", "--used", 90, "--resets", RESET); self.assertEqual([(t["id"], w) for t, w in co.pick(co.load(), 5)], [(both, "claude")])
+        self.assertIn(f"co.py run claude {both}", self.run_("next")); self.assertIn("ChatGPT 停工", co.usage_plan(co.load())["why"])
+        self.run_("usage", "--ai", "claude", "--used", 85, "--resets", RESET); self.assertEqual(co.pick(co.load(), 5), [])                   # 外包也到线了
+        self.assertIn("Claude 用量到线了", self.run_("run", "claude", both, "--manual", code=5))
+
+    def test_hiring_claude_and_gemini(self):
+        self.on("codex"); self.firm(); d = co.HOME / "p"; d.mkdir(); self.run_("project", "set", "p1", "--as", "game", "--dir", d)
+        self.fake("claude", 'echo "$@" > args; pwd >> args; env | grep -c CODEX_THREAD >> args; cat > said; echo 做完了')
+        t = self.task(worker="claude", path=str(d)); self.run_("run", "claude", t, "--manual"); args = (d / "args").read_text("utf-8")
+        self.assertIn("acceptEdits", args); self.assertIn("Read,Grep,Glob,Edit,Write", args); self.assertNotIn("dangerously", args); self.assertNotIn("Bash", args)
+        self.assertIn(str(d), args); self.assertTrue(args.endswith("0\n")); self.assertIn("要做什么", (d / "said").read_text("utf-8"))
+        x = co.load()["tasks"][t]; self.assertEqual((x["state"], x["worker"], x["summary"]), ("review", "claude", "做完了"))
+        t = self.task(worker="claude", path=None); self.run_("run", "claude", t, "--manual"); self.assertNotIn("Edit", (d / "args").read_text("utf-8"))
+        self.fake("claude", 'echo "Login expired"; exit 1'); self.assertIn("Login expired", self.run_("run", "claude", self.task(worker="claude", path="z"), "--manual", code=2))
+        self.fake("agy", 'echo "$@" > gem; echo 查到了'); t = self.task(worker="gemini", path=None); self.run_("run", "gemini", t, "--manual")
+        self.assertIn("--mode plan", (d / "gem").read_text("utf-8")); self.assertEqual(co.load()["tasks"][t]["summary"], "查到了")
+        self.assertIn("直接派给子代理", self.run_("run", "codex", self.task(worker="codex", path="y"), "--manual", code=2))
+
+    def test_private_stays_with_its_ai(self):
+        self.on("claude"); self.firm(); self.run_("project", "set", "p1", "--as", "game", "--private"); t = self.task(); self.run_("task", "brief", t)
+        self.on("codex"); self.run_("usage", "--used", 10, "--resets", RESET); self.assertEqual(co.pick(co.load(), 5), [])
+        for c in (("task", "brief", t), ("memory", "show", "p1"), ("show", "p1"), ("show", t)):
+            self.assertIn("只在 Claude 里做", self.run_(*c, code=3))
+        self.on("claude"); self.run_("show", t)
+
+    def test_quota_lookup(self):
+        self.on("codex"); self.firm(); os.environ["CO_NOW"] = "2026-12-23T18:00:00"
+        self.assertIn("usage --check", self.run_("get", "usage", code=6)); self.run_("usage", "--check", code=2)
+        with mock.patch.object(ai, "ask_codex", lambda *a: {"used": 61, "resets": dt.datetime(2026, 12, 26, 17).timestamp(), "hours": 168}):
+            self.assertIn("61%", self.run_("get", "usage")); self.assertEqual(co.load()["usage"]["codex"]["used"], 61)
+        self.fake("codex", """read a; echo '{"id":1,"result":{}}'; read b; read c; echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":3,"windowDurationMins":300,"resetsAt":5},"secondary":{"usedPercent":61,"windowDurationMins":10080,"resetsAt":9}}}}'""")
+        self.assertEqual(REAL_ASK(), {"used": 61, "resets": 9, "hours": 168})                 # 取一周的那个，不取五小时的
+        self.fake("codex", "exit 1"); self.assertIsNone(REAL_ASK())
+
+    def test_older_ledger_is_carried_over(self):
+        self.on("claude"); self.firm(); self.run_("usage", "--used", 15, "--resets", RESET); self.run_("project", "set", "p1", "--as", "game", "--private"); t = self.task()
+        s = json.loads(co.STATE.read_text("utf-8")); s.pop("v"); s.pop("host"); s["usage"] = s["usage"]["claude"]; s["tasks"][t]["workers"] = ["claude", "codex"]; s["projects"]["p1"].pop("only")
+        [u.pop("ai") for u in s["usage_log"]]; s["workers"]["codex"] = {"name": "ChatGPT（Codex 命令行）", "how": "x", "on": False}; co.STATE.write_text(json.dumps(s), "utf-8")
+        s = co.load(); self.assertEqual((s["usage"]["claude"]["used"], s["tasks"][t]["workers"], s["projects"]["p1"]["only"]), (15, ["own", "codex"], "claude"))
+        self.assertEqual(s["workers"]["codex"], {"name": "ChatGPT", "on": False}); board.render(s, {}, [], co.usage_plan(s))
+
+    def test_chat_links_and_handovers_by_ai(self):
+        self.assertEqual([board.chat_url(x) for x in ("local_1", "codex:ab", "gemini:c")], ["claude://claude.ai/epitaxy/local_1", "codex://threads/ab", ""])
+        self.on("claude", "local_boss"); self.firm(); self.run_("chat", "past", "p1", "--as", "partner", "--session", "local_old")
+        self.on("codex"); self.run_("usage", "--used", 10, "--resets", RESET); out = self.run_("chat", "next"); self.assertIn("还有旧对话在 Claude 里", out); self.assertNotIn("local_old", out)
+
+    def test_installer_covers_every_ai_found(self):
+        h = co.HOME / "h"; (h / ".codex").mkdir(parents=True); (h / ".gemini").mkdir()
+        go = lambda *a: subprocess.run(["bash", str(SCRIPTS.parents[2] / "install.sh"), *a], capture_output=True, text=True, encoding="utf-8", env={"HOME": str(h), "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin"})
+        links = lambda: sorted(str(x.relative_to(h).parent) for x in h.rglob("crab-company") if x.is_symlink())
+        r = go(); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(links(), [ai.LINKS["codex"], ai.LINKS["gemini"]]); self.assertIn("$crab-company", r.stdout)
+        go("claude"); self.assertEqual(links(), sorted(ai.LINKS.values())); self.assertEqual((h / ai.LINKS["claude"] / "crab-company").resolve(), SCRIPTS.parent.resolve())
+        self.assertEqual(go("nobody").returncode, 1)
+        (h / ai.LINKS["claude"] / "crab-company").unlink(); (h / ai.LINKS["claude"] / "crab-company").mkdir(); self.assertEqual(go("claude").returncode, 1)      # 不盖掉别人的文件夹
+
+    def test_guard_speaks_all_three(self):
+        self.on("codex"); self.run_("init"); s, card = str(co.HOME / "state.json"), "4111 1111 1111 1111"
+
+        def hook(who, d):
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX"))}
+            r = subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], input=json.dumps(d), capture_output=True, text=True, encoding="utf-8", env={**env, "CO_HOST": who, "PYTHONIOENCODING": "utf-8"})
+            return "拦" if r.returncode == 2 or '"deny"' in r.stdout else "放" if not r.returncode and not r.stdout else r.stdout + r.stderr
+        cx = lambda tool, **i: hook("codex", {"tool_name": tool, "tool_input": i, "cwd": "/", "session_id": "t1"})
+        ag = lambda tool, **i: hook("gemini", {"toolCall": {"id": "1", "name": tool, "args": i}, "workspacePaths": ["/"], "conversationId": "c"})
+        patch = lambda f: f"*** Begin Patch\n*** Update File: {f}\n@@\n-a\n+b\n*** End Patch"
+        self.assertEqual([cx("Bash", command=f"echo 1 > {s}"), cx("apply_patch", command=patch(s)), cx("mcp__cua_repl__js", code=f"await page.fill('#c', '{card}')"), cx("mcp__x__type_text", text=card)], ["拦"] * 4)
+        self.assertEqual([cx("Bash", command=f"cat {s}"), cx("apply_patch", command=patch("/tmp/a.py")), cx("mcp__cua_repl__js", code="await page.title()"), cx("mcp__x__type_text", text="你好")], ["放"] * 4)
+        self.assertEqual([ag("run_command", CommandLine=f"echo 1 > {s}"), ag("write_file", Path=s, Content="{}"), ag("browser_type", Text=card)], ["拦"] * 3)
+        self.assertEqual([ag("run_command", CommandLine=f"cat {s}"), ag("edit_file", Path="/tmp/a.py", Target="a", Replacement="b"), ag("browser_click", Text="好")], ["放"] * 3)
+        self.assertEqual(cx("mcp__x__type_text", text="a@b.com"), "拦")
+        self.run_("grant", "add", "--kinds", "email", "--site", "x.com", "--form", "f", "--quote", "可以"); g = next(iter(co.load()["grants"])); self.run_("grant", "use", g, "--kind", "email", "--site", "x.com")
+        self.assertEqual([cx("mcp__x__type_text", text="a@b.com"), cx("mcp__x__type_text", text="a@b.com")], ["放", "拦"])                    # 授权只够一次
+
+
 class Root(unittest.TestCase):
     """CrabProjects 文件夹：放在哪、搬家、每个项目的文件。在一个假的主目录里真跑脚本。"""
 
@@ -595,7 +715,7 @@ class Root(unittest.TestCase):
         self.home = Path(self.tmp.name).resolve(); self.root = self.home / "CrabProjects"
 
     def co(self, *a, code=0, script="co.py", stdin=None, **more):
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CO_"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX", "ANTIGRAVITY", "GEMINI", "CO_"))}
         r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, a)], capture_output=True, text=True, input=stdin, encoding="utf-8",
                            env={**env, "HOME": str(self.home), "CO_NOW": NOW, "PYTHONIOENCODING": "utf-8", **more})
         self.assertEqual(r.returncode, code, r.stdout + r.stderr)
@@ -661,7 +781,7 @@ class Lang(Base):
     def test_every_sentence_has_english(self):
         """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
         seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
-        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "sources/mishu.py"):
+        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "sources/mishu.py"):
             t = ast.parse((SCRIPTS / f).read_text("utf-8"))
             for n in ast.walk(t):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):

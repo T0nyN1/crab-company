@@ -4,12 +4,12 @@
 While there is quota and something to do, keep going and do not stop to ask. Only three things stop it: the stop line, no work left, or a next step that really needs the user (put it on the board and move on to something else).
 
 ## A shift
-1. `co.py get usage`. On exit code 6, check once with the desktop app's built-in `get_usage` tool and take "Weekly · all models": `co.py usage --used <percent> --resets <reset time>`. If that tool is missing, for example in a terminal, ask the user to run `/usage` and tell you the percentage and reset time. If you cannot get it, do not hand out work automatically.
+1. `co.py get usage`. On exit code 6, look it up once the way it prints: Claude uses the desktop app's built-in `get_usage` tool, takes "Weekly · all models" and runs `co.py usage --used <percent> --resets <reset time>`; ChatGPT runs `co.py usage --check`. If you cannot look it up yourself, ask the user to run `/usage` and tell you. If you cannot get it, do not hand out work automatically.
 2. `co.py tick begin`. On exit code 5, stop: auto-run is off or someone else is on shift. It lists the work for this round. Projects with nothing to do get a task called "work out the next step" (see "Out of work").
 3. `co.py sync`, then look at open reports. For the ones a department decides, send a subagent to act as the department and record `issue … --decision`.
 4. Hand out work from the `co.py next` list. Start tasks that can run side by side together:
-   - `claude`: `task start <id>`, then send a subagent and let it run `task brief <id>` itself. The goal, limits, earlier rejections and notes are all in there. When it returns: `task submit --summary --source --tokens <subagent usage>`.
-   - `codex`: `co.py run codex <id>`, in the background, so you do not sit waiting.
+   - Marked "in-house": `task start <id>`, then send a subagent and let it run `task brief <id>` itself. The goal, limits, earlier rejections and notes are all in there. When it returns: `task submit --summary --source --tokens <subagent usage>`.
+   - Marked "outsourced": run the `co.py run …` it gives, in the background, so you do not sit waiting.
 5. Review: send **another** subagent as reviewer. It checks the result against "Done when" by itself, then `task review <id> --as <department id> accept --evidence …`. Reviews are recorded under the department. To record them under a named reviewer, the department first registers one with `hire --level staff`. If there is a check command, run it.
 6. When all project work is out and `tick begin` said old chats still need handing over, run `co.py chat next` once, see `chats.md`. Go back to step 1. Check usage in every round.
 7. Wrap up: run `co.py nag`. If it prints something, send one PushNotification that sums it up in a sentence. Then `co.py tick end --note "what was done, where it stopped"`.
@@ -28,7 +28,7 @@ When a project is on auto-run and has no open tasks, `tick begin` gives its lead
 - Do not invent work. If the goal is met, report it and wrap up. If there is nothing to do, rest.
 
 ## Sharing the usage
-- **Stop line `cap`**: the share of the weekly quota the company may use. The rest is for the user's other work. The user can change it any time; `context` shows the current value. Beyond it Claude stops, and tasks with `--worker codex` keep running.
+- **Stop line `cap`**: the share of the weekly quota the company may use. The rest is for the user's other work. The user can change it any time; `context` shows the current value. Beyond it in-house work stops, and tasks registered for outsourcing keep running (`--worker own --worker codex` allows both, in-house first).
 - **Even pace**: if usage runs more than 15 points ahead of an even pace, only one job runs at a time.
 - **Who goes first**: usage is shared by project `weight`. The project furthest below its share gets the next job. Weights are set by the department or the partner; a project cannot raise its own.
 - **Project `budget`** (in tokens, 0 means no limit): when it is used up the project stops and `route`s to the department, which decides whether to add more.
@@ -58,4 +58,4 @@ Ten chats looking up the same thing cost ten times the tokens. The bulletin look
 - Reminders: the most urgent once a day, the next level every three days, "no rush" only on the board. If the user says to leave it for now, change it to `later`.
 
 ## Limits
-Local scheduled tasks run only while the Claude desktop app is open and the computer is awake. One that was missed during sleep is caught up once.
+Local scheduled tasks run only while the AI's desktop app is open and the computer is awake. One that was missed during sleep is caught up once.

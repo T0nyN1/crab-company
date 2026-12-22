@@ -38,7 +38,7 @@ SYNC_EVERY = 300
 def run(*args):
     """在单独的进程里跑 co.py 或画页面：代码更新后马上用新的，出错也不会拖垮服务。
     去掉会话号，因为这是用户本人在点。"""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")} | {"CO_APP": "1"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX_THREAD", "ANTIGRAVITY"))} | {"CO_APP": "1"}
     r = subprocess.run([sys.executable, "-B", *map(str, args)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
     return r.returncode, r.stdout, r.stderr.strip()
 

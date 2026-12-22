@@ -16,6 +16,7 @@ import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ai  # noqa: E402
 import co  # noqa: E402
 from lang import _  # noqa: E402
 
@@ -26,9 +27,49 @@ BASH_WRITE = re.compile(r"\bsed\s+-[a-zA-Z]*i|\bperl\s+-[a-zA-Z]*i|\b(rm|mv|cp|t
 TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude_Code_iOS_Simulator)__")
 
 
+FORM = "exit"  # 怎么告诉 AI 拦下了：多数看退出码 2，Antigravity 要打印一段 JSON
+
+
 def deny(msg):
+    if FORM == "json":
+        print(json.dumps({"decision": "deny", "reason": _("🛡 公司守卫：") + msg}, ensure_ascii=False))
+        sys.exit(0)
     print(_("🛡 公司守卫：") + msg, file=sys.stderr)
     sys.exit(2)
+
+
+# 别家的工具名换成 Claude 的叫法，后面只写一套规矩
+SHELL = {"run_command", "run_shell_command", "shell", "exec_command", "local_shell"}
+FILES = {"write_file", "edit_file", "replace"}
+PATCH = re.compile(r"^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$", re.M)
+FILLER = re.compile(r"type|fill|input|form|set_value|clipboard|batch", re.I)
+CODE = re.compile(r"(^|_)js$|javascript|evaluate|script", re.I)  # 用一段代码操作网页和电脑的
+ACTS = re.compile(r"\b(type|fill|press|insert|paste|keyboard|set_?value)\w*\s*\(", re.I)
+
+
+def same(d):
+    """三家递进来的东西长得不一样，理成一种：{tool_name, tool_input, cwd, session_id, tool_use_id, paths}。"""
+    global FORM
+    if isinstance(d.get("toolCall"), dict):  # Antigravity
+        FORM, c = "json", d["toolCall"]
+        os.environ["CO_HOST"] = "gemini"
+        d = {**d, "tool_name": c.get("name", ""), "tool_input": c.get("args") or {}, "tool_use_id": c.get("id"), "cwd": d.get("cwd") or next(iter(d.get("workspacePaths") or []), None)}
+    tool, ti = d.get("tool_name") or "", d.get("tool_input") or {}
+    if tool == "apply_patch":
+        return {**d, "tool_name": "Edit", "paths": [x.strip() for x in PATCH.findall(str(ti.get("command") or ti.get("input") or ti.get("patch") or ""))]}
+    if tool in SHELL:
+        c = ti.get("command") or ti.get("CommandLine") or ti.get("cmd") or ""
+        return {**d, "tool_name": "Bash", "tool_input": {"command": " ".join(map(str, c)) if isinstance(c, list) else c}, "cwd": ti.get("Cwd") or ti.get("workdir") or d.get("cwd")}
+    if tool in FILES:
+        return {**d, "tool_name": "Edit", "paths": [ti.get("Path") or ti.get("file_path") or ti.get("path") or "/"]}
+    return {**d, "paths": [ti.get("file_path") or ti.get("notebook_path") or "/"]}
+
+
+def words(x):
+    """一次调用里所有的字，不管包了几层。"""
+    if isinstance(x, dict):
+        return [w for v in x.values() for w in words(v)]
+    return [w for v in x for w in words(v)] if isinstance(x, list) else [str(x)] if isinstance(x, (str, int)) and not isinstance(x, bool) else []
 
 
 def luhn(d):
@@ -112,15 +153,17 @@ def main():
         d = json.load(sys.stdin)
     except ValueError:
         return
+    d = same(d)
     tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
     with contextlib.suppress(OSError, ValueError, LookupError, co.Stop):
         co.load()  # 拦下时说用户选的那种话
     home, root = co.HOME.resolve(), co.ROOT.resolve()
     if tool in WRITERS:
-        p = Path(os.path.expanduser(ti.get("file_path") or ti.get("notebook_path") or "/"))
-        p = (p if p.is_absolute() else Path(d.get("cwd") or ".") / p).resolve()
-        if p.suffix in (".json", ".jsonl", ".bak") and home in p.parents and co.RUNS.resolve() not in p.parents:
-            deny(_("公司账本只能用 co.py 改"))
+        for x in d["paths"]:
+            p = Path(os.path.expanduser(x))
+            p = (p if p.is_absolute() else Path(d.get("cwd") or ".") / p).resolve()
+            if p.suffix in (".json", ".jsonl", ".bak") and home in p.parents and co.RUNS.resolve() not in p.parents:
+                deny(_("公司账本只能用 co.py 改"))
     elif tool == "Bash":
         # 用 cat 写别的文件时，正文不算命令，里面提到账本不拦
         cmd = re.sub(r"(^\s*cat\b[^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n\s*\3(?=\n|$)", r"\1", ti.get("command") or "", flags=re.S | re.M)
@@ -129,15 +172,15 @@ def main():
         if home in [there, *there.parents] or said(home, co.HOME) and (root in [there, *there.parents] or said(root, co.ROOT)):
             if any(LEDGER.search(x) and BASH_WRITE.search(x) and not only_reads(x, there, home) for x in re.split(r"&&|\|\||;|\n", cmd)) or LEDGER.search(cmd) and PY_WRITE.search(cmd):
                 deny(_("公司账本只能用 co.py 改"))
-    elif TYPING.match(tool):
-        out = typed(tool, ti)
+    elif TYPING.match(tool) or ai.host() in ("codex", "gemini") and (FILLER.search(tool) or CODE.search(tool)):
+        out = typed(tool, ti) if TYPING.match(tool) else [(x, not CODE.search(tool) or bool(FILLS.search(x) or ACTS.search(x))) for x in words(ti)]
         never, once = classify("\n".join(x for x, _ in out))[0], classify("\n".join(x for x, fills in out if fills))[1]
         if never:
             deny(_("、").join(sorted(never)) + _("只能用户本人填，授权了也不行"))
         if once:
             os.environ.setdefault("CO_NO_BOARD", "1")
             if d.get("session_id") and not co.session():
-                os.environ["CLAUDE_CODE_SESSION_ID"] = d["session_id"]
+                os.environ["CODEX_THREAD_ID" if ai.host() == "codex" else "CLAUDE_CODE_SESSION_ID"] = d["session_id"]
             miss, uid = [], d.get("tool_use_id")
             with co.edit() as s:
                 # 全局钩子和 skill 自带的钩子会为同一次操作各跑一遍，授权只扣一次

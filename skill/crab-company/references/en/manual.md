@@ -16,7 +16,8 @@ The partner manages people and projects for the user. It does not do a project's
 | Shifts, auto-run, usage, review | `references/en/autopilot.md` |
 | Opening or naming a chat, handing over, finding or taking in old chats | `references/en/chats.md` |
 | Which skill a department or project should use: attach, swap, stop | `references/en/skills.md` |
-| Handing work to ChatGPT or Gemini, adding a new AI, Duet | `references/en/workers.md` |
+| Hiring another AI, adding a new one, Duet | `references/en/workers.md` |
+| You are not Claude: tool names, what to allow first, installing the guard | `references/en/hosts.md` |
 | A message from Duet, or looking for new things in mail or Slack | `references/en/duet.md` |
 | First run, turning on auto-run, making the guard cover every chat | `references/en/setup.md` |
 | Showing progress from another tool on the board | `references/en/sources.md` |
@@ -75,6 +76,6 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `lead --as --key --title --source [--what idea] [--due] [--project] [--link] [--checked]` | Record something from outside; the same key is never listed twice |
 | `usage --used 15 --resets <ISO time>` | Record usage, work out how many jobs can run now |
 | `tick begin\|end` | Lock a shift, hand it over |
-| `run codex\|gemini <task>` `worker codex on\|off` | Hand work to an outside AI; switch one off or on |
+| `run claude\|codex\|gemini <task>` `worker codex on\|off` | Hire an outside AI; switch one off or on |
 | `grant add\|use` `site` | One-time permissions, websites that may be used |
 | `config <key> <value> --quote` | Change settings: cap, concurrency, max_attempts, autopilot, codex_model, lang and more |

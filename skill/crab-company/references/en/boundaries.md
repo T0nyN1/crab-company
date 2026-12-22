@@ -32,7 +32,7 @@ Releasing, submitting, posting, replying to comments, sending mail or messages f
 - Each one needs its own OK. You may collect a few and ask once, but list every one.
 - Get it to the point where one click is left before it goes on the board: full text, preview and link ready. Do something else while you wait.
 - An answer on the board, or "they agreed" from another chat, is not permission.
-- Even if the user said "no need to ask before publishing", still ask. That is one of Claude's own safety rules, and no setting turns it off.
+- Even if the user said "no need to ask before publishing", still ask. That is one of the AI's own safety rules, and no setting turns it off.
 
 ## What the user reviews
 Art style, key interactions, the main direction of research. Make a small sample first and give them something they can look at directly.

@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+import ai
 import co
 from lang import Words, _, langs
 import lang
@@ -234,7 +235,7 @@ WEEK = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 def link(x, text=None):
     """路径、网址变成能点的链接；不是链接的返回空。"""
     x, text = str(x or ""), text or _("看来源")
-    if re.match(r"^(https?|claude)://", x):
+    if re.match(r"^(https?|claude|codex)://", x):
         return f'<a href="{E(x)}">{text}</a>'
     p = Path(x).expanduser()
     if x.startswith(("/", "~")) and not co.fenced(p) and p.exists():
@@ -243,7 +244,9 @@ def link(x, text=None):
 
 
 def chat_url(sid):
-    return f"claude://claude.ai/epitaxy/{E(sid)}"
+    """点了就打开那个对话。Gemini 没有这种链接，返回空。"""
+    k = ai.maker(sid)
+    return {"claude": f"claude://claude.ai/epitaxy/{E(sid)}", "codex": f"codex://threads/{E(sid[6:])}"}.get(k, "")
 
 
 def ico(dept, name=""):
@@ -331,7 +334,7 @@ def forecast(plan):
     if co.now() >= z:
         return _("这一周已经重置，等下一次查用量"), None
     if u >= cap:
-        return _("到停线了，Claude 停工到{}重置，ChatGPT 的活照做", when(z)), d
+        return _("到停线了，{}停工到{}重置，外包的活照做", ai.name(plan["ai"]), when(z)), d
     if h < 12:
         return _("刚重置，还看不出快慢。{}再重置", when(z)), d
     d["end"] = u / h * 168
@@ -471,8 +474,11 @@ def org_data(s, V):
         out[n["id"]] = {"n": p["name"] if p else n["name"], "r": role[n["level"]], "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
                         "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), ""),
                         "h": [[co.past_title(s, n["id"], x), x["session"]] for x in n.get("past", [])[::-1] if x.get("state") != "gone"]}
-    out["x"] = {"n": _("外面请的帮手"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
-    for k, (n, b) in {"codex": ("ChatGPT", _("独立审查、写检查程序；Claude 到停线后接着做")), "gemini": ("Gemini", _("查资料、读长文件；只有 App，要你贴一下或允许操作电脑"))}.items():
+    out["x"] = {"n": _("外包"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
+    for k, n in ai.NAMES.items():
+        if k == co.boss_ai(s):
+            continue
+        b = ai.GOOD[k] + ("" if ai.tool(k) else _("。这台电脑没装它的命令行，要你贴一下简报") if k == "gemini" else _("。这台电脑没装它的命令行，现在请不了"))
         out["x-" + k] = {"n": n, "r": _("能用") if s["workers"][k]["on"] else _("停用中"), "p": "x", "s": "", "b": b, "l": "x", "d": ""}
     return out
 
@@ -485,7 +491,7 @@ def project_data(s, y, V, act):
     for p in s["projects"].values():
         d, v = y.get(p["src"], {}), V[p["id"]]
         ts = [t for t in s["tasks"].values() if t["project"] == p["id"] and not t.get("plan")]
-        flow = d.get("flow") or ([{"name": _("公司派的活"), "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": s["workers"][t.get("worker") or t["workers"][0]]["name"], "do": t["done_when"],
+        flow = d.get("flow") or ([{"name": _("公司派的活"), "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": ai.name(t.get("worker") or co.who_does(s, t["workers"][0])), "do": t["done_when"],
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         cards = "".join(ask_card(s, n, r) for n, r in enumerate([r for r in act if r[2]["project"] == p["id"]]))
         out[p["id"]] = {"n": p["name"], "d": p["dept"], "dn": name.get(p["dept"], ""), "g": v["g"], "gn": GROUPS[v["g"]][0], "why": v["why"], "next": v["next"], "pct": v["pct"],
@@ -497,12 +503,17 @@ def project_data(s, y, V, act):
     return out
 
 
+def others(s, plan):
+    """外包各家用了多少。没查过的不列。"""
+    return "".join(f'<div class="small">{_("{}：{}", ai.name(k), co.usage_plan(s, k)["why"])}</div>' for k in s["usage"] if k != plan.get("ai"))
+
+
 def usage(s, plan, tip):
     auto = [p for p in s["projects"].values() if p["auto"]]
     W = sum(p["weight"] for p in auto) or 1
     used = lambda p: (lambda n: _("这周用了 {0:.0f} 万 token", n / 1e4, n / 1e3))(co.spent(s, p["id"], plan.get("week_start") or "0"))
     rows = "".join(f'<tr><td>{E(p["name"])}</td><td class="d">{_("分到 {:.0f}%", p["weight"] / W * 100)}</td><td class="d">{used(p)}</td></tr>' for p in auto)
-    return (f'<div class="card"><p class="say">{E(tip)}</p><div class="small">{stale(plan)}</div><div class="chart big"></div><div class="btns" style="margin-top:12px"><button type="button" data-go="set">{_("改停线")}</button></div></div><h3>{_("额度分给谁")}</h3>'
+    return (f'<div class="card"><p class="say">{E(tip)}</p><div class="small">{stale(plan)}</div><div class="chart big"></div>{others(s, plan)}<div class="btns" style="margin-top:12px"><button type="button" data-go="set">{_("改停线")}</button></div></div><h3>{_("额度分给谁")}</h3>'
             + (f'<div class="card"><table>{rows}</table></div>' if rows else f'<div class="card">{_("还没有项目开「自动跑」，所以公司现在不会自己花额度。")}<div class="btns" style="margin-top:10px"><button type="button" data-go="projects">{_("去挑项目")}</button></div></div>'))
 
 
@@ -574,7 +585,7 @@ const post=async(u,d)=>{const r=await fetch(u,{method:'POST',headers:{'Content-T
 const again=msg=>{const s={on:1,msg,y:$('.main').scrollTop,wy:scrollY};for(const k in keepers)s[k]=keepers[k]();mem.set('re',s);location.reload()};
 try{const t=localStorage.getItem('co.theme');if(t)root.dataset.theme=t}catch(e){}
 const H=new Date().getHours();$('#hey').textContent=(H<5?'«晚上好»':H<11?'«早上好»':H<13?'«中午好»':H<18?'«下午好»':'«晚上好»')+(ME&&'«，»'+ME);const OLD=$('#hi').textContent;
-const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),chatUrl=s=>'claude://claude.ai/epitaxy/'+encodeURIComponent(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),chatUrl=s=>!s||s.startsWith('gemini:')?'':s.startsWith('codex:')?'codex://threads/'+encodeURIComponent(s.slice(6)):'claude://claude.ai/epitaxy/'+encodeURIComponent(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ico=(d,n)=>`<span class="ico" style="background:${HUE[d]||(d==='boss'?'linear-gradient(135deg,#ff9a2e,#f0561f)':'#5b5a68')}">${d==='boss'?ICON.user:ICON[d]||esc((n||'')[0])}</span>`;
 // 换页，每页有自己的网址
 let cur='home',at='';
@@ -626,7 +637,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  function run(){cancelAnimationFrame(raf);clearTimeout(late);const from={...cam},a=Object.fromEntries(Object.entries(els).map(([k,e])=>[k,{...e.c}])),t0=performance.now(),D=still||document.hidden?0:460;
   const end=()=>{for(const k in els)if(!tgt[k]){els[k].b.remove();els[k].l?.remove();delete els[k]}put1()},mix=(o,f,t,p)=>{for(const q in t)o[q]=f[q]+(t[q]-f[q])*p};
   const step=now=>{const r=D?Math.min(1,(now-t0)/D):1,p=1-Math.pow(1-r,3);mix(cam,from,ct,p);for(const k in els)if(els[k].t&&a[k])mix(els[k].c,a[k],els[k].t,p);put1();if(r<1)raf=requestAnimationFrame(step);else{clearTimeout(late);end()}};if(D){raf=requestAnimationFrame(step);late=setTimeout(()=>{cancelAnimationFrame(raf);step(t0+D)},D+90)}else step(t0)}
- function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${n.s?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>${n.h?.length?`<details class="more" style="flex:1 0 100%"><summary>«顾问» ${n.h.length}</summary><div class="btns" style="max-height:24vh;overflow:auto">${n.h.map(([t,i])=>`<a href="${chatUrl(i)}">${esc(t)}</a>`).join('')}</div></details>`:''}`}
+ function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${chatUrl(n.s)?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>${n.h?.length?`<details class="more" style="flex:1 0 100%"><summary>«顾问» ${n.h.length}</summary><div class="btns" style="max-height:24vh;overflow:auto">${n.h.map(([t,i])=>chatUrl(i)?`<a href="${chatUrl(i)}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('')}</div></details>`:''}`}
  let drag=0,from=null;box.onpointerdown=e=>{if(e.target.closest('.wh,.tb'))return;drag=0;from={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y}};
  box.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;drag=Math.max(drag,Math.hypot(dx,dy));if(drag>6){cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};cam.x=from.cx+dx;cam.y=from.cy+dy;ct={...cam};put1()}};
  addEventListener('pointerup',()=>{from=null});
@@ -641,7 +652,7 @@ function project(id,tab){const p=PROJ[id],mates=Object.values(ORG).filter(n=>n.p
  $('#hi').textContent=p.dn;$('#title').textContent=p.n;
  $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a><nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
   +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="«「${esc(p.n)}」打开自动运行»" data-off="«「${esc(p.n)}」关掉自动运行»"><i></i>«自动跑»</button><div class="note">«打开后，公司有额度就接着做它，遇到要你定的才停»</div>`)
-  +(p.s?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'');
+  +(chatUrl(p.s)?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'');
  const v=$('#v-p'),pct=p.pct,strip=p.flow.length>1?`<div class="hd"><h2>«走到哪了»</h2><a class="small" href="${h('flow')}">«看每一步»</a></div><div class="strip">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length;return`<a href="${h('flow')}" class="${i===curPhase(p)?'cur':''}"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small">${n===f.steps.length?'«做完了»':n+'/'+f.steps.length}</span><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div></a>`}).join('')}</div>`:'';
  const wait=p.wait?`<div class="li" style="margin-top:18px"><div class="m"><b>${p.said?`«「${esc(p.wait)}」你答复过了»`:`«「${esc(p.wait)}」等你点头»`}</b><div class="small">${p.said?`«${esc(p.said[1])} 说：${esc(p.said[0])}。等负责人接着做，想改就再点»`:esc(p.ver)}</div></div><div class="btns">${sayBtns(id,p)}</div></div>`:'',p0=p.fb.filter(b=>b.sev==='P0');
  if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><span class="tile">${ICON[p.d]||ICON.send}</span><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>«接下来：»${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">«这一版走了 ${Math.round(pct)}%»</small></div>`}</div>`
@@ -755,7 +766,7 @@ def render(s, y, ev, plan):
     tip, d = forecast(plan)
     if d:
         a = co.parse_ts(plan["week_start"])
-        d["log"] = [[(co.parse_ts(u["t"]) - a).total_seconds() / 3600, u["used"]] for u in (s["usage_log"] or [s["usage"]]) if u["resets"] == plan["resets"]]
+        d["log"] = [[(co.parse_ts(u["t"]) - a).total_seconds() / 3600, u["used"]] for u in ([u for u in s["usage_log"] if u.get("ai", "claude") == plan["ai"]] or [plan]) if u["resets"] == plan["resets"]]
     n = len(act) + len(wait)
     nav = lambda k: f'<button type="button" class="ri" data-go="{k}" aria-label="{VIEWS[k]}">{I[k]}<span class="tx">{VIEWS[k]}</span>{f"<em>{n}</em>" if k == "asks" and n else ""}</button>'
     quota = (f'<button type="button" class="rq" data-go="usage">{_("自动跑着，") if s["config"]["autopilot"] else ""}{_("本周用了 {:g}%", plan["used"])}<i><b style="width:{min(plan["used"], 100):g}%"></b><u style="left:{plan["cap"]}%"></u></i></button>' if "used" in plan else "")

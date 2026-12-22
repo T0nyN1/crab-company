@@ -32,10 +32,10 @@ It is ready to use now. Bring up the rest **only when the user asks or after a f
 4. The user turns on "Auto-run" on the board for **one** project whose results a machine can check, then turns on auto-run in Settings.
 5. Look at the records after each of the first three shifts. If quota, reviews and to-dos all look right, add a second project.
 
-Scheduled tasks run only while the Claude desktop app is open and the computer is awake.
+Scheduled tasks run only while the AI's desktop app is open and the computer is awake. The path above is Claude's; other AIs use the folder they read this skill from.
 
 ## Making the guard cover every chat
-By default the guard works only in chats that loaded this skill. It blocks payments, ID numbers and direct edits to the ledger. To cover every chat, **add one entry** to `hooks.PreToolUse` in `~/.claude/settings.json` and leave the existing ones alone:
+If you are not Claude, see "The guard" in `hosts.md`. In Claude, by default the guard works only in chats that loaded this skill. It blocks payments, ID numbers and direct edits to the ledger. To cover every chat, **add one entry** to `hooks.PreToolUse` in `~/.claude/settings.json` and leave the existing ones alone:
 ```json
 {"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*",
  "hooks": [{"type": "command", "timeout": 10, "command": "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"}]}
@@ -43,8 +43,8 @@ By default the guard works only in chats that loaded this skill. It blocks payme
 - It adds about 40 milliseconds to each action. To turn it off, delete the entry.
 - The command first checks that the script exists. Keep that check: when python cannot find a file it also exits with 2, which means "block", and every chat would be stuck.
 
-## Outside AI and the intel desk
-Handing work to ChatGPT or Gemini: `workers.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
+## Outsourcing, the intel desk, switching AI
+Hiring another AI: `workers.md`. Running the company in ChatGPT, Gemini or another AI: install it there (`./install.sh`); the ledger stays the same, see `hosts.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
 
 ## New computer, backup, moving, stopping
 - Everything is in `CrabProjects`: `company/` holds the ledger, the board and the company's memory, `projects/<id>/` holds each project's description, memory and handovers. The location is stored in `~/.config/crab-company/home`.

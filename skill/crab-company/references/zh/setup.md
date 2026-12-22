@@ -32,10 +32,10 @@
 4. 用户在看板给**一个**机器能判对错的项目打开「自动跑」，再到设置里打开「自动运行」。
 5. 头三轮每轮看一次记录，额度、验收和待办都对，再放开第二个。
 
-定时任务只在 Claude 桌面 App 开着、电脑醒着时跑。
+定时任务只在 AI 的桌面 App 开着、电脑醒着时跑。上面的路径是 Claude 的，别家换成自己读到这个 skill 的文件夹。
 
 ## 守卫管到所有对话
-默认只有加载了这个 skill 的对话有守卫（拦付款、证件号、直接改账本）。要管到全部，在 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里**加一条**，别动已有的：
+不是 Claude 的，看 `hosts.md`「守卫」。在 Claude 里，默认只有加载了这个 skill 的对话有守卫（拦付款、证件号、直接改账本）。要管到全部，在 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里**加一条**，别动已有的：
 ```json
 {"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*",
  "hooks": [{"type": "command", "timeout": 10, "command": "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"}]}
@@ -43,8 +43,8 @@
 - 每次操作多花约 40 毫秒。要关就删掉这一条。
 - 命令里先看脚本在不在，这一步别去掉：找不到文件时 python 的退出码也是 2，正好等于「拦下」，会卡住所有对话。
 
-## 外部 AI、情报组
-派活给 ChatGPT、Gemini：`workers.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
+## 外包、情报组、换一家 AI
+请别家 AI 干活：`workers.md`。公司换到 ChatGPT、Gemini 或别的 AI 里跑：装到那一家（`./install.sh`），账本还是同一本，见 `hosts.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
 
 ## 换电脑、备份、搬家、不用了
 - 公司的东西都在 `CrabProjects` 里：`company/` 是账本、看板和公司的记忆，`projects/<编号>/` 是每个项目的说明、记忆和交接。位置记在 `~/.config/crab-company/home`。

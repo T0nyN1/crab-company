@@ -16,7 +16,8 @@
 | 值班、自动运行、用量、验收 | `references/zh/autopilot.md` |
 | 开新对话、给对话起名、换人、找以前的对话、接管旧对话 | `references/zh/chats.md` |
 | 部门或项目该用哪个 skill，要挂、换、停 | `references/zh/skills.md` |
-| 派给 ChatGPT、Gemini，接新的 AI，Duet | `references/zh/workers.md` |
+| 请别家 AI 当外包，接新的 AI，Duet | `references/zh/workers.md` |
+| 你不是 Claude：工具名怎么换、要先放行什么、守卫怎么装 | `references/zh/hosts.md` |
 | 收到 Duet 的消息、从邮件或 Slack 里找新的事 | `references/zh/duet.md` |
 | 第一次用、要打开自动运行、守卫要管到所有对话 | `references/zh/setup.md` |
 | 让看板读到某个工具里的进度 | `references/zh/sources.md` |
@@ -75,6 +76,6 @@
 | `lead --as --key --title --source [--what idea] [--due] [--project] [--link] [--checked]` | 挂一条外面来的线索，同一个 key 不重复 |
 | `usage --used 15 --resets <ISO 时间>` | 记用量，算现在能跑几件 |
 | `tick begin\|end` | 值班上锁、交班 |
-| `run codex\|gemini <任务>` `worker codex on\|off` | 派给外部 AI；停用、启用 |
+| `run claude\|codex\|gemini <任务>` `worker codex on\|off` | 请外包；停用、启用 |
 | `grant add\|use` `site` | 一次性授权、允许用的网站 |
 | `config <项> <值> --quote` | 改设置：cap、concurrency、max_attempts、autopilot、codex_model、lang 等 |
