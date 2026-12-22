@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 744" role="img" aria-label="架构图：你和合伙人对话，合伙人管理部门，部门下有项目负责人和员工，skill 挂在部门上；所有记录经 co.py 写入账本，再显示到看板">
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.t{font-size:24px;font-weight:700}.h{font-size:26px;font-weight:800}.m{font-size:20px;font-weight:600}.s{font-size:17px;font-weight:500;fill-opacity:.88}.c{font-size:18px;font-weight:600}.l{font-size:16px;font-weight:500}.k{font:800 28px ui-monospace,Menlo,Consolas,monospace}
+.ln{fill:none;stroke-width:2.5;stroke-opacity:.55;stroke-dasharray:7 7;animation:d 1s linear infinite}.bob{animation:b .6s steps(1) infinite}.a{animation:l .6s steps(1) infinite}.b{opacity:0;animation:l .6s steps(1) -.3s infinite}.plug{animation:g 2.4s ease-in-out infinite}
+@keyframes d{to{stroke-dashoffset:-14}}@keyframes b{50%{transform:translateY(3px)}}@keyframes l{0%{opacity:1}50%{opacity:0}}@keyframes g{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.ln,.bob,.a,.b,.plug{animation:none}.pk{display:none}}
+</style>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2a1656"/><stop offset=".5" stop-color="#141226"/><stop offset="1" stop-color="#0f2350"/></linearGradient><linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a06bff"/><stop offset="1" stop-color="#3f86ff"/></linearGradient><pattern id="dot" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="3" height="3" fill="#fff" fill-opacity=".055"/></pattern>
+<g id="crab"><path fill="#ff6a52" d="M1 1h2v1h-2zM14 1h2v1h-2zM0 2h2v1h-2zM4 2h1v1h-1zM12 2h1v1h-1zM15 2h2v1h-2zM0 3h2v1h-2zM3 3h2v1h-2zM12 3h2v1h-2zM15 3h2v1h-2zM0 4h5v1h-5zM12 4h5v1h-5zM1 5h3v1h-3zM13 5h3v1h-3zM2 6h1v1h-1zM4 6h9v1h-9zM14 6h1v1h-1zM2 7h13v1h-13zM3 8h3v1h-3zM7 8h3v1h-3zM11 8h3v1h-3zM1 9h5v1h-5zM7 9h3v1h-3zM11 9h5v1h-5z"/><path fill="#1c1430" d="M6 8h1v1h-1zM10 8h1v1h-1zM6 9h1v1h-1zM10 9h1v1h-1z"/></g><path id="a" fill="#ff6a52" transform="translate(0 10)" d="M0 0h1v1h-1zM3 0h11v1h-11zM16 0h1v1h-1zM1 1h15v1h-15zM0 2h1v1h-1zM4 2h9v1h-9zM16 2h1v1h-1zM2 3h2v1h-2zM13 3h2v1h-2z"/><path id="b" fill="#ff6a52" transform="translate(0 10)" d="M1 0h1v1h-1zM3 0h11v1h-11zM15 0h1v1h-1zM0 1h1v1h-1zM2 1h13v1h-13zM16 1h1v1h-1zM1 2h1v1h-1zM4 2h9v1h-9zM15 2h1v1h-1zM1 3h2v1h-2zM14 3h2v1h-2z"/><g id="t-game"><path fill="#fff" d="M1 0h7v1h1v7h-1v1h-7v-1h-1v-7h1z"/><path fill="#e0407a" d="M2 2h5v1h-5zM1 3h1v1h-1zM3 3h3v1h-3zM7 3h1v1h-1zM1 4h8v1h-8zM1 5h7v1h-7zM1 6h2v1h-2zM6 6h2v1h-2z"/></g><g id="t-math"><path fill="#fff" d="M1 0h7v1h1v7h-1v1h-7v-1h-1v-7h1z"/><path fill="#0f8a5f" d="M1 1h6v1h-6zM1 2h1v1h-1zM2 3h1v1h-1zM3 4h1v1h-1zM2 5h1v1h-1zM1 6h1v1h-1zM1 7h6v1h-6z"/></g><g id="t-film"><path fill="#fff" d="M1 0h7v1h1v7h-1v1h-7v-1h-1v-7h1z"/><path fill="#e0122f" d="M2 1h1v1h-1zM2 2h3v1h-3zM2 3h5v1h-5zM2 4h6v1h-6zM2 5h5v1h-5zM2 6h3v1h-3zM2 7h1v1h-1z"/></g></defs>
+<rect width="1280" height="744" rx="28" fill="url(#bg)"/><rect width="1280" height="744" rx="28" fill="url(#dot)"/>
+<rect x="292" y="36" width="952" height="484" rx="26" fill="#fff" fill-opacity=".035" stroke="url(#edge)" stroke-width="2.5"/>
+<text class="h" x="326" y="78" text-anchor="start" fill="#fff">螃蟹公司</text>
+<text class="c" x="676" y="78" text-anchor="middle" fill="#b9b4d6">部门</text>
+<text class="c" x="908" y="78" text-anchor="middle" fill="#b9b4d6">项目负责人</text>
+<text class="c" x="1118" y="78" text-anchor="middle" fill="#b9b4d6">团队和员工</text>
+<path id="p0" class="ln" d="M232 290H336" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.5s" begin="0.00s" repeatCount="indefinite"><mpath href="#p0"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.72s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p0"/></animateMotion></rect>
+<path id="p1" class="ln" d="M500 290C545 290 535 154.0 580 154.0" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="2.30s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p1"/></animateMotion></rect>
+<path id="p2" class="ln" d="M772 154.0H824" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.2s" begin="-0.00s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.38s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p2"/></animateMotion></rect>
+<path id="p3" class="ln" d="M992 154.0H1034" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.1s" begin="-0.00s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.26s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p3"/></animateMotion></rect>
+<path id="p4" class="ln" d="M500 290H580" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="2s" begin="-0.60s" repeatCount="indefinite"><mpath href="#p4"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="2.30s" begin="-1.30s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p4"/></animateMotion></rect>
+<path id="p5" class="ln" d="M772 290.0H824" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.2s" begin="-0.40s" repeatCount="indefinite"><mpath href="#p5"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.38s" begin="-1.10s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p5"/></animateMotion></rect>
+<path id="p6" class="ln" d="M992 290.0H1034" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.1s" begin="-0.30s" repeatCount="indefinite"><mpath href="#p6"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.26s" begin="-1.00s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p6"/></animateMotion></rect>
+<path id="p7" class="ln" d="M500 290C545 290 535 426.0 580 426.0" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="2s" begin="-1.20s" repeatCount="indefinite"><mpath href="#p7"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="2.30s" begin="-1.90s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p7"/></animateMotion></rect>
+<path id="p8" class="ln" d="M772 426.0H824" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.2s" begin="-0.80s" repeatCount="indefinite"><mpath href="#p8"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.38s" begin="-1.50s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p8"/></animateMotion></rect>
+<path id="p9" class="ln" d="M992 426.0H1034" stroke="#8fb4ff"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#8fb4ff"><animateMotion dur="1.1s" begin="-0.60s" repeatCount="indefinite"><mpath href="#p9"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.26s" begin="-1.30s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p9"/></animateMotion></rect>
+<path id="p10" class="ln" d="M418 366V584" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="1.8s" begin="-0.00s" repeatCount="indefinite"><mpath href="#p10"/></animateMotion></rect>
+<path id="p11" class="ln" d="M676 482V584" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="1.1s" begin="-0.35s" repeatCount="indefinite"><mpath href="#p11"/></animateMotion></rect>
+<path id="p12" class="ln" d="M908 458V584" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="1.2s" begin="-0.70s" repeatCount="indefinite"><mpath href="#p12"/></animateMotion></rect>
+<path id="p13" class="ln" d="M1118 462V552H908V584" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="2.2s" begin="-1.05s" repeatCount="indefinite"><mpath href="#p13"/></animateMotion></rect>
+<path id="p14" class="ln" d="M930 632H978" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="1.1s" begin="0.00s" repeatCount="indefinite"><mpath href="#p14"/></animateMotion></rect>
+<path id="p15" class="ln" d="M292 632H232" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="1.4s" begin="0.00s" repeatCount="indefinite"><mpath href="#p15"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="1.61s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p15"/></animateMotion></rect>
+<path id="p16" class="ln" d="M136 580V372" stroke="#5fe0b0"/>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#5fe0b0"><animateMotion dur="2.4s" begin="0.00s" repeatCount="indefinite"><mpath href="#p16"/></animateMotion></rect>
+<rect class="pk" x="-5" y="-5" width="10" height="10" fill="#ffd873"><animateMotion dur="2.76s" begin="-0.70s" repeatCount="indefinite" keyPoints="1;0" keyTimes="0;1" calcMode="linear"><mpath href="#p16"/></animateMotion></rect>
+<rect x="40" y="208" width="192" height="164" rx="16" fill="#1d1a2e" stroke="#8fb4ff" stroke-opacity="0.6" stroke-width="2"/>
+<g transform="translate(108.5 222) scale(5)"><path fill="#3a2a5c" d="M3 0h5v1h-5zM2 1h7v1h-7zM2 2h1v1h-1zM8 2h1v1h-1z"/><path fill="#ffd2b0" d="M3 2h5v1h-5zM2 3h1v1h-1zM4 3h3v1h-3zM8 3h1v1h-1zM2 4h7v1h-7zM3 5h5v1h-5zM4 6h3v1h-3z"/><path fill="#1c1430" d="M3 3h1v1h-1zM7 3h1v1h-1z"/><path fill="#5b8cff" d="M2 7h7v1h-7zM1 8h9v1h-9zM1 9h9v1h-9zM1 10h9v1h-9z"/></g>
+<text class="t" x="136" y="312" text-anchor="middle" fill="#fff">你</text>
+<text class="s" x="136" y="346" text-anchor="middle" fill="#fff">提需求、做决定、验收</text>
+<rect x="336" y="214" width="164" height="152" rx="16" fill="#1d1a2e" stroke="#ff9a7a" stroke-opacity="0.75" stroke-width="2"/>
+<g class="bob"><g transform="translate(375.5 222) scale(5)"><path fill="#ff6a52" d="M1 1h2v1h-2zM14 1h2v1h-2zM0 2h2v1h-2zM4 2h1v1h-1zM12 2h1v1h-1zM15 2h2v1h-2zM0 3h2v1h-2zM3 3h2v1h-2zM12 3h2v1h-2zM15 3h2v1h-2zM0 4h5v1h-5zM12 4h5v1h-5zM1 5h3v1h-3zM13 5h3v1h-3zM2 6h1v1h-1zM4 6h9v1h-9zM14 6h1v1h-1zM2 7h13v1h-13zM3 8h3v1h-3zM7 8h3v1h-3zM11 8h3v1h-3zM1 9h5v1h-5zM7 9h3v1h-3zM11 9h5v1h-5z"/><path fill="#1c1430" d="M6 8h1v1h-1zM10 8h1v1h-1zM6 9h1v1h-1zM10 9h1v1h-1z"/><path fill="#a4622c" d="M5 2h7v1h-7zM5 3h7v1h-7zM5 5h7v1h-7z"/><path fill="#5f3214" d="M6 0h5v1h-5zM6 1h1v1h-1zM10 1h1v1h-1zM5 4h1v1h-1zM7 4h3v1h-3zM11 4h1v1h-1z"/><path fill="#ffd873" d="M6 4h1v1h-1zM10 4h1v1h-1z"/></g></g><g transform="translate(375.5 272) scale(5)"><path fill="#ff6a52" d="M0 0h1v1h-1zM3 0h11v1h-11zM16 0h1v1h-1zM1 1h15v1h-15zM0 2h1v1h-1zM4 2h9v1h-9zM16 2h1v1h-1zM2 3h2v1h-2zM13 3h2v1h-2z"/></g>
+<text class="t" x="418" y="320" text-anchor="middle" fill="#fff">合伙人</text>
+<text class="s" x="418" y="350" text-anchor="middle" fill="#fff">管理部门和进度</text>
+<rect x="580" y="98" width="192" height="112" rx="16" fill="#1d1a2e" stroke="#e0407a" stroke-opacity="1" stroke-width="2"/>
+<g transform="translate(596 112) scale(4)"><use href="#t-game"/></g>
+<text class="t" x="644" y="139" text-anchor="start" fill="#fff">游戏部</text>
+<g class="plug" style="animation-delay:-0.0s"><rect x="594" y="162" width="164" height="34" rx="17" fill="#5fe0b0" fill-opacity=".16" stroke="#5fe0b0" stroke-width="1.500"/><g transform="translate(606 171) scale(2.500)"><path fill="#5fe0b0" d="M2 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h6v1h-6zM0 4h7v1h-7zM0 5h7v1h-7z"/></g></g>
+<text class="s" x="632" y="185" text-anchor="start" fill="#c9ffe9">原型 skill</text>
+<rect x="824" y="122" width="168" height="64" rx="16" fill="#1d1a2e" stroke="#fff" stroke-opacity="0.16" stroke-width="2"/>
+<text class="m" x="908" y="161" text-anchor="middle" fill="#fff">像素猫快跑</text>
+<g transform="translate(1063.2 133.2) scale(3.4)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.00s"><g transform="translate(1063.2 133.2) scale(3.4)"><use href="#crab"/><use href="#t-game" x="4" y="-3"/></g></g>
+<g transform="translate(1131.0 133.2) scale(3.4)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.17s"><g transform="translate(1131.0 133.2) scale(3.4)"><use href="#crab"/><use href="#t-game" x="4" y="-3"/></g></g>
+<rect x="580" y="234" width="192" height="112" rx="16" fill="#1d1a2e" stroke="#0f8a5f" stroke-opacity="1" stroke-width="2"/>
+<g transform="translate(596 248) scale(4)"><use href="#t-math"/></g>
+<text class="t" x="644" y="275" text-anchor="start" fill="#fff">数学部</text>
+<g class="plug" style="animation-delay:-0.8s"><rect x="594" y="298" width="164" height="34" rx="17" fill="#5fe0b0" fill-opacity=".16" stroke="#5fe0b0" stroke-width="1.500"/><g transform="translate(606 307) scale(2.500)"><path fill="#5fe0b0" d="M2 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h6v1h-6zM0 4h7v1h-7zM0 5h7v1h-7z"/></g></g>
+<text class="s" x="632" y="321" text-anchor="start" fill="#c9ffe9">证明 skill</text>
+<rect x="824" y="258" width="168" height="64" rx="16" fill="#1d1a2e" stroke="#fff" stroke-opacity="0.16" stroke-width="2"/>
+<text class="m" x="908" y="297" text-anchor="middle" fill="#fff">偶数引理</text>
+<g transform="translate(1092.0 265.0) scale(4)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.17s"><g transform="translate(1092.0 265.0) scale(4)"><use href="#crab"/><use href="#t-math" x="4" y="-3"/></g></g>
+<rect x="580" y="370" width="192" height="112" rx="16" fill="#1d1a2e" stroke="#e0122f" stroke-opacity="1" stroke-width="2"/>
+<g transform="translate(596 384) scale(4)"><use href="#t-film"/></g>
+<text class="t" x="644" y="411" text-anchor="start" fill="#fff">内容部</text>
+<g class="plug" style="animation-delay:-1.6s"><rect x="594" y="434" width="164" height="34" rx="17" fill="#5fe0b0" fill-opacity=".16" stroke="#5fe0b0" stroke-width="1.500"/><g transform="translate(606 443) scale(2.500)"><path fill="#5fe0b0" d="M2 0h2v1h-2zM0 1h7v1h-7zM0 2h7v1h-7zM1 3h6v1h-6zM0 4h7v1h-7zM0 5h7v1h-7z"/></g></g>
+<text class="s" x="632" y="457" text-anchor="start" fill="#c9ffe9">剪辑 skill</text>
+<rect x="824" y="394" width="168" height="64" rx="16" fill="#1d1a2e" stroke="#fff" stroke-opacity="0.16" stroke-width="2"/>
+<text class="m" x="908" y="433" text-anchor="middle" fill="#fff">十分钟晚饭</text>
+<g transform="translate(1044.6 409.4) scale(2.8)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.34s"><g transform="translate(1044.6 409.4) scale(2.8)"><use href="#crab"/><use href="#t-film" x="4" y="-3"/></g></g>
+<g transform="translate(1102.2 409.4) scale(2.8)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.51s"><g transform="translate(1102.2 409.4) scale(2.8)"><use href="#crab"/><use href="#t-film" x="4" y="-3"/></g></g>
+<g transform="translate(1159.8 409.4) scale(2.8)"><use href="#a" class="a"/><use href="#b" class="b"/></g><g class="bob" style="animation-delay:-0.68s"><g transform="translate(1159.8 409.4) scale(2.8)"><use href="#crab"/><use href="#t-film" x="4" y="-3"/></g></g>
+<rect x="292" y="584" width="638" height="96" rx="16" fill="#12251f" stroke="#5fe0b0" stroke-opacity="0.9" stroke-width="2"/>
+<text class="k" x="322" y="643" text-anchor="start" fill="#5fe0b0">co.py</text>
+<text class="m" x="424" y="641" text-anchor="start" fill="#fff">唯一的写入口：校验权限、归属和额度</text>
+<rect x="978" y="584" width="266" height="96" rx="16" fill="#12251f" stroke="#5fe0b0" stroke-opacity="0.9" stroke-width="2"/>
+<g transform="translate(1000 607) scale(5)"><path fill="#5fe0b0" d="M1 0h8v1h-8zM0 1h2v1h-2zM8 1h2v1h-2zM0 2h2v1h-2zM3 2h4v1h-4zM8 2h2v1h-2zM0 3h2v1h-2zM8 3h2v1h-2zM0 4h2v1h-2zM3 4h4v1h-4zM8 4h2v1h-2zM0 5h2v1h-2zM8 5h2v1h-2zM0 6h2v1h-2zM3 6h2v1h-2zM8 6h2v1h-2zM0 7h2v1h-2zM8 7h2v1h-2zM0 8h10v1h-10zM1 9h8v1h-8z"/></g>
+<text class="t" x="1068" y="626" text-anchor="start" fill="#fff">账本</text>
+<text class="s" x="1068" y="657" text-anchor="start" fill="#fff">~/.crab-company/</text>
+<rect x="40" y="580" width="192" height="104" rx="16" fill="#1d1a2e" stroke="#8fb4ff" stroke-opacity="0.6" stroke-width="2"/>
+<text class="t" x="136" y="626" text-anchor="middle" fill="#fff">看板</text>
+<text class="s" x="136" y="658" text-anchor="middle" fill="#fff">汇总所有项目</text>
+<rect x="448" y="711" width="11" height="11" fill="#8fb4ff"/>
+<text class="l" x="468" y="722" text-anchor="start" fill="#cfcbe6">分派任务</text>
+<rect x="582" y="711" width="11" height="11" fill="#ffd873"/>
+<text class="l" x="602" y="722" text-anchor="start" fill="#cfcbe6">交付与验收</text>
+<rect x="734" y="711" width="11" height="11" fill="#5fe0b0"/>
+<text class="l" x="754" y="722" text-anchor="start" fill="#cfcbe6">写入账本</text>
+</svg>

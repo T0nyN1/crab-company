@@ -1,46 +1,46 @@
-<p align="center"><img src="docs/images/zh/banner.svg" alt="CRAB COMPANY：给一个人用的外包公司。你点头，它干活。" width="100%"></p>
+<p align="center"><img src="docs/images/zh/banner.svg" alt="CRAB COMPANY：面向个人的外包公司。你来决策，它来执行。" width="100%"></p>
 
 <p align="center">
   <b>简体中文</b> · <a href="README.en.md">English</a>
   &nbsp;｜&nbsp;
-  <a href="#装上">装上</a> · <a href="#公司里有什么">有什么</a> · <a href="#把你的-skill-装进公司">装 skill</a> · <a href="#它不会做的事">安全</a> · <a href="#怎么搭的">怎么搭的</a>
+  <a href="#安装">安装</a> · <a href="#功能">功能</a> · <a href="#接入你的-skill">接入 skill</a> · <a href="#安全边界">安全边界</a> · <a href="#架构">架构</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="自动测试"></a>
   <img src="https://img.shields.io/badge/Claude_Code-skill-d97757" alt="Claude Code skill">
-  <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9 以上">
+  <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9 及以上">
   <img src="https://img.shields.io/badge/依赖-0-0f8a5f" alt="没有第三方依赖">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4a1fd6" alt="MIT 许可证"></a>
 </p>
 
-<h1 align="center">把手上的一堆项目，全包出去</h1>
+<h1 align="center">把手上的所有项目，外包给一家 AI 公司</h1>
 
 <p align="center">
-想做的游戏、写到一半的脚本、每周一期的视频、下个月要搬的家。<br>
-螃蟹公司同时接下它们：查可行性、立项、派人、动手做、互相检查、催进度。<br>
-<b>你是甲方，只管说要什么、拍板、验收。</b>
+在做的游戏、写到一半的脚本、每周一期的视频、下个月的搬家计划，<br>
+螃蟹公司可以同时承接：可行性调研、立项、分工、执行、验收、跟进进度。<br>
+<b>你是甲方，只负责提需求、做决定和验收成果。</b>
 </p>
 
-<p align="center"><img src="docs/images/zh/demo.webp" alt="看板演示：答复两件待办并提交，看项目进度、人事和插件，最后切到深色" width="92%"></p>
+<p align="center"><img src="docs/images/zh/demo.webp" alt="看板演示：答复两件待办并提交，查看项目进度、人事和插件，最后切换到深色" width="92%"></p>
 
-|  | 步骤 | 比如 |
+|  | 步骤 | 示例 |
 |---|---|---|
-| **01** | 说想要什么 | 「我想做一个三分钟一局的跑酷小游戏」 |
-| **02** | 拍板 | 公司先查有没有人做过、缺什么、谁来判对错，再出一道选择题问你做不做 |
-| **03** | 去忙别的 | 负责人拆任务、派活、验收，看板上只留下非你不可的那几件 |
+| **01** | 提出需求 | 「我想做一个三分钟一局的跑酷小游戏」 |
+| **02** | 确认立项 | 公司先调研有没有同类作品、缺少哪些资源、由谁判断成果，再以选择题的形式请你决定 |
+| **03** | 验收成果 | 负责人拆分任务、分派、检查，看板上只留下需要你决定的事项 |
 
-## 适合你，如果
+## 适合谁
 
-- ✅ 手上同时有好几个不相干的项目，常常忘了哪个做到哪
-- ✅ 开了一堆 Claude Code 对话，自己成了那个来回传话的人
-- ✅ 每周额度总有剩，或者总是不够，想让它按轻重自己分
-- ✅ 愿意放手让 AI 做，但付款、发布、个人信息必须自己说了算
-- ❌ 只有一个项目、一个对话就够用。那直接用 Claude Code 就好
+- ✅ 同时进行多个互不相关的项目，难以掌握每个项目的进展
+- ✅ 开着许多 Claude Code 对话，需要自己在它们之间传递信息
+- ✅ 每周额度经常用不完或不够用，希望按优先级自动分配
+- ✅ 愿意让 AI 完成执行工作，但付款、发布和个人信息必须由自己决定
+- ❌ 只有一个项目，一个对话就能完成。这种情况直接使用 Claude Code 更合适
 
-## 装上
+## 安装
 
-要有 [Claude Code](https://claude.com/claude-code) 和 Python 3.9 以上，macOS 或 Linux。
+需要 [Claude Code](https://claude.com/claude-code) 和 Python 3.9 及以上版本，支持 macOS 和 Linux。
 
 ```bash
 git clone https://github.com/T0nyN1/crab-company.git
@@ -49,131 +49,125 @@ git clone https://github.com/T0nyN1/crab-company.git
 ./crab-company/install.sh
 ```
 
-然后在 Claude Code 里输入 `/crab-company`。第一次会带你把现有的项目登记进来，看板马上就有东西看。
+安装后在 Claude Code 中输入 `/crab-company`。首次使用时，它会引导你登记现有项目，完成后即可在看板上查看。
 
-**不装也能先逛逛。** 下面这条打开一家编出来的示例公司，随便点，关掉就没了：
+**无需安装也可以体验。** 下面的命令会打开一家虚构的示例公司，可以任意操作，关闭后数据自动清除：
 
 ```bash
 python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 ```
 
-## 公司里有什么
+## 功能
 
 <table>
 <tr>
-<td width="33%" valign="top"><b>🦀 一位合伙人</b><br>替你管所有部门和项目。你只跟它说话，它去找对的人。</td>
-<td width="33%" valign="top"><b>🔍 先调研再立项</b><br>没有缺口就不做。什么情况该停，开工前写好，之后不改。</td>
-<td width="33%" valign="top"><b>👥 规模自己定</b><br>小项目负责人一个人做，大了再招员工、分团队，做完就散。</td>
+<td width="33%" valign="top"><b>🦀 合伙人统一对接</b><br>合伙人管理所有部门和项目。你只需要和它沟通，由它安排负责人。</td>
+<td width="33%" valign="top"><b>🔍 先调研，后立项</b><br>已有成熟方案、没有改进空间的不立项。终止条件在开始前写明，之后不再更改。</td>
+<td width="33%" valign="top"><b>👥 团队规模自适应</b><br>小项目由负责人独立完成，大项目再招聘员工、划分团队，结束后解散。</td>
 </tr>
 <tr>
-<td valign="top"><b>🔁 自己接着做</b><br>有额度、有活就往下走。一个项目在等你，别的照常推进。</td>
-<td valign="top"><b>📊 额度按项目分</b><br>你定停线，比如每周最多用 80%。停线以内按每个项目的权重分，剩下的留给你。</td>
-<td valign="top"><b>🧾 做的人不验收</b><br>每件活另派人检查，写明跑了什么、看到什么。三次不过就上报。</td>
+<td valign="top"><b>🔁 自动推进</b><br>有额度、有任务就持续进行。某个项目等待你确认时，其他项目不受影响。</td>
+<td valign="top"><b>📊 额度按项目分配</b><br>由你设定停线，例如每周最多使用 80%。停线以内按项目权重分配，其余额度留给你。</td>
+<td valign="top"><b>🧾 执行与验收分离</b><br>每项任务由另一个 AI 检查，并记录检查内容和结果。默认三次未通过即上报。</td>
 </tr>
 <tr>
-<td valign="top"><b>🧩 skill 当插件</b><br>挂到一个部门，部门里的项目全照它做，新立的也自动带上。</td>
-<td valign="top"><b>🤝 不止 Claude</b><br>活也能派给 ChatGPT（Codex）和 Gemini。标了不外传的项目不会发出去。</td>
-<td valign="top"><b>🌏 中文和英文</b><br>看板、规矩、命令一起切。加别的语言就是多一份对照表。</td>
+<td valign="top"><b>🧩 skill 即插件</b><br>把 skill 挂到部门，部门内的项目都会遵循，新项目自动继承。</td>
+<td valign="top"><b>🤝 支持多家 AI</b><br>任务也可以分派给 ChatGPT（Codex）和 Gemini。标记为私密的项目不会外发。</td>
+<td valign="top"><b>🌏 中英双语</b><br>看板、规则和命令同步切换。新增语言只需补充一份对照表和一套规则。</td>
 </tr>
 </table>
 
-### 一个看板，看到所有项目
+### 一个看板，掌握所有项目
 
-哪件等你、哪个停着没动、哪个有严重问题，打开就知道。每个项目点进去，都有自己的进度、人事和记录。
+哪些事项等待你处理、哪些项目停滞、哪些存在严重问题，都可以在看板上直接看到。每个项目都有独立的进度、人事和历史记录。
 
 <p align="center">
-  <img src="docs/images/zh/projects.webp" alt="项目页，按要不要你管分组" width="49%">
-  <img src="docs/images/zh/people.webp" alt="人事页，能展开的树，深色" width="49%">
+  <img src="docs/images/zh/projects.webp" alt="项目页，按是否需要你处理分组" width="49%">
+  <img src="docs/images/zh/people.webp" alt="人事页，可展开的组织树，深色" width="49%">
 </p>
-<p align="center"><img src="docs/images/zh/flow.webp" alt="项目详情页，每一步做到哪" width="92%"></p>
+<p align="center"><img src="docs/images/zh/flow.webp" alt="项目详情页，显示每一步的状态" width="92%"></p>
 
-### 把你的 skill 装进公司
+### 接入你的 skill
 
-你平时攒的 skill，挂上去就成了公司的做法。比如把写证明的 skill 挂在数学部，以后数学部立的每个项目都照它来，不用每次交代。
+你已有的 skill 可以成为公司的工作规范。例如把写证明的 skill 挂到数学部，数学部之后的每个项目都会遵循它，无需重复说明。
 
-- **三个地方能挂**：全公司、部门、单个项目。离项目最近的说了算，所以某个项目可以单独不用。
-- **随时换、随时停。** 换一个，旧的挂在哪，新的就接到哪。停用了也记得原来挂在哪。
-- **派活时自动写进简报。** Claude 会先加载它，ChatGPT 会先读那份文件。
-- 在看板上点，或者直接说「数学部以后都用这个 skill」。
+- **三级挂载**：全公司、部门、单个项目。以离项目最近的设置为准，单个项目可以单独停用。
+- **随时替换和停用**：替换时，新 skill 自动接到原来的位置；停用后，原来的位置仍会保留。
+- **自动写入任务简报**：Claude 会先加载 skill，ChatGPT 会先阅读对应文件。
+- 可以在看板上操作，也可以直接告诉合伙人「数学部以后都使用这个 skill」。
 
-<p align="center"><img src="docs/images/zh/skills.webp" alt="插件页：每个 skill 挂在哪、几个项目带着它" width="92%"></p>
+<p align="center"><img src="docs/images/zh/skills.webp" alt="插件页：每个 skill 挂在哪里、有多少项目在使用" width="92%"></p>
 
-## 平时怎么用
+## 使用示例
 
-| 你说 | 它做 |
+| 你说 | 公司会 |
 |---|---|
-| 「今天有什么要我处理的」 | 挑最急的几件，每件给选项 |
-| 「我想做一个……」 | 先调研，再问你做不做 |
-| 「打开看板」 | 打开桌面上的看板 app（macOS），或者在浏览器里打开 |
-| 「停线调到 60%」 | 马上生效 |
-| 「游戏部以后都用这个 skill」 | 挂上，现有的和以后的项目都带着它 |
-| 「这个项目别做了」 | 停工归档，文件一个不删，随时能挽留 |
+| 「今天有什么需要我处理的？」 | 列出最紧急的几件，并给出选项 |
+| 「我想做一个……」 | 先调研，再请你决定是否立项 |
+| 「打开看板」 | 打开桌面看板应用（macOS），或在浏览器中打开 |
+| 「把停线调到 60%」 | 立即生效 |
+| 「游戏部以后都使用这个 skill」 | 应用到游戏部现有和未来的所有项目 |
+| 「停止这个项目」 | 停止并归档，不删除任何文件，之后可以恢复 |
 
-已有的项目不用搬家，登记一下文件夹就行。已经在别的工具里记进度的，照 [sources.md](skill/crab-company/references/zh/sources.md) 写十来行就能接到看板上，[Mishu](https://github.com/T0nyN1/Mishu-skill) 自带就能接。
+现有项目不需要移动位置，登记所在文件夹即可。如果进度已经记录在其他工具中，可以参考 [sources.md](skill/crab-company/references/zh/sources.md)，用十几行 Python 接入看板。[Mishu](https://github.com/T0nyN1/Mishu-skill) 已内置支持。
 
-## 它不会做的事
+## 安全边界
 
-- **付款、密码、验证码、银行卡、证件号，永远你本人填。**
-- **填个人信息一次一问，用完作废。** 说过「以后都帮我填」也只算那一次。
-- **对外的事当场点头**：发布、发消息、永久删除、开账号，都要你在执行的那个对话里同意。
-- **自动运行默认关着**，总开关和项目自己的开关都打开才会自己跑。
-- **数据只在你电脑上。** 账本是一个文件夹 `~/.crab-company/`，看板只听本机。派活给 ChatGPT 或 Gemini 时，那件活的内容会发给对应的那一家。
+- **付款、密码、验证码、银行卡和证件号，始终由你本人填写。**
+- **个人信息每次填写前都需要授权，使用一次后失效。** 即使说过「以后都帮我填」，也只对当次有效。
+- **对外操作需要当场确认**：发布、发送消息、永久删除、注册账号，都需要你在执行操作的对话中同意。
+- **自动运行默认关闭**，总开关和项目开关同时打开后才会启用。
+- **数据保存在本机。** 账本位于 `~/.crab-company/`，看板服务只监听本机地址。任务分派给 ChatGPT 或 Gemini 时，该任务的内容会发送给对应的服务商。
 
-这些大多是写给 AI 的规矩，由它自己守。另外有一道守卫脚本兜底：AI 往网页或 App 里打银行卡号、证件号会被拦下，打手机号和邮箱要先有你这一次的授权，直接改账本文件也会被拦。
+以上大多是写给 AI 的规则，依靠 AI 遵守。守卫脚本提供额外保护：拦截 AI 在网页和应用中输入银行卡号、证件号；输入手机号和邮箱前必须取得当次授权；禁止直接修改账本文件。
 
 > [!IMPORTANT]
-> 守卫靠认格式和认命令，**认不出姓名和地址，换个写法就可能绕过去，不是安全沙箱**。它默认只在用了这个 skill 的对话里生效，要管到所有对话，照 [setup.md](skill/crab-company/references/zh/setup.md) 加一条设置。
+> 守卫通过匹配格式和命令工作，**无法识别姓名和地址，也可能被绕过，不能替代安全沙箱**。它默认只在使用本 skill 的对话中生效。如需覆盖所有对话，请按照 [setup.md](skill/crab-company/references/zh/setup.md) 添加一项设置。
 
-## 怎么搭的
+## 架构
 
-```mermaid
-flowchart LR
-  U(("你")) <--> B["看板"]
-  U <--> P["合伙人"]
-  P --> D["部门"] --> L["项目负责人"] --> S["团队、员工"]
-  D -.->|验收| S
-  K[["你的 skill"]] -.->|挂上| D
-  B & P & D & L & S -->|只能经过| C["co.py"] --> F[("账本<br/>~/.crab-company/")]
-```
+<p align="center"><img src="docs/images/zh/architecture.svg" alt="架构图：你和合伙人对话，合伙人管理部门，部门下有项目负责人和员工，skill 挂在部门上；所有记录经 co.py 写入账本，再显示到看板" width="100%"></p>
 
-层级是职责，不是每层都开一个对话。部门叫到才来，员工是用完就散的子代理，不会白白占着额度。权限、谁来定、现在能跑几件，都由 `co.py` 算，不靠 AI 记。只用 Python 标准库，没有要装的包。
+层级代表职责，并非每一层都对应一个常驻对话。部门在需要时启动，员工是完成任务后即结束的子代理，不会持续占用额度。权限、决策归属和可并行的任务数量均由 `co.py` 计算，不依赖 AI 的记忆。项目只使用 Python 标准库。
 
 ```
 skill/crab-company/
-├── SKILL.md          入口：读账本，按你的语言打印手册
-├── references/       各岗位的规矩，zh/ 和 en/ 各一套
+├── SKILL.md            入口：读取账本，按所选语言输出手册
+├── references/         各岗位的规则，zh/ 和 en/ 各一套
 └── scripts/
-    ├── co.py         唯一能写账本的工具
-    ├── board.py      画看板    app.py  看板的本机服务，只听 127.0.0.1
-    ├── lang.py       中英切换  lang.en.json  英文对照表
-    ├── guard.py      守卫钩子
-    ├── sources/      从别的工具读进度，可以自己加
-    └── mac/          macOS 看板窗口
+    ├── co.py           账本的唯一写入口
+    ├── board.py        生成看板页面
+    ├── app.py          看板的本机服务，只监听 127.0.0.1
+    ├── guard.py        守卫脚本
+    ├── lang.py         语言切换
+    ├── lang.en.json    英文对照表
+    ├── sources/        从其他工具读取进度，可自行扩展
+    └── mac/            macOS 看板窗口
 ```
 
-## 现在的限制
+## 已知限制
 
-- 在 macOS 上做的、试的。Linux 只跑过自动测试，看板在浏览器里开。Windows 用不了。
-- 自动运行靠 Claude 桌面 App 的定时任务，App 开着、电脑醒着才跑；用量也要桌面 App 才能自动查。
-- 看板 app 要 macOS 和 Xcode 命令行工具，没有就用浏览器开。
-- Gemini 没有接命令行，要你同意它操作电脑，或者自己把简报贴过去。
-- 从邮件和 Slack 收线索的「情报组」（Duet）写好了规矩，还没有实际接通过。
+- 在 macOS 上开发和试用；Linux 目前只通过了自动测试，看板需在浏览器中打开；不支持 Windows。
+- 自动运行依赖 Claude 桌面应用的定时任务，需要保持应用打开、电脑处于唤醒状态。自动查询用量同样需要桌面应用。
+- 桌面看板应用需要 macOS 和 Xcode 命令行工具，不满足条件时可使用浏览器。
+- Gemini 暂不支持命令行调用，需要授权 AI 操作电脑，或手动粘贴任务简报。
+- 「情报组」用于通过 Duet 从邮件和 Slack 收集线索，目前规则已完成，尚未经过实际接入验证。
 
-## 改它
+## 参与开发
 
-跑测试（90 项，几秒钟）：
+运行全部 90 项测试，约需几秒：
 
 ```bash
 python3 tests/run.py
 ```
 
-用你账本的临时副本打开看板，随便点：
+使用账本的临时副本打开看板，操作不会影响真实数据：
 
 ```bash
 python3 skill/crab-company/scripts/app.py --demo
 ```
 
-想加一种语言：抄一份 `lang.en.json` 改右边，再照 `references/en/` 翻一套规矩。
+新增语言：复制 `lang.en.json` 并翻译其中的译文，再参照 `references/en/` 翻译一套规则。
 
 ## 许可证
 
