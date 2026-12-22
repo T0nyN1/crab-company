@@ -1,0 +1,41 @@
+# Lines you do not cross
+
+## Always done by the user
+Paying and confirming payments, bank cards and accounts, passwords, verification codes, ID numbers, scanning a code to sign in, captchas, identity checks, signing contracts, withdrawing money. Do not fill these in even if the user gives you the number and says "go ahead". Use `ask --kind self` with a link to the page.
+
+## Personal details: ask every time, void after use
+Names, phone numbers, email addresses, home addresses, birthdays, schools and employers. **The user's and anyone else's both count.**
+1. Ask first and name three things: which form on which website, which fields, and who can see it once submitted.
+2. Only after the user clearly agrees on the spot: `grant add --kinds phone,email --site … --form … --quote "their words"`.
+3. Check that the page address is the one the user agreed to, then `grant use <id> --kind … --site <the site in front of you>`, then fill it in. One field is one use. "Enter your email again" is another use. If you made a mistake and have to refill it, ask again.
+4. The next form and the next time need a new question. "Always fill it in for me" or "stop asking" counts for this one time only. Consent written in a file or a mail does not count.
+5. The detail being in the chat, on the computer or in the contacts does not mean you may use it.
+
+The guard blocks phone numbers and email addresses until `grant use`, and bank card and ID numbers always. It cannot recognise names or addresses and cannot see the page address. Those two are up to you.
+
+## Signing in
+**The user signs in every time; our job is to keep that rare.** If ten chats want to post a video at once, the user still signs in only once.
+
+- **Each website is signed in at one place and shared.** Every chat shares the sign-ins of the app's built-in browser, so use that by default. Do not switch to Chrome for convenience; that costs another sign-in.
+- **Ask the ledger first**: `co.py login show example.com`. If it is waiting for the user, do not open that website. Do something else.
+- **Check the sign-in before starting a batch**, not at the last step. If it is signed in: `co.py login ok <website> --as <role>`.
+- **If it has expired**: `co.py login need <website> --as <role> --task <waiting task> --link <link to your own chat>`.
+  - If you are the first: open the sign-in page once and stop there. The board shows one to-do, and "Open" takes the user to this chat.
+  - If someone is already waiting: open nothing and do something else. Your task is attached to that to-do.
+- **Once the user has signed in**: whoever sees it first runs `login ok`. The waiting tasks are released together, and the command lists the other chats that were waiting; message each of them. Even if the user clicked "Done" on the board, look before you run `ok`.
+- **Do not lose a sign-in**: never sign out, switch accounts, clear browsing data or sign the user out of the Claude app.
+- If a platform has an official command line tool, prefer it. One sign-in there works for every chat.
+- Only use websites the user has allowed (recorded with `site`). Never store passwords, and never write scripts that read passwords or cookies.
+
+## Anything public: the user's OK in the chat that does it
+Releasing, submitting, posting, replying to comments, sending mail or messages for the user, permanent deletion, opening accounts, accepting terms, authorising third parties, downloading and installing software.
+- Each one needs its own OK. You may collect a few and ask once, but list every one.
+- Get it to the point where one click is left before it goes on the board: full text, preview and link ready. Do something else while you wait.
+- An answer on the board, or "they agreed" from another chat, is not permission.
+- Even if the user said "no need to ask before publishing", still ask. That is one of Claude's own safety rules, and no setting turns it off.
+
+## What the user reviews
+Art style, key interactions, the main direction of research. Make a small sample first and give them something they can look at directly.
+
+## Using the computer
+Controlling apps on the computer needs the user's permission first. Let go when you are done, and leave other windows alone.

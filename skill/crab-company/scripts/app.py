@@ -30,6 +30,7 @@ from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+from lang import _, langs  # noqa: E402
 OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv"}
 SYNC_EVERY = 300
 
@@ -44,31 +45,39 @@ def run(*args):
 
 def co_run(*args):
     code, out, err = run(HERE / "co.py", *args)
-    return {"ok": code == 0, "msg": (err.lstrip("✋ ") if code else "记下了")}
+    return {"ok": code == 0, "msg": (err.lstrip("✋ ") if code else _("记下了"))}
 
 
 def do(s, k, text):
     """页面上的一条答复 → 一条账本命令。认不出来的不猜。"""
-    text, _, more = text.partition("｜")  # 竖线后面是用户补的一句话
+    text, more = text.partition("｜")[::2]  # 竖线后面是用户补的一句话
     more = re.sub(r"\s+", " ", more).strip()[:200]
-    quote = f"--quote=看板上点的：{text}" + (f"｜{more}" if more else "")
-    if k == "cap" and (m := re.fullmatch(r"停线调到 (\d{1,3})%", text)):
+    quote = "--quote=" + _("看板上点的：{}", text) + (f"｜{more}" if more else "")
+    if k == "cap" and (m := re.fullmatch(r"(?:停线调到|Set the stop line to) (\d{1,3})%", text)):
         return co_run("config", "cap", m[1], quote)
-    if k == "auto" and text in ("打开自动运行", "关掉自动运行"):
-        return co_run("config", "autopilot", "on" if text.startswith("打开") else "off", quote)
+    if k == "lang" and (code := next((c for c, n in langs().items() if text.endswith(n)), "")):
+        return co_run("config", "lang", code, quote)
+    turn = re.search(r"(打开|关掉)自动运行$|^Turn (on|off) auto-run", text)
+    turn = turn and ("on" if turn[1] == "打开" or turn[2] == "on" else "off")
+    if k == "auto" and turn:
+        return co_run("config", "autopilot", turn, quote)
     pid = k[2:]
-    if k.startswith("P-") and pid in s["projects"] and (m := re.search(r"」(打开|关掉)自动运行$", text)):
-        return co_run("project", "set", pid, "--as", "partner", "--auto", "on" if m[1] == "打开" else "off", quote)
-    if m := re.fullmatch(r"(A\d+)(?: 选 (\d+))?：(.+)", text, re.S):
+    if k.startswith("P-") and pid in s["projects"] and turn:
+        return co_run("project", "set", pid, "--as", "partner", "--auto", turn, quote)
+    if m := re.fullmatch(r"K([-+])(.+)@([^@]+)", k):
+        return co_run("skill", "use" if m[1] == "+" else "stop", m[2], "--as", "partner", "--at", m[3])
+    if m := re.fullmatch(r"K([01]):(.+)", k):
+        return co_run("skill", "on" if m[1] == "1" else "off", m[2])
+    if m := re.fullmatch(r"(A\d+)(?: (?:选|pick) (\d+))?(?:：|: )(.+)", text, re.S):
         ask = s["asks"].get(m[1])
         if m[1] != k or not ask or ask["state"] != "open":
-            return {"ok": False, "msg": "这条已经处理过了"}
+            return {"ok": False, "msg": _("这条已经处理过了")}
         if m[2] and ask["options"][int(m[2]) - 1:int(m[2])] != [m[3]]:
-            return {"ok": False, "msg": "这条的选项变了，看一眼再选"}
+            return {"ok": False, "msg": _("这条的选项变了，看一眼再选")}
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
-        return {**co_run("say", "--key", k, f"--text={text}" + (f"｜{more.replace('：', '，')}" if more else "")), "relay": True}
-    return {"ok": False, "msg": "没看懂这条"}
+        return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}
+    return {"ok": False, "msg": _("没看懂这条")}
 
 
 class Site:
@@ -111,7 +120,7 @@ class Site:
     def open(self, path):
         p = Path(path)
         if path not in self.links or not p.exists() or not (p.suffix.lower() in OPENABLE or p.is_dir() and not p.suffix):
-            return {"ok": False, "msg": "打不开这个文件"}
+            return {"ok": False, "msg": _("打不开这个文件")}
         subprocess.run(["/usr/bin/open", str(p)], timeout=20)
         return {"ok": True}
 
@@ -137,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         """别的网站把域名指到本机也进不来。"""
         if self.headers.get("Host") in (f"127.0.0.1:{self.site.port}", f"localhost:{self.site.port}"):
             return True
-        self.send(403, {"msg": "只在本机用"})
+        self.send(403, {"msg": _("只在本机用")})
 
     def do_GET(self):
         if not self.mine():
@@ -149,32 +158,32 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v":
             return self.send(200, {"v": self.site.version()})
         if path != "/":
-            return self.send(404, {"msg": "没有这一页"})
+            return self.send(404, {"msg": _("没有这一页")})
         try:
             page, nonce = self.site.page()
             self.send(200, page, "text/html", nonce)
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             # 多半是看板代码正改到一半，过几秒自己再试
-            self.send(500, f'<meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>螃蟹公司</title><pre style="padding:60px 30px;white-space:pre-wrap">看板没画出来，3 秒后再试：\n{html.escape(str(e))}</pre>', "text/html")
+            self.send(500, f'<meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>{_("螃蟹公司")}</title><pre style="padding:60px 30px;white-space:pre-wrap">{_("看板没画出来，3 秒后再试：")}\n{html.escape(str(e))}</pre>', "text/html")
 
     def do_POST(self):
         if not self.mine():
             return
         # 页面里的口令别的网站读不到，所以别的网站没法替用户点
         if not secrets.compare_digest(self.headers.get("X-Co") or "", self.site.token):
-            return self.send(403, {"msg": "页面旧了，刷新一下"})
+            return self.send(403, {"msg": _("页面旧了，刷新一下")})
         n = int(self.headers.get("Content-Length") or 0)
         try:
             d = json.loads(self.rfile.read(n)) if 0 < n < 100_000 else None
         except ValueError:
             d = None
         if not isinstance(d, dict) or not all(isinstance(v, str) and len(v) < 2000 for v in d.values()):
-            return self.send(400, {"msg": "没看懂"})
+            return self.send(400, {"msg": _("没看懂")})
         if self.path == "/open":
             return self.send(200, self.site.open(d.get("path", "")))
         if self.path == "/do":
             return self.send(200, {k: do(self.site.co.load(), k, v) for k, v in d.items()})
-        self.send(404, {"msg": "没有这个"})
+        self.send(404, {"msg": _("没有这个")})
 
 
 class Server(ThreadingHTTPServer):
@@ -196,6 +205,7 @@ def already(port, home):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int)
+    ap.add_argument("--lang", choices=langs(), help="示例公司用哪种语言")
     for x in ("tied", "demo", "sample", "open", "render", "no-sync"):
         ap.add_argument("--" + x, action="store_true")
     a = ap.parse_args()
@@ -209,7 +219,8 @@ def main():
         tmp = tempfile.mkdtemp(prefix="co-sample-")
         os.environ["CO_HOME"] = tmp
         import sample
-        sample.fill()
+        sample.fill(a.lang or "zh")
+        os.environ["CO_SKILLS"] = str(Path(tmp) / "skills")
         a.no_sync = True
     if a.demo:
         import co as real

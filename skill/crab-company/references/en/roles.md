@@ -1,0 +1,53 @@
+# Roles and permissions
+
+Levels are responsibilities. Not every level needs an open chat. A role can be filled in four ways:
+
+- `role`: only a job description, called when needed. Department heads work this way by default; the partner sends a subagent to play the part, and it leaves when done.
+- `subagent`: the default for staff. By default they nest at most three deep.
+- `chat`: its own chat. Only for roles the user wants to watch or steer in person, such as an art team or the lead of a project that is changing fast.
+- `external`: an outside AI.
+
+| Role | Handles | Does not handle | Can hire |
+|---|---|---|---|
+| Partner | department staffing, priorities across departments, how usage is shared, the board, talking to the user | how a project is done | departments |
+| Department | starting and closing projects, feasibility, project weights and budgets, review, shared tools and notes | how a project splits its work | project leads, staff (reviewers count as staff) |
+| Project lead | size and split, tasks, handovers, project notes | raising its own quota, accepting its own work | teams, staff |
+| Team | how the team's work is done, its roster | other teams' folders | staff |
+| Staff | the one task at hand | decisions, outside contact, hiring | nobody |
+
+You can only hire and let go your own direct reports; the script blocks anything else. To say something about someone else's people, `route` it to their manager.
+
+## Who decides (reports)
+
+Look at **which level it affects**. The nearest person one level above that decides:
+
+| `--scope` | Example | Decides |
+|---|---|---|
+| task | two ways to do this task | the team lead, or the project lead if there is no team |
+| team | this team's approach is a dead end | the project lead |
+| project | a fatal flaw in the project itself, or it has been done before | the department, and **the partner is told at the same time** |
+| dept | the whole department is heading the wrong way | the partner |
+| company | a direction only the user can set | the user |
+
+- Staff who find a project-level problem use `--scope project` directly, without going through the team or project lead. The lead cannot hold it back: whether a project should stop is not for its own lead to judge.
+- How to write it: conclusion first, then why, under 600 characters. `--source` names a file, a commit or a chat. Only include the background the reader needs to decide.
+- If the reader does not understand, they ask the author through the source. Do not retell it level by level.
+
+## What a hire needs to know
+
+1. What to do and when it is done. 2. Which files they may touch. 3. What to read first. 4. Rules they must not break (copied in full; do not expect them to find these). 5. How to verify. 6. The format of the hand-in.
+
+Only one person writes to the same files at a time. The script checks this with `--path`.
+
+## Limits on opening new chats
+
+In a turn started by a scheduled task or another chat's message, the app does not let you open a new chat directly; you can only leave a card for the user to click. So auto-run always uses subagents. If a chat is really needed, put it on the board with `ask`. Once it is open: `co.py bind --id --session local_…`.
+
+## Who keeps which notes
+
+- Notes live in the ledger: `co.py memory add --as <self> --text --source`. One fact per note, under 600 characters, at most 30 per role. When full, merge or delete some (`memory drop`). Staff keep no notes; they put it in the hand-in and their manager notes it.
+- Each level only writes its own: project pitfalls with the project, shared methods with the department, staffing and rules with the company.
+- To read: `co.py memory show <role>` lists its notes and those of every level above. Briefs include the most recent ones automatically; outside AI only gets notes up to project level.
+- If a project has its own docs and memory (`CLAUDE.md`, `AGENTS.md`, `memory/`), details stay there. The ledger only holds what the next person must know first, with a source pointing there.
+- If something is useful to the whole department, `route` it and let the department write it. Do not edit a higher level's notes.
+- Before staff leave, the team lead puts what is useful into the project notes. When a chat gets long, it is better to write a good handover and start fresh: the longer a chat is, the more every step has to reread.

@@ -3,6 +3,9 @@
 import Cocoa
 import WebKit
 
+let zh = (Bundle.main.infoDictionary?["CoLang"] as? String ?? "zh") == "zh"
+func t(_ a: String, _ b: String) -> String { zh ? a : b }
+
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     var win: NSWindow!
     var web: WKWebView!
@@ -17,7 +20,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         web.uiDelegate = self
         win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 860),
                        styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        win.title = "螃蟹公司"
+        win.title = t("螃蟹公司", "Crab Company")
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
         win.isReleasedWhenClosed = false
@@ -32,13 +35,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
 
     func start() {
         let info = Bundle.main.infoDictionary ?? [:]
-        guard let py = info["CoPython"] as? String, let script = info["CoScript"] as? String else { return fail("这个 app 没编译完整，在对话里让合伙人重新装一次。") }
+        guard let py = info["CoPython"] as? String, let script = info["CoScript"] as? String else { return fail(t("这个 app 没编译完整，在对话里让合伙人重新装一次。", "This app was not built completely. Ask the partner in a chat to install it again.")) }
         server.executableURL = URL(fileURLWithPath: py)
         server.arguments = ["-B", script, "--tied"]
         server.standardInput = hold
         server.standardOutput = out
         server.standardError = err
-        do { try server.run() } catch { return fail("没能启动本机服务：\(error.localizedDescription)") }
+        do { try server.run() } catch { return fail(t("没能启动本机服务：\(error.localizedDescription)", "The local service did not start: \(error.localizedDescription)")) }
         DispatchQueue.global().async { [self] in
             var text = ""
             while !text.contains("\n") {
@@ -48,13 +51,13 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             }
             let url = text.split(separator: "\n").first { $0.hasPrefix("READY ") }.flatMap { URL(string: String($0.dropFirst(6))) }
             let why = url == nil ? String(decoding: err.fileHandleForReading.availableData, as: UTF8.self) : ""
-            DispatchQueue.main.async { if let url { self.web.load(URLRequest(url: url)) } else { self.fail("本机服务没起来。\n" + why.suffix(600)) } }
+            DispatchQueue.main.async { if let url { self.web.load(URLRequest(url: url)) } else { self.fail(t("本机服务没起来。\n", "The local service did not come up.\n") + why.suffix(600)) } }
         }
     }
 
     func fail(_ why: String) {
         let safe = why.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-        web.loadHTMLString("<meta charset=utf-8><body style='font:15px/1.7 -apple-system;padding:70px 40px;white-space:pre-wrap;color-scheme:light dark'><b>看板没打开</b>\n\(safe)", baseURL: nil)
+        web.loadHTMLString("<meta charset=utf-8><body style='font:15px/1.7 -apple-system;padding:70px 40px;white-space:pre-wrap;color-scheme:light dark'><b>\(t("看板没打开", "The board did not open"))</b>\n\(safe)", baseURL: nil)
     }
 
     // 看板以外的链接交给系统：网页去默认浏览器，「去对话」回 Claude
@@ -83,15 +86,15 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         let bar = NSMenu()
         func add(_ title: String, _ items: [(String, Selector, String)]) {
             let m = NSMenu(title: title), i = NSMenuItem()
-            for (t, s, k) in items { t == "-" ? m.addItem(.separator()) : m.addItem(NSMenuItem(title: t, action: s, keyEquivalent: k)) }
+            for (name, s, k) in items { name == "-" ? m.addItem(.separator()) : m.addItem(NSMenuItem(title: name, action: s, keyEquivalent: k)) }
             i.submenu = m
             bar.addItem(i)
         }
         let none = #selector(NSObject.description as () -> String)
-        add("螃蟹公司", [("隐藏", #selector(NSApplication.hide(_:)), "h"), ("-", none, ""), ("退出", #selector(NSApplication.terminate(_:)), "q")])
-        add("编辑", [("剪切", #selector(NSText.cut(_:)), "x"), ("复制", #selector(NSText.copy(_:)), "c"), ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")])
-        add("显示", [("重新载入", #selector(WKWebView.reload(_:)), "r")])
-        add("窗口", [("最小化", #selector(NSWindow.performMiniaturize(_:)), "m"), ("关闭", #selector(NSWindow.performClose(_:)), "w")])
+        add(t("螃蟹公司", "Crab Company"), [(t("隐藏", "Hide"), #selector(NSApplication.hide(_:)), "h"), ("-", none, ""), (t("退出", "Quit"), #selector(NSApplication.terminate(_:)), "q")])
+        add(t("编辑", "Edit"), [(t("剪切", "Cut"), #selector(NSText.cut(_:)), "x"), (t("复制", "Copy"), #selector(NSText.copy(_:)), "c"), (t("粘贴", "Paste"), #selector(NSText.paste(_:)), "v"), (t("全选", "Select All"), #selector(NSText.selectAll(_:)), "a")])
+        add(t("显示", "View"), [(t("重新载入", "Reload"), #selector(WKWebView.reload(_:)), "r")])
+        add(t("窗口", "Window"), [(t("最小化", "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"), (t("关闭", "Close"), #selector(NSWindow.performClose(_:)), "w")])
         NSApp.mainMenu = bar
     }
 }

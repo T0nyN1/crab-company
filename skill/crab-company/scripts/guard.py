@@ -7,6 +7,7 @@
    手机号、邮箱要有一次性授权，而且先 grant use 报过网站；填一处扣一处。
 姓名、地址没有固定格式，钩子也看不到页面网址，这两样靠 skill 里的规矩。这是护栏，不是沙箱。
 """
+import contextlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import co  # noqa: E402
+from lang import _  # noqa: E402
 
 WRITERS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 LEDGER = re.compile(r"\b(state|sync|events)\.jsonl?\b")
@@ -25,7 +27,7 @@ TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude
 
 
 def deny(msg):
-    print("🛡 公司守卫：" + msg, file=sys.stderr)
+    print(_("🛡 公司守卫：") + msg, file=sys.stderr)
     sys.exit(2)
 
 
@@ -61,13 +63,13 @@ def classify(text):
     never, once = set(), []
     for m in re.findall(r"(?<!\d)(?:\d[ .-]{0,3}){17}[\dXx](?!\d)", text):
         if cn_id(re.sub(r"[^\dXx]", "", m)):
-            never.add("身份证号")
+            never.add(_("身份证号"))
     for m in re.findall(r"(?<!\d)(?:\d[ .-]{0,3}){12,18}\d(?!\d)", text):
         d = re.sub(r"\D", "", m)
         if CARD.fullmatch(d) and luhn(d) and not cn_id_like(d):
-            never.add("银行卡号")
+            never.add(_("银行卡号"))
     if re.search(r"(?<!\d)\d{3}[ .-]{1,3}\d{2}[ .-]{1,3}\d{4}(?!\d)", text) or (SSN_WORD.search(text) and re.search(r"(?<!\d)\d{9}(?!\d)", text)):
-        never.add("社会安全号")
+        never.add(_("社会安全号"))
     once += ["phone"] * len(re.findall(r"(?<!\d)(?:\+?86[ -]?)?1[3-9]\d[ -]?\d{4}[ -]?\d{4}(?!\d)", text))
     once += ["phone"] * len(re.findall(r"(?<!\d)(?:\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]{1,2}[2-9]\d{2}[ .-]\d{4}(?!\d)", text))
     once += ["email"] * len(re.findall(r"[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}", text))
@@ -102,24 +104,26 @@ def main():
     except ValueError:
         return
     tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
+    with contextlib.suppress(OSError, ValueError, LookupError):
+        co.load()  # 拦下时说用户选的那种话
     home = co.HOME.resolve()
     if tool in WRITERS:
         p = Path(os.path.expanduser(ti.get("file_path") or ti.get("notebook_path") or "/"))
         p = (p if p.is_absolute() else Path(d.get("cwd") or ".") / p).resolve()
         if p.suffix in (".json", ".jsonl", ".bak") and home in p.parents and co.RUNS.resolve() not in p.parents:
-            deny("公司账本只能用 co.py 改")
+            deny(_("公司账本只能用 co.py 改"))
     elif tool == "Bash":
         # 用 cat 写别的文件时，正文不算命令，里面提到账本不拦
         cmd = re.sub(r"(^\s*cat\b[^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n\s*\3(?=\n|$)", r"\1", ti.get("command") or "", flags=re.S | re.M)
         there = Path(d.get("cwd") or "/").resolve()
         if home == there or home in there.parents or any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", cmd) for n in {home.name, co.HOME.name}):
             if any(LEDGER.search(x) and BASH_WRITE.search(x) for x in re.split(r"&&|\|\||;|\n", cmd)) or LEDGER.search(cmd) and PY_WRITE.search(cmd):
-                deny("公司账本只能用 co.py 改")
+                deny(_("公司账本只能用 co.py 改"))
     elif TYPING.match(tool):
         out = typed(tool, ti)
         never, once = classify("\n".join(x for x, _ in out))[0], classify("\n".join(x for x, fills in out if fills))[1]
         if never:
-            deny("、".join(sorted(never)) + "只能用户本人填，授权了也不行")
+            deny(_("、").join(sorted(never)) + _("只能用户本人填，授权了也不行"))
         if once:
             os.environ.setdefault("CO_NO_BOARD", "1")
             if d.get("session_id") and not co.session():
@@ -136,7 +140,7 @@ def main():
                     if uid:
                         s["guarded"] = (s.get("guarded", []) + [uid])[-50:]
             if miss:
-                deny("要填" + "、".join(miss) + "，没有这一次的授权。先问用户；同意后 co.py grant add，填之前再 grant use 报上网站。填一处算一次，用完作废")
+                deny(_("要填") + _("、").join(miss) + _("，没有这一次的授权。先问用户；同意后 co.py grant add，填之前再 grant use 报上网站。填一处算一次，用完作废"))
 
 
 if __name__ == "__main__":

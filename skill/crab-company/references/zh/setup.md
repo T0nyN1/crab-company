@@ -3,8 +3,8 @@
 一次问一件，能推出来的不问。十分钟内让用户看到自己的看板，别的以后再说。
 
 ## 1. 建账本
-- 用用户的语言说话。先一句话讲清这是什么：你管人和项目，用户只管点头。账本只存在这台电脑上。
-- 问怎么称呼：`co.py init --name "称呼"`。不想说就 `co.py init`。
+- 一句话讲清这是什么：你管人和项目，用户只管点头。账本只存在这台电脑上。
+- 问怎么称呼：`co.py init --lang zh --name "称呼"`。不想说就不写 `--name`。建完跑一次 `co.py manual`，里面是平时要守的规矩。
 - 想先看看长什么样：`python3 <skill 目录>/scripts/app.py --sample`（后台跑），打开它给的网址。里面是编出来的示例公司，关掉就没了。
 
 ## 2. 把现有的项目登记进来
@@ -14,6 +14,7 @@
    - 部门：`co.py hire --as partner --id game --name 游戏部 --level dept --kind role --brief "管什么"`。编号用 `game`、`software`、`research`、`media`、`life`、`tools` 的自带图标，别的编号用名字第一个字当图标。
    - 项目：`co.py project add --as game --id cat --name 名字 --goal "一句话目标" --dir ~/projects/cat --state active`。涉及钱、简历、学业、病历、家人的加 `--private`，内容就不会发给外部 AI；漏了可以用 `project set` 补。
 4. 一两个部门、三五个项目就能开始，不用一次登记完。
+5. `co.py skill find` 看这台电脑上装着哪些 skill。有明显对得上某个部门的，问一句要不要挂上（`skills.md`）。
 
 ## 3. 看看板
 `co.py sync` 再 `co.py app`。告诉用户：点选项先攒着，点「提交」才算数；深浅色、停线、自动运行都在设置里。
@@ -23,7 +24,7 @@
 ## 自动运行（默认关着）
 1. 停线先跟用户对一下：公司最多用到每周额度的百分之几，默认 80，剩下的留给用户自己用。
 2. 建一个本机定时任务，每 2 小时一次，工作目录选用户放项目的文件夹，内容：
-   > 先跑 `python3 ~/.claude/skills/crab-company/scripts/co.py context`。写着「自动运行：关」就马上结束，什么都不做。开着才调用 crab-company skill，照 `references/autopilot.md`「值班一轮」做完就结束。退出码 5 直接结束，不找别的事做。对外发布、付款、登录、填个人信息、永久删除都不做，挂看板。
+   > 先跑 `python3 ~/.claude/skills/crab-company/scripts/co.py context`。写着「自动运行：关」就马上结束，什么都不做。开着才调用 crab-company skill，照 `references/zh/autopilot.md`「值班一轮」做完就结束。退出码 5 直接结束，不找别的事做。对外发布、付款、登录、填个人信息、永久删除都不做，挂看板。
 3. 请用户打开这个任务的设置，选好权限模式，不然没人在旁边时会停在询问上。
 4. 用户在看板给**一个**机器能判对错的项目打开「自动跑」，再到设置里打开「自动运行」。
 5. 头三轮每轮看一次记录，额度、验收和待办都对，再放开第二个。

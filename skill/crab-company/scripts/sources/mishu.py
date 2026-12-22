@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import co
+from lang import _
 
 
 def goal_flow(f):
@@ -19,7 +20,7 @@ def goal_flow(f):
             bits = [b.strip() for b in x.group(2).split(" · ")]
             if m.group(1) in bits[1:]:
                 due = next((b[4:] for b in bits if b.startswith("due:")), "")
-                st.append({"l": bits[0], "s": {"x": "done", "-": "skip", " ": "todo"}.get(x.group(1), "doing"), "who": "", "do": "", "note": f"截止 {due}" if due else "", "lane": None, "t": ""})
+                st.append({"l": bits[0], "s": {"x": "done", "-": "skip", " ": "todo"}.get(x.group(1), "doing"), "who": "", "do": "", "note": _("截止 {}", due) if due else "", "lane": None, "t": ""})
         out.append({"name": m.group(2), "steps": st or [{"l": m.group(2), "s": {"done": "done", "active": "doing"}.get(m.group(3), "todo"), "who": "", "do": "", "note": "", "lane": None, "t": ""}]})
     return out
 

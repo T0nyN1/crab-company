@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """公司账本的测试。每个用例用自己的临时目录，不碰真账本。"""
+import ast
 import io
 import json
 import os
@@ -19,6 +20,7 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "skill/crab-company/scripts"
 sys.path.insert(0, str(SCRIPTS))
 import board  # noqa: E402
 import co  # noqa: E402
+import lang  # noqa: E402
 import sample  # noqa: E402
 from sources import mishu  # noqa: E402
 
@@ -34,7 +36,7 @@ class Base(unittest.TestCase):
                      "BOARD": h / "board/index.html", "RUNS": h / "runs", "BULLETIN": h / "public/bulletin.md"}.items():
             p = mock.patch.object(co, k, v); p.start(); self.addCleanup(p.stop)
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
-        p = mock.patch.dict(os.environ, {**env, "CO_NOW": NOW, "CO_HOME": str(h)}, clear=True); p.start(); self.addCleanup(p.stop)
+        p = mock.patch.dict(os.environ, {**env, "CO_NOW": NOW, "CO_HOME": str(h), "CO_SKILLS": str(h / "skills")}, clear=True); p.start(); self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
 
     def run_(self, *a, code=0):
@@ -43,6 +45,16 @@ class Base(unittest.TestCase):
             r = co.main([str(x) for x in a])
         self.assertEqual(r, code, f"{a}\n{o.getvalue()}{e.getvalue()}")
         return o.getvalue() + e.getvalue()
+
+    def skills(self, *names):
+        """假装这台电脑上装着这几个 skill。"""
+        for n in names:
+            d = co.HOME / "skills" / n
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "SKILL.md").write_text(f"---\nname: {n}\ndescription: {n} 的说明\n---\n", "utf-8")
+
+    def uses(self, i):
+        return sorted(k["id"] for k in co.skills_for(co.load(), i))
 
     def as_session(self, s):
         os.environ["CLAUDE_CODE_HOST_SESSION_ID"] = s
@@ -324,6 +336,136 @@ class Memory(Base):
         self.assertIn("部门的事", co.brief(s, s["tasks"][t]))
         out = co.brief(s, s["tasks"][t], "codex"); self.assertIn("项目的坑", out); self.assertNotIn("部门的事", out); self.assertNotIn("公司的事", out)
         self.run_("memory", "drop", "--as", "p1", "--n", 1, "--reason", "过时"); self.assertNotIn("项目的坑", self.run_("memory", "show", "p1"))
+
+
+class Skills(Base):
+    """skill 当插件：挂在公司、部门、项目，新项目自动带上，能换能停。"""
+    def setUp(self):
+        super().setUp()
+        self.firm(p1=1, p2=1)
+        self.skills("proof", "proof2", "draw")
+
+    def test_new_projects_get_them_and_nearest_level_wins(self):
+        self.run_("skill", "use", "proof", "--as", "game", "--what", "写证明")
+        self.run_("skill", "use", "draw", "--as", "partner")
+        self.assertIn("proof", self.run_("project", "add", "--as", "game", "--id", "p3", "--name", "p3", "--goal", "g", "--dir", self.tmp.name))
+        self.assertEqual([self.uses(i) for i in ("p1", "p3", "game")], [["draw", "proof"]] * 3)
+        self.run_("skill", "stop", "proof", "--as", "p1")
+        self.run_("skill", "stop", "draw", "--as", "game", "--at", "p2")
+        self.assertEqual([self.uses(i) for i in ("p1", "p2", "p3")], [["draw"], ["proof"], ["draw", "proof"]])
+        self.run_("skill", "stop", "proof", "--as", "p1", code=2)                 # 本来就没用
+        self.run_("skill", "stop", "proof", "--as", "game")                       # 部门撤了，「p1 除外」也不用留
+        self.assertEqual(co.load()["skills"]["proof"]["at"], {})
+        self.assertIn("proof", self.run_("skill", "list"))                        # 库里还在
+
+    def test_swap_goes_to_the_same_places(self):
+        self.run_("skill", "use", "proof", "--as", "game"); self.run_("skill", "use", "proof", "--as", "partner")
+        self.run_("skill", "stop", "proof", "--as", "p2")
+        self.run_("skill", "swap", "proof", "proof2", "--as", "partner")
+        self.assertEqual([self.uses(i) for i in ("partner", "game", "p1", "p2")], [["proof2"]] * 3 + [[]])
+        self.run_("skill", "swap", "proof", "draw", "--as", "game", code=2)
+
+    def test_switch_off_keeps_the_places(self):
+        self.run_("skill", "use", "proof", "--as", "game")
+        self.run_("skill", "off", "proof"); self.assertEqual(self.uses("p1"), [])
+        self.run_("skill", "on", "proof"); self.assertEqual(self.uses("p1"), ["proof"])
+
+    def test_only_installed_and_only_your_own(self):
+        self.run_("skill", "use", "nope", "--as", "partner", code=2)
+        self.run_("skill", "use", "proof", "--as", "p1", "--at", "game", code=4)
+        self.run_("skill", "use", "proof", "--as", "p1", "--at", "p2", code=4)
+        self.run_("hire", "--as", "p1", "--id", "a1", "--name", "员工", "--level", "staff", "--brief", "x")
+        self.run_("skill", "use", "proof", "--as", "a1", code=4)
+        self.assertEqual(co.load()["skills"], {})
+
+    def test_brief_tells_each_ai_in_its_way(self):
+        self.run_("skill", "use", "proof", "--as", "game", "--what", "写证明")
+        t = self.task(worker=["claude", "codex", "gemini"])
+        f = str(co.HOME / "skills/proof/SKILL.md")
+        s = co.load()
+        self.assertIn("Skill 工具", co.skill_lines(s, "p1")); self.assertIn(f, self.run_("task", "brief", t))
+        self.assertIn(f, co.skill_lines(s, "p1", "codex")); self.assertNotIn("Skill 工具", co.skill_lines(s, "p1", "codex"))
+        self.assertEqual(co.skill_lines(s, "p1", "gemini"), "")
+        self.run_("task", "start", t); self.assertEqual(co.load()["skills"]["proof"]["n"], 1)
+        shutil.rmtree(co.HOME / "skills/proof")                                   # 用户卸掉了：不拦活，说一声
+        self.assertIn("找不到它", self.run_("task", "brief", t))
+        self.run_("bind", "--id", "p1", "--session", "local_x"); self.as_session("local_x")
+        self.assertIn("proof", self.run_("context"))
+
+    def test_reads_real_places_only_when_asked(self):
+        home = co.HOME / "home"
+        for d in (home / ".claude/skills/mine", Path(self.tmp.name) / ".claude/skills/ours", home / "plug/skills/theirs", home / ".claude/skills" / co.SKILL):
+            d.mkdir(parents=True); (d / "SKILL.md").write_text(f"---\nname: {d.name}\ndescription: >\n  第一行\n  第二行\n---\n", "utf-8")
+        (home / ".claude/plugins").mkdir()
+        (home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"kit@shop": [{"installPath": str(home / "plug")}]}}), "utf-8")
+        os.environ.pop("CO_SKILLS")
+        with mock.patch.object(Path, "home", return_value=home):
+            got = co.installed(co.load())
+        self.assertEqual(sorted(got), ["kit:theirs", "mine", "ours"]); self.assertEqual(got["mine"][0], "第一行 第二行")
+
+
+class Lang(Base):
+    HAN = re.compile("[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
+
+    def test_every_sentence_has_english(self):
+        """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
+        seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
+        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "sources/mishu.py"):
+            t = ast.parse((SCRIPTS / f).read_text("utf-8"))
+            for n in ast.walk(t):
+                if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):
+                    seen.add(n.args[0].value)
+                if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "Words":
+                    seen |= {x.value for v in n.args[0].values for x in (v.elts if isinstance(v, ast.Tuple) else [v])}
+            for n in t.body:  # 成片的文字：示例公司的内容、敏感信息的叫法
+                if isinstance(n, ast.Assign) and (isinstance(n.targets[0], ast.Tuple) or getattr(n.targets[0], "id", "") in ("WEEK", "DEPTS", "PROJECTS", "SKILLS", "SENSITIVE", "DEFAULT")):
+                    seen |= {x.value for x in ast.walk(n.value) if isinstance(x, ast.Constant) and isinstance(x.value, str)}
+        seen, en = {x for x in seen if self.HAN.search(x)}, lang.table("en")
+        self.assertEqual((sorted(seen - set(en)), sorted(set(en) - seen - {"_name"})), ([], []))
+        self.assertEqual([v for k, v in en.items() if self.HAN.search(v)], [])
+        blanks = lambda x: [m or str(i) for i, m in enumerate(re.findall(r"\{(\d*)(?:[:|][^{}]*)?\}", x))]
+        for k, v in en.items():  # 要填的空对得上。中文自己写了 {0} 的是两种语言故意用不同的数（万和千）
+            if "{0" not in k:
+                self.assertEqual(set(blanks(k)), set(blanks(v)), k)
+
+    def test_rules_come_in_both_languages(self):
+        ref = SCRIPTS.parent / "references"
+        zh, en = ({f.name: f.read_text("utf-8") for f in (ref / k).glob("*.md")} for k in ("zh", "en"))
+        self.assertEqual(sorted(zh), sorted(en))
+        flags = lambda t: set(re.findall(r"(?<![\w-])--[a-z][\w-]*", t))
+        for n in zh:
+            self.assertEqual(flags(zh[n]), flags(en[n]), n)
+            self.assertEqual(len(re.findall("^#+ ", zh[n], re.M)), len(re.findall("^#+ ", en[n], re.M)), n)
+            self.assertIsNone(self.HAN.search(en[n]), n)
+        for f in [SCRIPTS.parent / "SKILL.md", *ref.glob("*/*.md"), SCRIPTS / "co.py", SCRIPTS / "lang.en.json"]:  # 提到的文件都在
+            for x in re.findall(r"references/((?:zh|en)/[\w-]+\.md)", f.read_text("utf-8")):
+                self.assertTrue((ref / x).exists(), f"{f.name}: {x}")
+
+    def test_english_company(self):
+        self.run_("init", "--lang", "en", "--name", "Sam")
+        self.assertIn("Hard rules", self.run_("manual"))
+        self.firm()
+        t = self.task(); self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "confirm", "--title", "Go?", "--source", "x", "--due", "2026-12-22")
+        given = re.compile("[活游戏部开]")  # 测试自己写进去的中文
+        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",)):
+            self.assertIsNone(self.HAN.search(given.sub("", self.run_(*c))), c)
+        self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
+        self.run_("config", "lang", "zh", "--quote", "x"); self.assertIn("铁律", self.run_("manual"))
+        self.run_("config", "lang", "xx", "--quote", "x", code=2)
+
+    def test_english_sample_board(self):
+        sample.fill("en")
+        s = co.load()
+        h = board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s))
+        self.assertNotIn("«", h)
+        left = {x for x in re.findall(r">([^<>{}`$]*[\u4e00-\u9fff][^<>{}`$]*)<", h)}
+        self.assertEqual(left, {"中文"})
+
+    def test_one_and_many(self):
+        lang.use("en"); self.addCleanup(lang.use, "zh")
+        with mock.patch.dict(lang.table("en"), {"{} 天": "{0} {0|day|days}", "{} 归 {}": "{1} has {0}"}):
+            self.assertEqual([lang._("{} 天", n) for n in (1, 2)], ["1 day", "2 days"]); self.assertEqual(lang._("{} 归 {}", "a", "b"), "b has a")
+        self.assertEqual((lang._("表里没有的 {}", 1), lang.room(200)), ("表里没有的 1", 600))
 
 
 class Login(Base):
@@ -753,12 +895,15 @@ class Today(Base):
 
 class First(Base):
     def test_new_user_is_sent_to_setup(self):
-        self.assertIn("references/setup.md", self.run_("context"))
+        out = self.run_("context")
+        self.assertIn("references/zh/setup.md", out); self.assertIn("references/en/setup.md", out)
+        self.assertEqual(self.run_("manual"), "")
         self.assertIn(self.tmp.name, self.run_("init", "--name", "小林"))
         self.assertNotIn("setup.md", self.run_("context"))
         s = co.load()
         self.assertIn('ME="小林"', board.render(s, {}, [], co.usage_plan(s)))
-        self.run_("init"); s = co.load()
+        self.run_("init"); self.assertEqual(co.load()["org"]["user"]["name"], "小林")   # 不写名字就不改
+        self.run_("init", "--name", ""); s = co.load()
         self.assertIn('ME=""', board.render(s, {}, [], co.usage_plan(s)))
 
     def test_find_lists_unregistered_folders(self):
@@ -855,6 +1000,20 @@ class App(Base):
         self.assertEqual(self.req("do", d, X_Co=self.token, Host="evil.example")[0], 403)
         self.assertEqual(self.req("", Host="evil.example")[0], 403)
         self.assertEqual(co.load()["config"]["cap"], 80)
+
+    def test_both_languages_and_skills(self):
+        self.skills("proof", "draw")
+        ask = next(k for k in co.load()["asks"])
+        r = self.do({"K+proof@game": "「游戏部」用上 proof", "K+draw@partner": "「全公司」用上 draw", "K-draw@p1": "「p1」不用 draw"})
+        self.assertTrue(all(x["ok"] for x in r.values()), r); self.assertEqual(self.uses("p1"), ["proof"])
+        self.assertTrue(self.do({"lang": "语言换成 English"})["lang"]["ok"])
+        self.assertIn('<html lang="en"', self.req("")[1])
+        r = self.do({ask: f"{ask} pick 2: 乙", "cap": "Set the stop line to 60%", "auto": "Turn on auto-run", "P-p1": "Turn off auto-run for “p1”", "K0:proof": "Stop using proof"})
+        self.assertTrue(all(x["ok"] for x in r.values()), r)
+        s = co.load()
+        self.assertEqual((s["asks"][ask]["answer"], s["config"]["cap"], s["config"]["autopilot"], s["projects"]["p1"]["auto"], self.uses("p1")), ("乙", 60, True, False, []))
+        self.assertFalse(self.do({"K+nope@game": "x"})["K+nope@game"]["ok"])
+        self.assertFalse(self.do({"K+draw@nobody": "x"})["K+draw@nobody"]["ok"])
 
     def test_open_only_what_the_page_links(self):
         self.assertFalse(json.loads(self.req("open", {"path": "/etc/hosts"}, X_Co=self.token)[1])["ok"])

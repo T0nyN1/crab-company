@@ -13,8 +13,11 @@ from pathlib import Path
 from urllib.parse import quote
 
 import co
+from lang import Words, _, langs
+import lang
 
 E = lambda x: html.escape(str(x if x is not None else ""))
+up = lambda t: t[:1].upper() + t[1:]  # 英文句首大写，中文不受影响
 
 DARK = """--win:#1c1b23;--main:#15141a;--card:#25242e;--ink:#fff;--sub:#fff;--line:#34333f;--chip:#32304a;--pill:#383744;--track:#3a3947;
 --ind:#6d4bff;--indink:#c3b5ff;--rail:#0f1013;--nav:#3574f0;--lane:#1b1a22;--red:#f0364f;--l1:#ff4d63;--l2:#8f7bff;--sh:0 8px 24px rgba(0,0,0,.28)"""
@@ -43,7 +46,7 @@ a{color:inherit}button,input{font:inherit;color:inherit}button{border:0;backgrou
 .rp .cap{display:block;margin:0 calc(var(--in) + 10px) 6px;font-size:12px;color:var(--sub);white-space:nowrap;height:18px}#pins:empty+.hint{display:block}.hint{display:none;margin:0 calc(var(--in) + 10px);font-size:12px;color:var(--sub);line-height:1.6;width:180px}
 :root:not(.wide) body:not(.haspin) .rp::before{opacity:0}
 .ri.pin{padding:0 6px}.ri.pin a{display:flex;align-items:center;gap:14px;flex:1;min-width:0;height:100%;text-decoration:none}.ri.pin a::after{content:"";position:absolute;inset:0;border-radius:11px}
-.ch{position:relative;width:28px;height:28px;border-radius:8px;color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600;flex:none}.ch .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border:2px solid var(--rail)}
+.ch{position:relative;width:28px;height:28px;border-radius:8px;color:#fff;display:grid;place-items:center;font-size:12.5px;font-weight:700;letter-spacing:-.2px;flex:none}.ch .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border:2px solid var(--rail)}
 .un{position:relative;z-index:1;flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:7px;opacity:0}.un svg{width:14px;height:14px}.ri.pin:hover .un,.un:focus-visible{opacity:1}.un:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
 .rq{margin:8px calc(var(--in) + 10px) 12px;white-space:nowrap;font-size:12px;height:28px;text-align:left}.rq i{display:block;position:relative;height:5px;margin-top:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent)}.rq i b{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--nav)}.rq i u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red)}
 :root:not(.wide) .rq{visibility:hidden}
@@ -70,7 +73,7 @@ body[data-at=p] .win{grid-template-columns:var(--rc) 304px minmax(0,1fr)}body:no
 .pills button{border-radius:999px;background:var(--pill);padding:7px 14px;font-size:13px;font-weight:500}.pills button[aria-pressed=true]{background:var(--ind);color:#fff}
 .bag{margin-top:auto;border-radius:18px;padding:14px;display:flex;align-items:center;gap:12px;color:#fff;background:linear-gradient(105deg,#b03fd6,#2566e8);box-shadow:0 14px 28px rgba(60,80,230,.28)}
 .bagw{position:fixed;z-index:6;right:32px;bottom:26px;width:min(400px,calc(100vw - 36px));animation:in .22s ease-out}.bagw.none{display:none}body:has(.bagw:not(.none)) .main{padding-bottom:124px}
-td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px 24px}.set h2{font-size:16px;margin:0 0 16px}.set .note{margin:10px 0 0}.set .sw+.sw,.set .note+.sw{margin-top:16px}.set .btns{margin-top:16px}
+td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px 24px}.set h2{font-size:16px;margin:0 0 16px}.set .note{margin:10px 0 0}.set .note~.sw{margin:16px 22px 0 0}.set .btns{margin-top:16px}
 .bag b{display:block;line-height:1.35}.bag small{font-size:12px;display:block;line-height:1.4;overflow-wrap:anywhere}.bag div{flex:1;min-width:0}.bag button,.bag a{font-weight:700;color:#fff;text-decoration:none;white-space:nowrap;padding:6px 2px}
 .tile{width:42px;height:42px;border-radius:12px;background:#fff;color:#4a1fd6;display:grid;place-items:center;flex:none}.tile svg{width:22px;height:22px}
 .main{background:var(--main);padding:28px max(32px,(100% - 1360px)/2) 32px;overflow-y:auto;min-width:0}
@@ -110,6 +113,9 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .say{font-weight:600;margin:0 0 8px}
 .sw{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500}.sw i{width:34px;height:20px;border-radius:20px;background:var(--track);position:relative;transition:background .15s}.sw i::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
 .sw[aria-checked=true] i{background:var(--ind)}.sw[aria-checked=true] i::after{left:17px}
+.lead{margin:0 0 18px;max-width:64ch;color:var(--sub)}.sks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:18px;align-items:start}.sk{padding:18px 20px}.sk .hd{margin:0 0 6px}.sk.no{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}.chip{border-radius:999px;background:var(--chip);padding:6px 13px;font-size:13px;font-weight:500}.chip:hover{background:var(--track)}.chip[aria-pressed=true]{background:var(--ind);color:#fff}
+.more>summary{cursor:pointer;width:max-content;margin-top:10px;font-size:13px;font-weight:500}.more .btns{margin-top:10px}details.li{display:block}details.li>summary{cursor:pointer;display:flex;gap:14px;align-items:baseline;list-style:none}details.li>summary b{flex:none}details.li>summary .clip{flex:1;min-width:0}details.li .btns{margin-top:12px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btns a,.btns button,.btn{border-radius:999px;background:var(--chip);padding:6px 13px;font-size:13px;font-weight:500;text-decoration:none}.btns a:hover,.btn:hover{background:var(--track)}.btns [aria-pressed=true]{background:var(--ind);color:#fff}
 .li{margin-bottom:12px;flex-wrap:wrap}.li .m{flex:1 1 200px;min-width:0}.li b{font-weight:600}
 .card{background:var(--card);border-radius:18px;padding:14px 18px;box-shadow:var(--sh);min-width:0}
@@ -153,7 +159,7 @@ table{border-collapse:collapse;width:100%}td{padding:8px 10px 8px 0;vertical-ali
 .sts{display:flex;align-items:center;margin:auto 0}.ar{flex:none;width:22px;height:2px;background:var(--track);position:relative;align-self:center}.ar::after{content:"";position:absolute;right:0;top:-4px;border:5px solid transparent;border-left-color:var(--track);border-right:0}
 .stp{position:relative;flex:none;width:122px;min-height:54px;border-radius:14px;padding:8px 11px;text-align:left;background:var(--pill);line-height:1.35;animation:in .25s ease-out backwards}.stp b{display:block;font-size:13px;font-weight:600}.stp small{font-size:11.5px}
 .stp.done{background:#e3f5ec;color:#0b5c3b}.stp.doing{background:#2f6be4;color:#fff}.stp.wait{background:#b45a06;color:#fff}.stp.block{background:#d3152c;color:#fff}.stp.skip{background:none;box-shadow:inset 0 0 0 1.5px var(--track)}
-.stp.nx::before{content:"下一步";position:absolute;top:-10px;left:10px;background:var(--ind);color:#fff;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px}.stp.nx{outline:2px solid var(--ind);outline-offset:2px}.stp[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.stp.nx::before{content:"«下一步»";position:absolute;top:-10px;left:10px;background:var(--ind);color:#fff;font-size:10.5px;font-weight:600;border-radius:9px;padding:1px 8px}.stp.nx{outline:2px solid var(--ind);outline-offset:2px}.stp[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
 .par{display:grid;gap:14px;border:solid var(--sub);border-width:0 3px;border-radius:4px;padding:10px 0}.par>div{display:flex;align-items:center}.par>div::after{content:"";flex:1;min-width:14px;height:2px;background:var(--track)}
 .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:12px}.strip a{background:var(--card);border-radius:16px;padding:12px 14px;text-decoration:none;box-shadow:var(--sh)}.strip a.cur{box-shadow:0 0 0 2px var(--ind)}.strip b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.strip .bar{margin-top:8px}
 .hero{border-radius:22px;padding:20px 22px}.hero .bar{background:rgba(255,255,255,.28)}.hero .bar i{background:#fff}.hero h2{font-size:18px;margin:0;line-height:1.4}
@@ -196,6 +202,7 @@ I = {k: f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
     "projects": '<path d="M3.500 6.500a1 1 0 0 1 1-1h4.800l2 2.500h8.200a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>',
     "tasks": '<path d="M10 6h11M10 12h11M10 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
     "people": '<circle cx="9" cy="8" r="3.300"/><path d="M3 19.500c0-7 12-7 12 0M15.500 5a3.200 3.200 0 0 1 0 6.100M18 14.300c2 .9 3 2.700 3 5.200"/>',
+    "skills": '<path d="M10 4.500a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v3.500h-1.500a2 2 0 0 0 0 4H19V19a1 1 0 0 1-1 1h-3.500v-1.500a2 2 0 0 0-4 0V20H6a1 1 0 0 1-1-1v-4H3.800a2 2 0 0 1 0-4H5V7a1 1 0 0 1 1-1h4z"/>',
     "usage": '<path d="M4 20h16M6.500 16v-4M12 16V5M17.500 16V9"/>',
     "log": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
     "set": '<path fill="currentColor" fill-rule="evenodd" stroke-width="1.4" d="M10.31 5.21L10.58 2.51L13.42 2.51L13.69 5.21L15.61 6.00L17.71 4.28L19.72 6.29L18.00 8.39L18.79 10.31L21.49 10.58L21.49 13.42L18.79 13.69L18.00 15.61L19.72 17.71L17.71 19.72L15.61 18.00L13.69 18.79L13.42 21.49L10.58 21.49L10.31 18.79L8.39 18.00L6.29 19.72L4.28 17.71L6.00 15.61L5.21 13.69L2.51 13.42L2.51 10.58L5.21 10.31L6.00 8.39L4.28 6.29L6.29 4.28L8.39 6.00ZM15.2 12a3.2 3.2 0 1 0-6.4 0 3.2 3.2 0 0 0 6.4 0z"/>',
@@ -218,15 +225,15 @@ I = {k: f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
 }.items()}
 HUE = {"game": "#d63377", "research": "#2f5fb0", "software": "#0e8a5f", "media": "#d3152c", "life": "#cf4a12", "tools": "#5a35d6"}
 MORE = ("#0f7c8a", "#8a3ffc", "#b0530a", "#3f7d20", "#9b2c5e", "#44546a")  # 别的部门按顺序拿
-VIEWS = {"home": "总览", "asks": "待办", "projects": "项目", "people": "人事", "usage": "用量", "log": "记录", "set": "设置"}
+VIEWS = Words({"home": "总览", "asks": "待办", "projects": "项目", "people": "人事", "skills": "插件", "usage": "用量", "log": "记录", "set": "设置"})
 # 项目按「要不要你管」分组，不按内部状态
-GROUPS = {"you": ("等你", "amber"), "bad": ("有严重问题", "red"), "go": ("在推进", "blue"), "stale": ("停着没动", ""), "plan": ("还没开工", ""), "live": ("上线了，没事", "green"), "off": ("做完和暂停", "")}
-WEEK = "一二三四五六日"
+GROUPS = Words({"you": ("等你", "amber"), "bad": ("有严重问题", "red"), "go": ("在推进", "blue"), "stale": ("停着没动", ""), "plan": ("还没开工", ""), "live": ("上线了，没事", "green"), "off": ("做完和暂停", "")})
+WEEK = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
 
-def link(x, text="看来源"):
+def link(x, text=None):
     """路径、网址变成能点的链接；不是链接的返回空。"""
-    x = str(x or "")
+    x, text = str(x or ""), text or _("看来源")
     if re.match(r"^(https?|claude)://", x):
         return f'<a href="{E(x)}">{text}</a>'
     p = Path(x).expanduser()
@@ -254,8 +261,13 @@ def say(key, text, label, cls="", attr=""):
 
 def said(s, p, d):
     """用户在看板 app 上对这一步说过的话（最近一次）。"""
-    step = f'{d.get("ver", "")}「{d.get("next", "")}」'
-    return next((m for m in reversed(s["inbox"]) if m["project"] == p["id"] and m["state"] != "dropped" and (step in m["text"] if m["key"][0] == "S" else not d.get("flow"))), None)
+    hit = lambda m: d.get("ver", "") in m["text"] and f"{d.get('next', '')}" in m["text"]
+    return next((m for m in reversed(s["inbox"]) if m["project"] == p["id"] and m["state"] != "dropped" and (hit(m) if m["key"][0] == "S" else not d.get("flow"))), None)
+
+
+def reply(m):
+    """用户那句话里，冒号后面的答复。"""
+    return re.split("：|: ", m["text"])[-1]
 
 
 def view(s, y, p):
@@ -266,21 +278,21 @@ def view(s, y, p):
     p0 = (d.get("bugs") or {}).get("P0", 0)
     step = re.sub(r"^G\d+\.T\d+\s*", "", (d.get("next") or "").replace("`", ""))
     asks = [k for _, _, k in co.todo_list(s) if k["project"] == p["id"] and k["kind"] != "info"]
-    quiet = "没有进度记录" if idle is None else f"{idle} 天没动"
+    quiet = _("没有进度记录") if idle is None else _("{} 天没动", idle)
     if st in ("done", "paused", "archived"):
         g, why = "off", co.P_STATES[st]
     elif asks or d.get("next_s") == "wait" and not said(s, p, d):
-        g, why = "you", f"等你确认「{step}」" if d.get("next_s") == "wait" and not said(s, p, d) else asks[0]["title"]
+        g, why = "you", _("等你确认「{}」", step) if d.get("next_s") == "wait" and not said(s, p, d) else asks[0]["title"]
     elif p0:
-        g, why = "bad", f"{p0} 个严重问题没修"
+        g, why = "bad", _("{} 个严重问题没修", p0)
     elif st in ("idea", "check", "ready"):
         g, why = "plan", co.P_STATES[st]
     elif d.get("next_s") == "wait":
-        g, why = "go", f"「{step}」你答复了，等负责人接着做"
+        g, why = "go", _("「{}」你答复了，等负责人接着做", step)
     elif step and idle is not None and idle <= 14 or st == "active" and idle is not None and idle <= 14:
-        g, why = "go", "今天动过" if not idle else f"{idle} 天前动过"
+        g, why = "go", _("今天动过") if not idle else _("{} 天前动过", idle)
     elif st == "live":
-        g, why = "live", "没有要处理的"
+        g, why = "live", _("没有要处理的")
     else:
         g, why = "stale", quiet
     a = d.get("steps") or {}
@@ -291,16 +303,16 @@ def view(s, y, p):
 
 def ask_card(s, n, row):
     score, why, k = row
-    opts = k["options"] or (["办好了"] if k["kind"] in ("self", "confirm") else [])
-    o = "".join(say(k["id"], f'{k["id"]} 选 {i}：{x}' if k["options"] else f'{k["id"]}：{x}', x + ("（建议）" if x == k["best"] else ""), "best" if x == k["best"] else "")
+    opts = k["options"] or ([_("办好了")] if k["kind"] in ("self", "confirm") else [])
+    o = "".join(say(k["id"], _("{} 选 {}：{}", k["id"], i, x) if k["options"] else _("{}：{}", k["id"], x), x + (_("（建议）") if x == k["best"] else ""), "best" if x == k["best"] else "")
                 for i, x in enumerate(opts, 1))
-    why = "，".join(x for x in why.split("，") if x and x != "马上")
-    lab = "" if k["due"] else "今天就要" if score >= 100 else "这几天" if score >= 40 else "不急"  # 有截止日期就只说日期
+    why = _("，").join(x for x in why.split(_("，")) if x and x != _("马上"))
+    lab = "" if k["due"] else _("今天就要") if score >= 100 else _("这几天") if score >= 40 else _("不急")  # 有截止日期就只说日期
     p = s["projects"].get(k["project"], {}).get("name", "")
-    go = f'<a href="{E(k["link"])}">去看看</a>' if k["link"] else link(k["source"]) or (E(k["source"]) if k.get("lead") else "")
+    go = f'<a href="{E(k["link"])}">{_("去看看")}</a>' if k["link"] else link(k["source"]) or (E(k["source"]) if k.get("lead") else "")
     return (f'<article class="ask {f"g{n % 3}" if score >= 40 else "plain"}"><div class="t"><span class="tile">{I.get(k["kind"], I["choice"])}</span><div><b>{E(k["title"])}</b>'
             + (f"<small>{E(p)}</small>" if p else "") + "</div></div>" + (f'<div class="opts">{o}</div>' if o else "")
-            + f'<div class="f"><span>{E("，".join(x for x in (lab, why) if x))}</span><span>{go}</span></div></article>')
+            + f'<div class="f"><span>{E(up(_("，").join(x for x in (lab, why) if x)))}</span><span>{go}</span></div></article>')
 
 
 def waiting(s, y):
@@ -311,58 +323,60 @@ def waiting(s, y):
 def forecast(plan):
     """照现在的速度，重置前会用到多少。返回 (一句话, 画图用的数)。"""
     if "used" not in plan:
-        return "还没查过用量", None
+        return _("还没查过用量"), None
     a, z, n = co.parse_ts(plan["week_start"]), co.parse_ts(plan["resets"]), co.parse_ts(plan["t"])
     h, u, cap = (n - a).total_seconds() / 3600, plan["used"], plan["cap"]
     d = {"start": plan["week_start"], "h": h, "used": u, "cap": cap, "end": None}
-    when = lambda t: f"周{WEEK[t.weekday()]} {t.hour} 点"
+    when = lambda t: _("{} {} 点", _(WEEK[t.weekday()]), t.hour)
     if co.now() >= z:
-        return "这一周已经重置，等下一次查用量", None
+        return _("这一周已经重置，等下一次查用量"), None
     if u >= cap:
-        return f"到停线了，Claude 停工到{when(z)}重置，ChatGPT 的活照做", d
+        return _("到停线了，Claude 停工到{}重置，ChatGPT 的活照做", when(z)), d
     if h < 12:
-        return f"刚重置，还看不出快慢。{when(z)}再重置", d
+        return _("刚重置，还看不出快慢。{}再重置", when(z)), d
     d["end"] = u / h * 168
     if d["end"] <= cap:
-        return f"照现在的速度，{when(z)}重置时用到约 {d['end']:.0f}%，够用", d
+        return _("照现在的速度，{}重置时用到约 {:.0f}%，够用", when(z), d['end']), d
     hit = a + dt.timedelta(hours=cap / (u / h))
-    return f"照现在的速度，{when(hit)}就会碰到停线", d
+    return _("照现在的速度，{}就会碰到停线", when(hit)), d
 
 
 def bag(s):
     """点过的选项攒在这里，选了才浮出来。"""
     boss = s["org"]["partner"].get("session")
     return (f'<div class="bagw none" role="status"><div class="bag"><span class="tile">{I["send"]}</span><div><b id="bagt"></b><small id="bags"></small></div>'
-            f'<button type="button" id="copy" hidden>复制</button>{f"""<a id="go" href="{chat_url(boss)}">去对话</a>""" if boss else """<span id="go"></span>"""}</div></div>')
+            f'<button type="button" id="copy" hidden>{_("复制")}</button>{f"""<a id="go" href="{chat_url(boss)}">{_("去对话")}</a>""" if boss else """<span id="go"></span>"""}</div></div>')
 
 
 def stale(plan):
-    return f'这是 {E(plan["t"][5:])} 查的，合伙人下次醒来会更新。' if "used" in plan and plan["mode"] == "unknown" else ""
+    return _("这是 {} 查的，合伙人下次醒来会更新。", E(plan["t"][5:])) if "used" in plan and plan["mode"] == "unknown" else ""
 
 
 def settings(s, plan):
     c = s["config"]
     if "used" in plan:
         u, cap = min(plan["used"], 100), plan["cap"]
-        use = (f'<div class="ends"><span><small>已用</small>{u:g}%</span><span><small>停线</small><output id="capv">{cap}</output>%</span></div>'
+        use = (f'<div class="ends"><span><small>{_("已用")}</small>{u:g}%</span><span><small>{up(_("停线"))}</small><output id="capv">{cap}</output>%</span></div>'
                f'<div class="sl"><i></i><i class="f" style="width:{u:g}%"></i><b style="left:{u:g}%"></b>'
-               f'<input id="cap" type="range" min="0" max="100" step="5" value="{cap}" data-now="{cap}" aria-label="停线"></div>'
-               f'<div class="note">公司用到停线就停，剩下的留给你。拖右边的圆点可以改。{stale(plan)}</div>')
+               f'<input id="cap" type="range" min="0" max="100" step="5" value="{cap}" data-now="{cap}" aria-label="{_("停线")}"></div>'
+               f'<div class="note">{_("公司用到停线就停，剩下的留给你。拖右边的圆点可以改。")}{stale(plan)}</div>')
     else:
-        use = '<div class="note">还没查过用量</div>'
+        use = f'<div class="note">{_("还没查过用量")}</div>'
     auto = [p for p in s["projects"].values() if p["auto"]]
-    tell = "公司有额度就自己接着做，遇到要你定的才停。" + ("" if auto else "还要给想放手的项目打开「自动跑」，它才有活干。")
+    tell = _("公司有额度就自己接着做，遇到要你定的才停。") + ("" if auto else _("还要给想放手的项目打开「自动跑」，它才有活干。"))
     if c["autopilot"]:
-        tell += f"上次值班 {s['last_tick'][5:]}。" if s["last_tick"] else "还没设定时叫醒，要去对话里说一声才会自己动。"
+        tell += _("上次值班 {}。", s['last_tick'][5:]) if s["last_tick"] else _("还没设定时叫醒，要去对话里说一声才会自己动。")
     sw = lambda k, on, a, b, text: (f'<button type="button" class="sw" role="switch" aria-checked="{"true" if on else "false"}" data-k="{E(k)}" '
                                     f'data-on="{E(a)}" data-off="{E(b)}"><i></i>{E(text)}</button>')
-    looks = "".join(f'<button type="button" data-look="{k}" aria-pressed="false">{v}</button>' for k, v in {"": "跟随系统", "light": "浅色", "dark": "深色"}.items())
+    looks = "".join(f'<button type="button" data-look="{k}" aria-pressed="false">{v}</button>' for k, v in {"": _("跟随系统"), "light": _("浅色"), "dark": _("深色")}.items())
+    tongue = "".join(f'<button type="button" data-say="{E(_("语言换成 {}", v))}" data-k="lang" data-cur="{"1" if k == lang.now else ""}" aria-pressed="false">{E(v)}</button>' for k, v in langs().items())
     return ('<div class="set">'
-            f'<div class="card"><h2>每周额度</h2>{use}</div>'
-            f'<div class="card"><h2>自动运行</h2>{sw("auto", c["autopilot"], "打开自动运行", "关掉自动运行", "自动运行")}<div class="note">{E(tell)}</div>'
-            + "".join(sw("P-" + p["id"], True, f'「{p["name"]}」打开自动运行', f'「{p["name"]}」关掉自动运行', p["name"]) for p in auto)
-            + '<div class="btns"><button type="button" data-go="projects">去挑项目</button></div></div>'
-            f'<div class="card"><h2>外观</h2><div class="pills" id="looks">{looks}</div></div></div>')
+            f'<div class="card"><h2>{_("每周额度")}</h2>{use}</div>'
+            f'<div class="card"><h2>{up(_("自动运行"))}</h2>{sw("auto", c["autopilot"], _("打开自动运行"), _("关掉自动运行"), up(_("自动运行")))}<div class="note">{E(tell)}</div>'
+            + "".join(sw("P-" + p["id"], True, _("「{}」打开自动运行", p["name"]), _("「{}」关掉自动运行", p["name"]), p["name"]) for p in auto)
+            + f'<div class="btns"><button type="button" data-go="projects">{_("去挑项目")}</button></div></div>'
+            f'<div class="card"><h2>{_("外观")}</h2><div class="pills" id="looks">{looks}</div></div>'
+            f'<div class="card"><h2>{up(_("语言"))}</h2><div class="pills" id="langs">{tongue}</div><div class="note">{_("看板、命令、公司的规矩和写给用户的话都跟着换。以前的记录还是原来的语言。")}</div></div></div>')
 
 
 def home(s, V, act, wait, tip):
@@ -370,23 +384,23 @@ def home(s, V, act, wait, tip):
     for d in depts(s):
         g = [V[p["id"]]["g"] for p in s["projects"].values() if p["dept"] == d["id"]]
         k = next((k for k in ("you", "bad", "go", "stale", "plan", "live") if k in g), None)
-        txt = {"you": "个等你", "bad": "个有问题", "go": "个在推进", "stale": "个停着没动", "plan": "个没开工", "live": "个已上线"}
+        txt = {"you": _("个等你"), "bad": _("个有问题"), "go": _("个在推进"), "stale": _("个停着没动"), "plan": _("个没开工"), "live": _("个已上线")}
         ds += (f'<button type="button" data-only="{E(d["id"])}" data-g="{k or ""}">{ico(d["id"], d["name"])}<b>{E(d["name"])}</b>'
-               f'<small>{f"{g.count(k)} {txt[k]}" if k else "没有项目"}</small></button>')
-    feat = "".join(ask_card(s, n, r) for n, r in enumerate(act[:3])) or '<div class="card">都处理完了，没有等你的事</div>'
+               f'<small>{f"{g.count(k)} {txt[k]}" if k else _("没有项目")}</small></button>')
+    feat = "".join(ask_card(s, n, r) for n, r in enumerate(act[:3])) or f'<div class="card">{_("都处理完了，没有等你的事")}</div>'
     look = sorted((p for p in s["projects"].values() if V[p["id"]]["g"] in ("bad", "go")), key=lambda p: (V[p["id"]]["g"] != "bad", V[p["id"]]["idle"]))[:4]
     rows = ""
     for p in look:
         v, sid = V[p["id"]], s["org"].get(p["id"], {}).get("session")
         rows += (f'<div>{ico(p["dept"], p["name"])}<div class="m"><b title="{E(p["name"])}"><a href="#p/{E(p["id"])}">{E(p["name"])}</a></b><small title="{E(v["next"])}">{E(v["why"] if v["g"] == "bad" else v["next"])}</small></div>'
-                 + (f'<a class="btn" href="{chat_url(sid)}">去对话</a>' if sid else "") + "</div>")
+                 + (f'<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>' if sid else "") + "</div>")
     boss = s["org"]["partner"].get("session")
-    ppl = (f'<a href="{chat_url(boss)}">合伙人</a>' if boss else "") + "".join(f'<a href="{chat_url(n["session"])}">{E(lead(s, n))}</a>' for n in s["org"].values() if n["level"] == "project" and n.get("session") and n["status"] != "left")
+    ppl = (f'<a href="{chat_url(boss)}">{_("合伙人")}</a>' if boss else "") + "".join(f'<a href="{chat_url(n["session"])}">{E(lead(s, n))}</a>' for n in s["org"].values() if n["level"] == "project" and n.get("session") and n["status"] != "left")
     n = len(act) + len(wait)
-    return (f'<div class="depts">{ds}</div><div class="hd"><h2>先处理这几件</h2><button type="button" data-go="asks">全部 {n} 件</button></div><div class="feat">{feat}</div>'
-            f'<div class="half"><div><div class="hd"><h2>项目动态 🔥</h2><button type="button" data-go="projects">全部项目</button></div><div class="hot">{rows or "最近没有项目在动"}</div></div>'
-            f'<div><div class="hd"><h2>本周额度</h2><button type="button" data-go="usage">看用量</button></div><p class="say">{E(tip)}</p><div class="chart"></div></div></div>'
-            + (f'<div class="hd"><h2>找人聊</h2><button type="button" data-go="people">全部人事</button></div><div class="btns">{ppl}</div>' if ppl else ""))
+    return (f'<div class="depts">{ds}</div><div class="hd"><h2>{_("先处理这几件")}</h2><button type="button" data-go="asks">{_("全部 {} 件", n)}</button></div><div class="feat">{feat}</div>'
+            f'<div class="half"><div><div class="hd"><h2>{_("项目动态")} 🔥</h2><button type="button" data-go="projects">{_("全部项目")}</button></div><div class="hot">{rows or _("最近没有项目在动")}</div></div>'
+            f'<div><div class="hd"><h2>{_("本周额度")}</h2><button type="button" data-go="usage">{_("看用量")}</button></div><p class="say">{E(tip)}</p><div class="chart"></div></div></div>'
+            + (f'<div class="hd"><h2>{_("找人聊")}</h2><button type="button" data-go="people">{_("全部人事")}</button></div><div class="btns">{ppl}</div>' if ppl else ""))
 
 
 def lead(s, n):
@@ -397,20 +411,20 @@ def asks(s, act, wait, info, sent=()):
     hot, cool = [r for r in act if r[0] >= 40], [r for r in act if r[0] < 40]
     out = f'<div class="feat">{"".join(ask_card(s, n, r) for n, r in enumerate(hot))}</div>' if hot else ""
     if wait:
-        out += "<h3>项目走到一步，等你点头</h3>"
+        out += f"<h3>{_('项目走到一步，等你点头')}</h3>"
         for p, d in wait:
-            key, t = "S-" + p["id"], f'{p["name"]} {d.get("ver", "")}「{d.get("next", "")}」'
+            key, t = "S-" + p["id"], _("{} {}「{}」", p["name"], d.get("ver", ""), d.get("next", ""))
             out += (f'<div class="li">{ico(p["dept"], p["name"])}<div class="m"><b><a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a></b><div class="small">{E(d.get("next", ""))}</div></div><div class="btns">'
-                    + say(key, t + "：可以，往下走", "可以，往下走") + say(key, t + "：要改", "要改")
-                    + link(d.get("link"), "看详情") + "</div></div>")
+                    + say(key, t + _("：可以，往下走"), _("可以，往下走")) + say(key, t + _("：要改"), _("要改"))
+                    + link(d.get("link"), _("看详情")) + "</div></div>")
     if cool:
-        out += f'<h3>不急的</h3><div class="feat">{"".join(ask_card(s, n, r) for n, r in enumerate(cool))}</div>'
+        out += f'<h3>{_("不急的")}</h3><div class="feat">{"".join(ask_card(s, n, r) for n, r in enumerate(cool))}</div>'
     if sent:
-        out += "<h3>你答复过的，等负责人接着做</h3>" + "".join(
-            f'<div class="li">{ico(p["dept"], p["name"])}<div class="m"><b><a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a></b><div class="small">{E(said(s, p, d)["text"].split("：")[-1])}，{E(said(s, p, d)["t"][5:])}</div></div></div>' for p, d in sent)
+        out += f"<h3>{_('你答复过的，等负责人接着做')}</h3>" + "".join(
+            f'<div class="li">{ico(p["dept"], p["name"])}<div class="m"><b><a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a></b><div class="small">{E(reply(said(s, p, d)))}{_("，")}{E(said(s, p, d)["t"][5:])}</div></div></div>' for p, d in sent)
     if info:
-        out += "<h3>告诉你一声</h3>" + "".join(f'<div class="li"><div class="m">{E(k["title"])}</div>{link(k["source"])}</div>' for _, _, k in info)
-    return out or '<div class="card">都处理完了，没有等你的事</div>'
+        out += f"<h3>{_('告诉你一声')}</h3>" + "".join(f'<div class="li"><div class="m">{E(k["title"])}</div>{link(k["source"])}</div>' for _, _, k in info)
+    return out or f'<div class="card">{_("都处理完了，没有等你的事")}</div>'
 
 
 def project(s, p, v):
@@ -418,37 +432,37 @@ def project(s, p, v):
     doing = [t["title"] for t in s["tasks"].values() if t["project"] == p["id"] and t["state"] == "doing"]
     name, on = p["name"], p["auto"]
     auto = "" if v["g"] == "off" else (f'<button type="button" class="sw" role="switch" aria-checked="{"true" if on else "false"}" data-k="P-{E(p["id"])}" '
-                                       f'data-on="「{E(name)}」打开自动运行" data-off="「{E(name)}」关掉自动运行"><i></i>自动跑</button>')
+                                       f'data-on="{_("「{}」打开自动运行", E(name))}" data-off="{_("「{}」关掉自动运行", E(name))}"><i></i>{_("自动跑")}</button>')
     return (f'<div class="card p" data-g="{v["g"]}" data-dept="{E(p["dept"])}" data-text="{E(" ".join((name, p["id"], v["next"], p["note"], p["goal"])).lower())}">'
-            f'<button type="button" class="pinb" data-pin="{E(p["id"])}" aria-pressed="false" aria-label="置顶 {E(name)}" title="置顶">{I["pin"]}</button>'
+            f'<button type="button" class="pinb" data-pin="{E(p["id"])}" aria-pressed="false" aria-label="{_("置顶 {}", E(name))}" title="{_("置顶")}">{I["pin"]}</button>'
             f'<div class="h">{ico(p["dept"], name)}<div><b title="{E(name)}"><a href="#p/{E(p["id"])}">{E(name)}</a></b><span class="st"><i class="dot {GROUPS[v["g"]][1]}"></i><span class="clip">{E(v["why"])}</span></span></div></div>'
-            + (f'<div class="clip" title="{E(v["next"])}">{"正在做：" + E(doing[0]) if doing else E(v["next"])}</div>' if doing or v["next"] not in ("", name) else "")
-            + (f'<div class="bar" role="img" aria-label="进度 {v["pct"]:.0f}%" title="进度 {v["pct"]:.0f}%"><i style="width:{v["pct"]:.0f}%"></i></div>' if v["pct"] is not None and v["g"] != "live" else "")
-            + f'<div class="foot">{auto or "<span></span>"}{f"""<a class="btn" href="{chat_url(sid)}">去对话</a>""" if sid else ""}</div></div>')
+            + (f'<div class="clip" title="{E(v["next"])}">{_("正在做：") + E(doing[0]) if doing else E(v["next"])}</div>' if doing or v["next"] not in ("", name) else "")
+            + (f'<div class="bar" role="img" aria-label="{_("进度 {:.0f}%", v["pct"])}" title="{_("进度 {:.0f}%", v["pct"])}"><i style="width:{v["pct"]:.0f}%"></i></div>' if v["pct"] is not None and v["g"] != "live" else "")
+            + f'<div class="foot">{auto or "<span></span>"}{f"""<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>""" if sid else ""}</div></div>')
 
 
 def projects(s, V):
     pick = lambda k, d: f'<div class="pills" data-f="{k}">' + "".join(f'<button type="button" data-v="{E(v)}" aria-pressed="false">{E(n)}</button>' for v, n in d.items()) + "</div>"
-    out = (f'<div class="seek" id="seek"><label class="find">{I["find"]}<input id="q" type="search" placeholder="搜项目名或进度" aria-label="搜索项目" aria-controls="pop" autocomplete="off"></label><div id="picked"></div>'
-           f'<div class="pop" id="pop" hidden><div class="lab">部门</div>{pick("d", {"": "全部", **{d["id"]: d["name"] for d in depts(s)}})}'
-           f'<div class="lab">情况</div>{pick("g", {"": "全部", **{k: v[0] for k, v in GROUPS.items()}})}</div></div>')
+    out = (f'<div class="seek" id="seek"><label class="find">{I["find"]}<input id="q" type="search" placeholder="{_("搜项目名或进度")}" aria-label="{_("搜索项目")}" aria-controls="pop" autocomplete="off"></label><div id="picked"></div>'
+           f'<div class="pop" id="pop" hidden><div class="lab">{_("部门")}</div>{pick("d", {"": _("全部"), **{d["id"]: d["name"] for d in depts(s)}})}'
+           f'<div class="lab">{_("情况")}</div>{pick("g", {"": _("全部"), **{k: v[0] for k, v in GROUPS.items()}})}</div></div>')
     cols = ""
     for g, (name, c) in GROUPS.items():
         if g == "bad":
             continue  # 有严重问题的排在「在推进」最前面，不单占一列
         ps = sorted((p for p in s["projects"].values() if V[p["id"]]["g"] in ((g, "bad") if g == "go" else (g,))), key=lambda p: (V[p["id"]]["g"] != "bad", V[p["id"]]["idle"], p["name"]))
         if ps:
-            fold = f'<button type="button" class="fold" aria-expanded="false" aria-label="{name}，点开看">' if g == "off" else ""
+            fold = f'<button type="button" class="fold" aria-expanded="false" aria-label="{name}{_("，点开看")}">' if g == "off" else ""
             cols += (f'<section class="dp{" shut" if fold else ""}" data-g="{g}">{fold}<h3><i class="dot {c}"></i>{name} <span>{len(ps)}</span></h3>{"</button>" if fold else ""}'
                      f'<div class="grid">{"".join(project(s, p, V[p["id"]]) for p in ps)}</div></section>')
     out += f'<div class="cols">{cols}</div>'
-    return out + '<div class="card" id="none" hidden>没有对得上的项目，换个词，或去掉筛选</div>'
+    return out + f'<div class="card" id="none" hidden>{_("没有对得上的项目，换个词，或去掉筛选")}</div>'
 
 
 def org_data(s, V):
     """人事树：合伙人往下。解散的、暂停的项目不画。"""
     skip = {p["id"] for p in s["projects"].values() if V[p["id"]]["g"] == "off"}
-    role = {"partner": "管所有部门和项目", "dept": "部门", "project": "项目负责人", "team": "团队", "staff": "组员"}
+    role = {"partner": _("管所有部门和项目"), "dept": _("部门"), "project": _("项目负责人"), "team": _("团队"), "staff": _("组员")}
     out, brief = {}, lambda n: "" if n.get("brief", "") in ("", "x") or n.get("brief", "").startswith("已有的") else n["brief"]
     for n in s["org"].values():
         if n["level"] == "user" or n["status"] == "left" or any(i in skip for i in [n["id"], *co.ancestors(s, n["id"])]):
@@ -456,9 +470,9 @@ def org_data(s, V):
         p, up = s["projects"].get(n["id"]), [n["id"], *co.ancestors(s, n["id"])]
         out[n["id"]] = {"n": p["name"] if p else n["name"], "r": role[n["level"]], "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
                         "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), "")}
-    out["x"] = {"n": "外面请的帮手", "r": "别家的 AI", "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
-    for k, (n, b) in {"codex": ("ChatGPT", "独立审查、写检查程序；Claude 到停线后接着做"), "gemini": ("Gemini", "查资料、读长文件；只有 App，要你贴一下或允许操作电脑")}.items():
-        out["x-" + k] = {"n": n, "r": "能用" if s["workers"][k]["on"] else "停用中", "p": "x", "s": "", "b": b, "l": "x", "d": ""}
+    out["x"] = {"n": _("外面请的帮手"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
+    for k, (n, b) in {"codex": ("ChatGPT", _("独立审查、写检查程序；Claude 到停线后接着做")), "gemini": ("Gemini", _("查资料、读长文件；只有 App，要你贴一下或允许操作电脑"))}.items():
+        out["x-" + k] = {"n": n, "r": _("能用") if s["workers"][k]["on"] else _("停用中"), "p": "x", "s": "", "b": b, "l": "x", "d": ""}
     return out
 
 
@@ -470,38 +484,82 @@ def project_data(s, y, V, act):
     for p in s["projects"].values():
         d, v = y.get(p["src"], {}), V[p["id"]]
         ts = [t for t in s["tasks"].values() if t["project"] == p["id"] and not t.get("plan")]
-        flow = d.get("flow") or ([{"name": "公司派的活", "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": s["workers"][t.get("worker") or t["workers"][0]]["name"], "do": t["done_when"],
+        flow = d.get("flow") or ([{"name": _("公司派的活"), "steps": [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": s["workers"][t.get("worker") or t["workers"][0]]["name"], "do": t["done_when"],
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         cards = "".join(ask_card(s, n, r) for n, r in enumerate([r for r in act if r[2]["project"] == p["id"]]))
         out[p["id"]] = {"n": p["name"], "d": p["dept"], "dn": name.get(p["dept"], ""), "g": v["g"], "gn": GROUPS[v["g"]][0], "why": v["why"], "next": v["next"], "pct": v["pct"],
                         "note": p["note"], "goal": p["goal"] if p["goal"] != p["name"] else "", "auto": p["auto"], "s": s["org"].get(p["id"], {}).get("session") or "",
-                        "asks": cards, "ver": d.get("ver", ""), "wait": d.get("next", "") if d.get("next_s") == "wait" and v["g"] != "off" else "",
+                        "asks": cards, "skills": skill_box(s, p) if v["g"] != "off" else "", "ver": d.get("ver", ""), "wait": d.get("next", "") if d.get("next_s") == "wait" and v["g"] != "off" else "",
                         "flow": flow, "fb": d.get("fb", []), "ops": d.get("ops", [])}
         if x := said(s, p, d):
-            out[p["id"]]["said"] = [x["text"].split("：")[-1] if x["key"][0] == "S" else "要一份分步计划", x["t"][5:]]
+            out[p["id"]]["said"] = [reply(x) if x["key"][0] == "S" else _("要一份分步计划"), x["t"][5:]]
     return out
 
 
 def usage(s, plan, tip):
     auto = [p for p in s["projects"].values() if p["auto"]]
     W = sum(p["weight"] for p in auto) or 1
-    rows = "".join(f'<tr><td>{E(p["name"])}</td><td class="d">分到 {p["weight"] / W * 100:.0f}%</td><td class="d">这周用了 {co.spent(s, p["id"], plan.get("week_start") or "0") / 1e4:.0f} 万 token</td></tr>' for p in auto)
-    return (f'<div class="card"><p class="say">{E(tip)}</p><div class="small">{stale(plan)}</div><div class="chart big"></div><div class="btns" style="margin-top:12px"><button type="button" data-go="set">改停线</button></div></div><h3>额度分给谁</h3>'
-            + (f'<div class="card"><table>{rows}</table></div>' if rows else '<div class="card">还没有项目开「自动跑」，所以公司现在不会自己花额度。<div class="btns" style="margin-top:10px"><button type="button" data-go="projects">去挑项目</button></div></div>'))
+    used = lambda p: (lambda n: _("这周用了 {0:.0f} 万 token", n / 1e4, n / 1e3))(co.spent(s, p["id"], plan.get("week_start") or "0"))
+    rows = "".join(f'<tr><td>{E(p["name"])}</td><td class="d">{_("分到 {:.0f}%", p["weight"] / W * 100)}</td><td class="d">{used(p)}</td></tr>' for p in auto)
+    return (f'<div class="card"><p class="say">{E(tip)}</p><div class="small">{stale(plan)}</div><div class="chart big"></div><div class="btns" style="margin-top:12px"><button type="button" data-go="set">{_("改停线")}</button></div></div><h3>{_("额度分给谁")}</h3>'
+            + (f'<div class="card"><table>{rows}</table></div>' if rows else f'<div class="card">{_("还没有项目开「自动跑」，所以公司现在不会自己花额度。")}<div class="btns" style="margin-top:10px"><button type="button" data-go="projects">{_("去挑项目")}</button></div></div>'))
+
+
+def spots(s, name, at=None, small=False):
+    """能挂的地方：全公司、部门，再是项目。点了就进答复。"""
+    here = [("partner", _("全公司"))] + [(d["id"], d["name"]) for d in depts(s)]
+    if not small:
+        here += [(p["id"], p["name"]) for p in s["projects"].values() if p["state"] not in ("done", "paused", "archived")]
+    return "".join(say(f"K+{name}@{i}", _("skill {} 用到「{}」", name, n), n) for i, n in here if not (at or {}).get(i))
+
+
+def off_btn(s, k, i, label):
+    return say(f"K-{k['id']}@{i}", _("「{}」不再用 skill {}", co.spot_name(s, i), k["id"]), label, "chip")
+
+
+def skill_box(s, p):
+    """项目页里：做它要用的 skill。"""
+    ks = co.skills_for(s, p["id"])
+    more = "".join(say(f"K+{k['id']}@{p['id']}", _("skill {} 用到「{}」", k["id"], p["name"]), k["id"]) for k in s["skills"].values() if k["on"] and k not in ks)
+    if not ks and not more:
+        return ""
+    have = co.installed(s)
+    rows = "".join(f'<div class="li"><div class="m"><b>{E(k["id"])}</b><div class="small">{E(k["what"]) if k["id"] in have else _("这台电脑上找不到它了")}</div></div><div class="btns">{off_btn(s, k, p["id"], _("这个项目不用"))}</div></div>' for k in ks)
+    return (f'<div class="hd"><h2>{_("做它要用的 skill")}</h2><a class="small" href="#skills">{_("全部插件")}</a></div>{rows}'
+            + (f'<details class="more"><summary>{_("再加一个")}</summary><div class="btns">{more}</div></details>' if more else ""))
+
+
+def skills(s):
+    """插件页：公司会用哪些 skill，挂在哪，能换能停。"""
+    have, out = co.installed(s), ""
+    for k in sorted(s["skills"].values(), key=lambda k: (not k["on"], -k["n"])):
+        use, no = [i for i, v in k["at"].items() if v and i in s["org"]], [co.spot_name(s, i) for i, v in k["at"].items() if not v and i in s["org"]]
+        chips = "".join(off_btn(s, k, i, co.spot_name(s, i) + " ×") for i in use) or f'<span class="small">{up(_("现在没用在哪"))}</span>'
+        n = sum(1 for p in s["projects"].values() if p["state"] not in ("done", "paused", "archived") and k in co.skills_for(s, p["id"]))
+        tell = [_("{} 个项目带着它", n)] + ([_("派过 {} 次活", k["n"])] if k["n"] else []) + ([_("{}除外", _("、").join(no))] if no else [])
+        turn = say(f"K0:{k['id']}", _("全部停用 skill {}", k["id"]), _("全部停用")) if k["on"] else say(f"K1:{k['id']}", _("启用 skill {}", k["id"]), _("启用"))
+        out += (f'<div class="card sk{"" if k["on"] else " no"}"><div class="hd"><h2>{E(k["id"])}</h2><div class="btns">{turn}</div></div>'
+                f'<div>{E(k["what"]) if k["id"] in have else _("这台电脑上找不到它了，派活时会跳过")}</div>'
+                + (f'<div class="chips">{chips}</div><div class="small">{E(up(_("，").join(tell)))}</div><details class="more"><summary>{_("用到别处")}</summary><div class="btns">{spots(s, k["id"], k["at"])}</div></details>' if k["on"] else f'<div class="small">{_("停用中。挂在哪都还记着，启用就恢复")}</div>') + "</div>")
+    rest = "".join(f'<details class="li"><summary><b>{E(n)}</b><span class="small clip">{E(d)}</span></summary><div class="btns">{spots(s, n, small=True)}</div></details>' for n, (d, f) in have.items() if n not in s["skills"])
+    return (f'<p class="lead">{_("挂在部门上，部门里的项目都会带着它，以后新立的项目也自动带上。派活时会写进简报。")}</p>'
+            + (f'<div class="sks">{out}</div>' if out else f'<div class="card">{_("还没有挂上 skill。从下面挑一个，点开选用在哪。")}</div>')
+            + (f'<h3>{_("这台电脑上装着、还没用上的")}</h3>{rest}' if rest else ""))
 
 
 def records(s, ev):
-    st = lambda x: "用完作废" if not x["left"] else "过期作废" if co.now() > co.parse_ts(x["until"]) else "还没用"
+    st = lambda x: _("用完作废") if not x["left"] else _("过期作废") if co.now() > co.parse_ts(x["until"]) else _("还没用")
     g = sorted(s["grants"].values(), key=lambda x: x["id"], reverse=True)[:12]
-    a = "".join(f'<tr><td class="d">{E(x["t"][5:])}</td><td>{E(x["site"])}，{E("、".join(co.ONCE[k] for k in x["kinds"]))}<div class="small">你说的：{E(x["quote"])}</div></td><td class="d">{st(x)}</td></tr>' for x in g)
-    b = "".join(f'<tr><td>{E(x["site"])}</td><td class="small">你说的：{E(x["quote"])}</td></tr>' for x in s["sites"].values())
+    a = "".join(f'<tr><td class="d">{E(x["t"][5:])}</td><td>{E(x["site"])}{_("，")}{E(_("、").join(co.ONCE[k] for k in x["kinds"]))}<div class="small">{_("你说的：")}{E(x["quote"])}</div></td><td class="d">{st(x)}</td></tr>' for x in g)
+    b = "".join(f'<tr><td>{E(x["site"])}</td><td class="small">{_("你说的：")}{E(x["quote"])}</td></tr>' for x in s["sites"].values())
     r = "".join(f'<tr><td class="d">{E(e["t"][5:])}</td><td>{E(e["what"])}</td></tr>' for e in [e for e in ev if e.get("show") and "」验收：通过" not in e["what"]][:30])
     done = sorted((t for t in s["tasks"].values() if t["state"] == "done" and not t.get("plan")), key=lambda t: t.get("finished", ""), reverse=True)[:8]
-    fin = "".join(f'<tr><td class="d">{E(t.get("finished", "")[5:])}</td><td>{E(t["title"])}<div class="small">{E(t.get("evidence", ""))}</div></td><td class="d">{link(t.get("source"), "看结果")}</td></tr>' for t in done)
-    return ((f'<h3 style="margin-top:0">最近做完</h3><div class="card"><table>{fin}</table></div>' if fin else "")
-            + f'<h3{"" if fin else " style=margin-top:0"}>公司做了什么</h3><div class="card"><table>{r or "<tr><td>还没有</td></tr>"}</table></div>'
-            f'<h3>你给过的授权</h3><div class="two"><div class="card"><div class="lab">填个人信息，用一次就作废</div><table>{a or "<tr><td>没有给过</td></tr>"}</table></div>'
-            f'<div class="card"><div class="lab">可以直接用的已登录网站</div><table>{b or "<tr><td>没有给过</td></tr>"}</table></div></div>')
+    fin = "".join(f'<tr><td class="d">{E(t.get("finished", "")[5:])}</td><td>{E(t["title"])}<div class="small">{E(t.get("evidence", ""))}</div></td><td class="d">{link(t.get("source"), _("看结果"))}</td></tr>' for t in done)
+    no = lambda x: f"<tr><td>{x}</td></tr>"
+    return ((f'<h3 style="margin-top:0">{_("最近做完")}</h3><div class="card"><table>{fin}</table></div>' if fin else "")
+            + f'<h3{"" if fin else " style=margin-top:0"}>{_("公司做了什么")}</h3><div class="card"><table>{r or no(_("还没有"))}</table></div>'
+            f'<h3>{_("你给过的授权")}</h3><div class="two"><div class="card"><div class="lab">{_("填个人信息，用一次就作废")}</div><table>{a or no(_("没有给过"))}</table></div>'
+            f'<div class="card"><div class="lab">{_("可以直接用的已登录网站")}</div><table>{b or no(_("没有给过"))}</table></div></div>')
 
 
 JS = r"""
@@ -514,7 +572,7 @@ const APP=$('meta[name=app]').content,RE=mem.get('re')||{},keepers={};mem.set('r
 const post=async(u,d)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-Co':APP},body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw Error(j.msg);return j};
 const again=msg=>{const s={on:1,msg,y:$('.main').scrollTop,wy:scrollY};for(const k in keepers)s[k]=keepers[k]();mem.set('re',s);location.reload()};
 try{const t=localStorage.getItem('co.theme');if(t)root.dataset.theme=t}catch(e){}
-const H=new Date().getHours();$('#hey').textContent=(H<5?'晚上好':H<11?'早上好':H<13?'中午好':H<18?'下午好':'晚上好')+(ME&&'，'+ME);const OLD=$('#hi').textContent;
+const H=new Date().getHours();$('#hey').textContent=(H<5?'«晚上好»':H<11?'«早上好»':H<13?'«中午好»':H<18?'«下午好»':'«晚上好»')+(ME&&'«，»'+ME);const OLD=$('#hi').textContent;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),chatUrl=s=>'claude://claude.ai/epitaxy/'+encodeURIComponent(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ico=(d,n)=>`<span class="ico" style="background:${HUE[d]||(d==='boss'?'linear-gradient(135deg,#ff9a2e,#f0561f)':'#5b5a68')}">${d==='boss'?ICON.user:ICON[d]||esc((n||'')[0])}</span>`;
 // 换页，每页有自己的网址
@@ -522,14 +580,15 @@ let cur='home',at='';
 // 置顶的项目和侧边栏宽窄只记在这台电脑上
 const kept={get(k,d){try{return JSON.parse(localStorage.getItem('co.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('co.'+k,JSON.stringify(v))}catch(e){}}};
 let pins=kept.get('pins',[]);
-const mark=k=>{const a=[...PROJ[k].n],same=pins.filter(x=>x!==k&&[...PROJ[x].n][0]===a[0]).map(x=>[...PROJ[x].n]);return (same.length&&a.find((c,i)=>/[\p{L}\p{N}]/u.test(c)&&c!=='的'&&same.every(b=>b[i]!==c))||a.find(c=>/[\p{L}\p{N}]/u.test(c))||a[0]).toUpperCase()};
+// 小图标上的字：拼写文字取前两个词的首字母，中文取头一个和别人不一样的字
+const mark=k=>{if(/^\p{Script=Latin}/u.test(PROJ[k].n))return PROJ[k].n.match(/[\p{L}\p{N}]+/gu).slice(0,2).map(w=>w[0]).join('').toUpperCase();const a=[...PROJ[k].n],same=pins.filter(x=>x!==k&&[...PROJ[x].n][0]===a[0]).map(x=>[...PROJ[x].n]);return (same.length&&a.find((c,i)=>/[\p{L}\p{N}]/u.test(c)&&c!=='的'&&same.every(b=>b[i]!==c))||a.find(c=>/[\p{L}\p{N}]/u.test(c))||a[0]).toUpperCase()};
 function pinned(){pins=pins.filter(k=>PROJ[k]);document.body.classList.toggle('haspin',!!pins.length);
- $('#pins').innerHTML=pins.map(k=>{const p=PROJ[k],c={you:'amber',bad:'red'}[p.g];return `<div class="ri pin"><a href="#p/${encodeURIComponent(k)}" aria-current="${k===at}" aria-label="${esc(p.n)}${c?'，'+esc(p.gn):''}"><span class="ch" style="background:${HUE[p.d]||'#5b5a68'}">${esc(mark(k))}${c?`<i class="dot ${c}"></i>`:''}</span><span class="tx">${esc(p.n)}</span></a><button type="button" class="un" data-pin="${esc(k)}" aria-label="取消置顶 ${esc(p.n)}" title="取消置顶">${ICON.un}</button></div>`}).join('');
+ $('#pins').innerHTML=pins.map(k=>{const p=PROJ[k],c={you:'amber',bad:'red'}[p.g];return `<div class="ri pin"><a href="#p/${encodeURIComponent(k)}" aria-current="${k===at}" aria-label="${esc(p.n)}${c?`«，»${esc(p.gn)}`:''}"><span class="ch" style="background:${HUE[p.d]||'#5b5a68'}">${esc(mark(k))}${c?`<i class="dot ${c}"></i>`:''}</span><span class="tx">${esc(p.n)}</span></a><button type="button" class="un" data-pin="${esc(k)}" aria-label="«取消置顶 ${esc(p.n)}»" title="«取消置顶»">${ICON.un}</button></div>`}).join('');
  $$('.rail [data-go]').forEach(b=>b.setAttribute('aria-current',b.dataset.go===(cur==='p'?pins.includes(at)?'':'projects':cur)));
- $$('.pinb').forEach(b=>{const o=pins.includes(b.dataset.pin);press(b,o);b.title=o?'取消置顶':'置顶'});
- const b=$('#pinit'),o=pins.includes(at);b.hidden=!at;b.dataset.pin=at;press(b,o);$('span',b).textContent=o?'已置顶':'置顶'}
+ $$('.pinb').forEach(b=>{const o=pins.includes(b.dataset.pin);press(b,o);b.title=o?'«取消置顶»':'«置顶»'});
+ const b=$('#pinit'),o=pins.includes(at);b.hidden=!at;b.dataset.pin=at;press(b,o);$('span',b).textContent=o?'«已置顶»':'«置顶»'}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pin]');if(!b)return;const k=b.dataset.pin;pins=pins.includes(k)?pins.filter(x=>x!==k):[...pins,k];kept.set('pins',pins);pinned()});
-const wide=v=>{root.classList.toggle('wide',v);const b=$('#fix');press(b,v);$('.tx',b).textContent=v?'收起侧边栏':'展开侧边栏';b.setAttribute('aria-label',$('.tx',b).textContent);nm.hidden=true;draw()};
+const wide=v=>{root.classList.toggle('wide',v);const b=$('#fix');press(b,v);$('.tx',b).textContent=v?'«收起侧边栏»':'«展开侧边栏»';b.setAttribute('aria-label',$('.tx',b).textContent);nm.hidden=true;draw()};
 // 收起时指着图标，旁边冒出名字
 const nm=document.body.appendChild(Object.assign(document.createElement('div'),{className:'nm',hidden:true}));
 const named=e=>{const b=e.target.closest?.('.rail .ri');if(!b||root.classList.contains('wide')||innerWidth<=900||e.type==='focusin'&&!e.target.matches(':focus-visible')){nm.hidden=true;return}const r=b.getBoundingClientRect();nm.textContent=$('.tx',b).textContent;nm.hidden=false;nm.style.left=r.right+12+'px';nm.style.top=r.top+r.height/2+'px'};
@@ -549,7 +608,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  const rank=k=>(ORG[k].s?0:2)+((kids[k]||[]).length?0:1);Object.values(kids).forEach(a=>a.sort((x,y)=>(x==='x')-(y==='x')||(ORG[x].l==='dept'?0:rank(x)-rank(y))));
  const was=RE.tree?.root===rootId&&ORG[RE.tree.sel]?RE.tree:null;RE.tree=null;keepers.tree=()=>({root:rootId,open:[...open],sel,cam});
  const open=new Set((was?.open||[rootId]).filter(k=>ORG[k])),els={},cam={x:0,y:0,k:1};let sel=was?.sel||rootId,raf=0,late=0,tgt={},ct={...cam};
- box.innerHTML='<div class="wd"><svg class="ln"></svg></div><div class="tb"><button type="button" data-t="fit">看全图</button><button type="button" data-t="fold">全部收起</button></div><div class="wh"></div>';
+ box.innerHTML='<div class="wd"><svg class="ln"></svg></div><div class="tb"><button type="button" data-t="fit">«看全图»</button><button type="button" data-t="fold">«全部收起»</button></div><div class="wh"></div>';
  const wd=$('.wd',box),ln=$('.ln',box),wh=$('.wh',box),up=k=>{const a=[];for(let p=ORG[k].p;p&&k!==rootId;p=ORG[p].p){a.push(p);if(p===rootId)break}return a};
  function layout(){tgt={};let row=0;(function walk(k,d){const c=open.has(k)?kids[k]||[]:[];if(!c.length){tgt[k]={x:d*DX,y:row++*DY,o:1};return}c.forEach(x=>walk(x,d+1));tgt[k]={x:d*DX,y:(tgt[c[0]].y+tgt[c[Math.min(c.length,8)-1]].y)/2,o:1}})(rootId,0)}
  function aim(ks,all){const W=box.clientWidth,H=box.clientHeight-(wh.offsetHeight+26),xs=ks.map(k=>tgt[k].x),ys=ks.map(k=>tgt[k].y),x0=Math.min(...xs),x1=Math.max(...xs)+NW,y0=Math.min(...ys),y1=Math.max(...ys)+NH,
@@ -566,7 +625,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  function run(){cancelAnimationFrame(raf);clearTimeout(late);const from={...cam},a=Object.fromEntries(Object.entries(els).map(([k,e])=>[k,{...e.c}])),t0=performance.now(),D=still||document.hidden?0:460;
   const end=()=>{for(const k in els)if(!tgt[k]){els[k].b.remove();els[k].l?.remove();delete els[k]}put1()},mix=(o,f,t,p)=>{for(const q in t)o[q]=f[q]+(t[q]-f[q])*p};
   const step=now=>{const r=D?Math.min(1,(now-t0)/D):1,p=1-Math.pow(1-r,3);mix(cam,from,ct,p);for(const k in els)if(els[k].t&&a[k])mix(els[k].c,a[k],els[k].t,p);put1();if(r<1)raf=requestAnimationFrame(step);else{clearTimeout(late);end()}};if(D){raf=requestAnimationFrame(step);late=setTimeout(()=>{cancelAnimationFrame(raf);step(t0+D)},D+90)}else step(t0)}
- function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?'，归 '+esc(b.n)+' 管':''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'没有专人对话，有事找合伙人'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">看项目</a>`:''}${n.s?`<a href="${chatUrl(n.s)}">去对话</a>`:''}</div>`}
+ function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${n.s?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>`}
  let drag=0,from=null;box.onpointerdown=e=>{if(e.target.closest('.wh,.tb'))return;drag=0;from={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y}};
  box.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;drag=Math.max(drag,Math.hypot(dx,dy));if(drag>6){cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};cam.x=from.cx+dx;cam.y=from.cy+dy;ct={...cam};put1()}};
  addEventListener('pointerup',()=>{from=null});
@@ -575,35 +634,35 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  paint(()=>{if(was){Object.assign(cam,was.cam);ct={...cam};return}focus();Object.assign(cam,ct,{k:ct.k*.9})})}
 
 // 项目详情
-const SN={todo:'还没做',doing:'正在做',wait:'等你确认',done:'做完了',skip:'不用做',block:'卡住了','?':'待核实'},DONE=x=>x.s==='done'||x.s==='skip';
+const SN={todo:'«还没做»',doing:'«正在做»',wait:'«等你确认»',done:'«做完了»',skip:'«不用做»',block:'«卡住了»','?':'«待核实»'},DONE=x=>x.s==='done'||x.s==='skip';
 function project(id,tab){const p=PROJ[id],mates=Object.values(ORG).filter(n=>n.p===id).length,past=p.flow.flatMap(f=>f.steps).filter(x=>x.s==='done'&&x.t).sort((a,b)=>b.t.localeCompare(a.t)),
-  tabs={home:'总览',flow:'进度',team:'人事',...(p.fb.length?{fb:'玩家反馈'}:{}),...(past.length?{log:'做过什么'}:{})},h=t=>'#p/'+encodeURIComponent(id)+(t==='home'?'':'/'+t);if(!tabs[tab])tab='home';
+  tabs={home:'«总览»',flow:'«进度»',team:'«人事»',...(p.fb.length?{fb:'«玩家反馈»'}:{}),...(past.length?{log:'«做过什么»'}:{})},h=t=>'#p/'+encodeURIComponent(id)+(t==='home'?'':'/'+t);if(!tabs[tab])tab='home';
  $('#hi').textContent=p.dn;$('#title').textContent=p.n;
- $('#pm').innerHTML=`<a class="back" href="#projects">← 全部项目</a><nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
-  +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="「${esc(p.n)}」打开自动运行" data-off="「${esc(p.n)}」关掉自动运行"><i></i>自动跑</button><div class="note">打开后，公司有额度就接着做它，遇到要你定的才停</div>`)
-  +(p.s?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">和负责人聊</a></div>`:'');
- const v=$('#v-p'),pct=p.pct,strip=p.flow.length>1?`<div class="hd"><h2>走到哪了</h2><a class="small" href="${h('flow')}">看每一步</a></div><div class="strip">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length;return`<a href="${h('flow')}" class="${i===curPhase(p)?'cur':''}"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small">${n===f.steps.length?'做完了':n+'/'+f.steps.length}</span><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div></a>`}).join('')}</div>`:'';
- const wait=p.wait?`<div class="li" style="margin-top:18px"><div class="m"><b>「${esc(p.wait)}」${p.said?'你答复过了':'等你点头'}</b><div class="small">${p.said?`${esc(p.said[1])} 说：${esc(p.said[0])}。等负责人接着做，想改就再点`:esc(p.ver)}</div></div><div class="btns">${sayBtns(id,p)}</div></div>`:'',p0=p.fb.filter(b=>b.sev==='P0');
- if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><span class="tile">${ICON[p.d]||ICON.send}</span><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>接下来：${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">这一版走了 ${Math.round(pct)}%</small></div>`}</div>`
-   +wait+(p.asks?`<div class="hd"><h2>等你处理</h2></div><div class="feat">${p.asks}</div>`:'')+(p0.length?`<div class="hd"><h2>要先修的</h2><a class="small" href="${h('fb')}">全部反馈</a></div>${p0.map(fbRow).join('')}`:'')+strip
-   +(p.goal||p.note?`<div class="hd"><h2>要记得的</h2></div><div class="card">${[p.goal,p.note].filter(Boolean).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:'');
- else if(tab==='flow'){v.innerHTML='<div></div>'+(p.ops.length?`<div class="hd"><h2>上线以后一直要管的</h2></div><div class="strip">${p.ops.map(o=>`<a href="${h(/bug|建议/.test(o[0])&&p.fb.length?'fb':'flow')}"><b>${esc(o[0])}</b><span class="st"><i class="dot ${o[1]==='bad'?'red':'amber'}"></i>${esc(o[2])}</span></a>`).join('')}</div>`:'');Flow(v.firstChild,id,p)}
- else if(tab==='team'){v.innerHTML='<div class="tr in"></div>'+(mates?'':'<p class="small">这个项目现在由负责人一个人做，活多了再加人。</p>');Tree(v.firstChild,ORG[id]?id:'partner')}
- else if(tab==='fb')v.innerHTML=[['严重，要先修',b=>b.sev==='P0'],['其他问题',b=>b.bug&&b.sev!=='P0'],['建议',b=>!b.bug]].map(([n,f])=>{const a=p.fb.filter(f);return a.length?`<h3>${n} ${a.length}</h3>${a.map(fbRow).join('')}`:''}).join('');
+ $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a><nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
+  +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="«「${esc(p.n)}」打开自动运行»" data-off="«「${esc(p.n)}」关掉自动运行»"><i></i>«自动跑»</button><div class="note">«打开后，公司有额度就接着做它，遇到要你定的才停»</div>`)
+  +(p.s?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'');
+ const v=$('#v-p'),pct=p.pct,strip=p.flow.length>1?`<div class="hd"><h2>«走到哪了»</h2><a class="small" href="${h('flow')}">«看每一步»</a></div><div class="strip">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length;return`<a href="${h('flow')}" class="${i===curPhase(p)?'cur':''}"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small">${n===f.steps.length?'«做完了»':n+'/'+f.steps.length}</span><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div></a>`}).join('')}</div>`:'';
+ const wait=p.wait?`<div class="li" style="margin-top:18px"><div class="m"><b>${p.said?`«「${esc(p.wait)}」你答复过了»`:`«「${esc(p.wait)}」等你点头»`}</b><div class="small">${p.said?`«${esc(p.said[1])} 说：${esc(p.said[0])}。等负责人接着做，想改就再点»`:esc(p.ver)}</div></div><div class="btns">${sayBtns(id,p)}</div></div>`:'',p0=p.fb.filter(b=>b.sev==='P0');
+ if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><span class="tile">${ICON[p.d]||ICON.send}</span><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>«接下来：»${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">«这一版走了 ${Math.round(pct)}%»</small></div>`}</div>`
+   +wait+(p.asks?`<div class="hd"><h2>«等你处理»</h2></div><div class="feat">${p.asks}</div>`:'')+(p0.length?`<div class="hd"><h2>«要先修的»</h2><a class="small" href="${h('fb')}">«全部反馈»</a></div>${p0.map(fbRow).join('')}`:'')+strip
+   +p.skills+(p.goal||p.note?`<div class="hd"><h2>«要记得的»</h2></div><div class="card">${[p.goal,p.note].filter(Boolean).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:'');
+ else if(tab==='flow'){v.innerHTML='<div></div>'+(p.ops.length?`<div class="hd"><h2>«上线以后一直要管的»</h2></div><div class="strip">${p.ops.map(o=>`<a href="${h(/bug|建议/.test(o[0])&&p.fb.length?'fb':'flow')}"><b>${esc(o[0])}</b><span class="st"><i class="dot ${o[1]==='bad'?'red':'amber'}"></i>${esc(o[2])}</span></a>`).join('')}</div>`:'');Flow(v.firstChild,id,p)}
+ else if(tab==='team'){v.innerHTML='<div class="tr in"></div>'+(mates?'':'<p class="small">«这个项目现在由负责人一个人做，活多了再加人。»</p>');Tree(v.firstChild,ORG[id]?id:'partner')}
+ else if(tab==='fb')v.innerHTML=[['«严重，要先修»',b=>b.sev==='P0'],['«其他问题»',b=>b.bug&&b.sev!=='P0'],['«建议»',b=>!b.bug]].map(([n,f])=>{const a=p.fb.filter(f);return a.length?`<h3>${n} ${a.length}</h3>${a.map(fbRow).join('')}`:''}).join('');
  else v.innerHTML=`<div class="card"><table>${past.map(x=>`<tr><td class="d">${esc(x.t.slice(5,10))}</td><td><b style="font-weight:600">${esc(x.l)}</b>${x.note?`<div class="small">${esc(x.note)}</div>`:''}</td></tr>`).join('')}</table></div>`}
-const sayBtns=(id,p)=>['可以，往下走','要改'].map(x=>`<button type="button" data-k="S-${esc(id)}" data-say="${esc(`${p.n} ${p.ver}「${p.wait}」：${x}`)}">${x}</button>`).join('');
-const fbRow=b=>`<details class="li" style="display:block"><summary style="cursor:pointer;list-style:none"><span class="clip">${esc(b.text)}</span></summary><div class="small" style="margin-top:6px">${esc(b.t.slice(5,10))} 收到。${esc(b.text)}</div></details>`;
+const sayBtns=(id,p)=>['«可以，往下走»','«要改»'].map(x=>`<button type="button" data-k="S-${esc(id)}" data-say="${esc(`«${p.n} ${p.ver}「${p.wait}」：${x}»`)}">${x}</button>`).join('');
+const fbRow=b=>`<details class="li" style="display:block"><summary style="cursor:pointer;list-style:none"><span class="clip">${esc(b.text)}</span></summary><div class="small" style="margin-top:6px">«${esc(b.t.slice(5,10))} 收到。»${esc(b.text)}</div></details>`;
 const curPhase=p=>{const i=p.flow.findIndex(f=>f.steps.some(x=>!DONE(x)));return i<0?p.flow.length-1:i};
 // 进度流程：做完的阶段收起，现在的阶段展开并滚到眼前
-function Flow(box,id,p){if(!p.flow.length){box.innerHTML=`<div class="card"><p class="say">${esc(p.next||p.why)}</p><div class="small">${p.said?`${esc(p.said[1])} 你要了一份，合伙人下次醒来会转给负责人。`:'这个项目还没有分步计划，只有上面这句进度。'}</div><div class="btns" style="margin-top:12px"><button type="button" data-k="L-${esc(id)}" data-say="「${esc(p.n)}」列一份分步计划">让负责人列一份</button></div></div>`;show();return}
+function Flow(box,id,p){if(!p.flow.length){box.innerHTML=`<div class="card"><p class="say">${esc(p.next||p.why)}</p><div class="small">${p.said?`«${esc(p.said[1])} 你要了一份，合伙人下次醒来会转给负责人。»`:'«这个项目还没有分步计划，只有上面这句进度。»'}</div><div class="btns" style="margin-top:12px"><button type="button" data-k="L-${esc(id)}" data-say="«「${esc(p.n)}」列一份分步计划»">«让负责人列一份»</button></div></div>`;show();return}
  const c=curPhase(p),nx=[c,Math.max(0,p.flow[c].steps.findIndex(x=>!DONE(x)))],over=p.flow.every(f=>f.steps.every(DONE)),old=RE.flow?.id===id&&p.flow[RE.flow.sel[0]]?.steps[RE.flow.sel[1]]?RE.flow:null,open=new Set(old?.open||[c]);RE.flow=null;let sel=old?.sel||nx,first=true;
  keepers.flow=()=>({id,open:[...open],sel,x:$('.fl',box)?.scrollLeft||0});
- const st=(x,i,j)=>`<button type="button" class="stp ${x.s==='?'?'todo':x.s}${!over&&i===nx[0]&&j===nx[1]?' nx':''}" data-s="${i},${j}" aria-pressed="${sel[0]===i&&sel[1]===j}" style="animation-delay:${j*25}ms"><b>${esc(x.l)}</b><small>${x.s==='done'&&x.t?x.t.slice(5,10)+' 做完':SN[x.s]||''}</small></button>`,ar='<i class="ar"></i>';
- function steps(f,i){const out=[];let L=null;f.steps.forEach((x,j)=>{if(x.lane==null){L=null;out.push(st(x,i,j))}else{if(!L){L=[];out.push(L)}(L[x.lane]??=[]).push(st(x,i,j))}});return out.map(o=>typeof o==='string'?o:`<div class="par" title="这几件可以同时做">${o.filter(Boolean).map(l=>`<div>${ar}${l.join(ar)}</div>`).join('')}</div>`).join(ar)}
+ const st=(x,i,j)=>`<button type="button" class="stp ${x.s==='?'?'todo':x.s}${!over&&i===nx[0]&&j===nx[1]?' nx':''}" data-s="${i},${j}" aria-pressed="${sel[0]===i&&sel[1]===j}" style="animation-delay:${j*25}ms"><b>${esc(x.l)}</b><small>${x.s==='done'&&x.t?`«${x.t.slice(5,10)} 做完»`:SN[x.s]||''}</small></button>`,ar='<i class="ar"></i>';
+ function steps(f,i){const out=[];let L=null;f.steps.forEach((x,j)=>{if(x.lane==null){L=null;out.push(st(x,i,j))}else{if(!L){L=[];out.push(L)}(L[x.lane]??=[]).push(st(x,i,j))}});return out.map(o=>typeof o==='string'?o:`<div class="par" title="«这几件可以同时做»">${o.filter(Boolean).map(l=>`<div>${ar}${l.join(ar)}</div>`).join('')}</div>`).join(ar)}
  function render(){const keep=$('.fl',box)?.scrollLeft||0,x=p.flow[sel[0]].steps[sel[1]],isWait=x.s==='wait'&&p.wait;
-  box.innerHTML=`<div class="hd" style="margin-top:0"><h2>${esc(p.ver?p.ver+' 走到哪了':'走到哪了')}</h2><div class="btns"><button type="button" data-f="now">回到下一步</button><button type="button" data-f="all">${open.size===p.flow.length?'收起':'全部展开'}</button></div></div><div class="fl">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length,o=open.has(i);
+  box.innerHTML=`<div class="hd" style="margin-top:0"><h2>${esc(p.ver?`«${p.ver} 走到哪了»`:'«走到哪了»')}</h2><div class="btns"><button type="button" data-f="now">«回到下一步»</button><button type="button" data-f="all">${open.size===p.flow.length?'«收起»':'«全部展开»'}</button></div></div><div class="fl">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length,o=open.has(i);
    return`<section class="ph${i===c&&!over?' cur':''}"><button type="button" data-ph="${i}" aria-expanded="${o}"><b title="${esc(f.name)}">${esc(f.name)}</b><span>${n===f.steps.length?'✓':''} ${n}/${f.steps.length}</span></button><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div>${o?`<div class="sts">${steps(f,i)}</div>`:`<div class="sq">${f.steps.map(x=>`<i class="${x.s}" title="${esc(x.l)}"></i>`).join('')}</div>`}</section>`}).join(ar)}</div>
-   <div class="card"><b style="font-weight:600;font-size:15px">${esc(x.l)}</b> <span class="small">${SN[x.s]||''}${x.who?'，'+esc(x.who):''}</span>${x.do?`<div style="margin-top:6px">${esc(x.do)}</div>`:''}${x.note?`<div class="small" style="margin-top:6px">${esc(x.note)}</div>`:''}${isWait?`<div class="btns" style="margin-top:12px">${sayBtns(id,p)}</div>`:''}</div>`;
+   <div class="card"><b style="font-weight:600;font-size:15px">${esc(x.l)}</b> <span class="small">${SN[x.s]||''}${x.who?'«，»'+esc(x.who):''}</span>${x.do?`<div style="margin-top:6px">${esc(x.do)}</div>`:''}${x.note?`<div class="small" style="margin-top:6px">${esc(x.note)}</div>`:''}${isWait?`<div class="btns" style="margin-top:12px">${sayBtns(id,p)}</div>`:''}</div>`;
   const fl=$('.fl',box);fl.scrollLeft=keep;if(!first)$$('.stp',box).forEach(b=>b.style.animation='none');show()}
  const look=()=>{const fl=$('.fl',box),b=$('.stp.nx',box)||$('.ph.cur',box);if(b)fl.scrollTo({left:b.getBoundingClientRect().left-fl.getBoundingClientRect().left+fl.scrollLeft-fl.clientWidth/2+b.offsetWidth/2,behavior:first||still?'auto':'smooth'})};
  box.onclick=e=>{const s=e.target.closest('[data-s]'),h=e.target.closest('[data-ph]'),f=e.target.closest('[data-f]');if(s){sel=s.dataset.s.split(',').map(Number);render()}else if(h){const i=+h.dataset.ph;open.has(i)?open.delete(i):open.add(i);render();if(open.has(i))$$('.ph',box)[i].scrollIntoView({behavior:still?'auto':'smooth',inline:'nearest',block:'nearest'})}
@@ -612,6 +671,7 @@ function Flow(box,id,p){if(!p.flow.length){box.innerHTML=`<div class="card"><p c
 const looks=()=>$$('[data-look]').forEach(b=>press(b,b.dataset.look===(root.dataset.theme||'')));looks();
 wide(kept.get('wide',false));
 $('#looks').onclick=e=>{const b=e.target.closest('button');if(!b)return;root.dataset.theme=b.dataset.look;try{localStorage.setItem('co.theme',b.dataset.look)}catch(x){}looks();draw()};
+$('#langs').onclick=e=>{const b=e.target.closest('button');if(!b||on(b))return;if(APP)post('/do',{lang:b.dataset.say}).then(r=>r.lang.ok?again():note('«没记成»',r.lang.msg)).catch(x=>note('«没提交成»',x.message));else put('lang',b.dataset.say)};
 // 筛项目
 const q=$('#q'),pop=$('#pop'),F={d:'',g:''};
 const unfold=(x,v)=>{x.classList.toggle('shut',!v);$('.fold',x).setAttribute('aria-expanded',v)};
@@ -619,7 +679,7 @@ $$('.fold').forEach(b=>b.onclick=()=>{const x=b.parentNode,v=x.classList.contain
 function filter(){const w=q.value.trim().toLowerCase();let all=0;
  $$('.dp').forEach(x=>{let n=0;$$('.p',x).forEach(p=>{const ok=(!F.d||p.dataset.dept===F.d)&&(!F.g||p.dataset.g===F.g)&&(!w||p.dataset.text.includes(w));p.hidden=!ok;n+=ok});x.hidden=!n;$('h3 span',x).textContent=n;if(x.dataset.g==='off')unfold(x,!!w||F.g==='off'||x.dataset.open==='1');all+=x.hidden?0:n});
  $$('[data-v]',pop).forEach(b=>press(b,b.dataset.v===F[b.parentNode.dataset.f]));
- $('#picked').innerHTML=Object.keys(F).filter(k=>F[k]).map(k=>`<button type="button" data-un="${k}" aria-label="去掉筛选">${esc($(`[data-f=${k}] [data-v="${F[k]}"]`,pop).textContent)}</button>`).join('');
+ $('#picked').innerHTML=Object.keys(F).filter(k=>F[k]).map(k=>`<button type="button" data-un="${k}" aria-label="«去掉筛选»">${esc($(`[data-f=${k}] [data-v="${F[k]}"]`,pop).textContent)}</button>`).join('');
  $('#none').hidden=all>0;mem.set('f',{...F,w:q.value})}
 // 点搜索栏才出筛选，点别处或按 Esc 收起
 q.onfocus=q.onclick=()=>{pop.hidden=false};q.oninput=filter;
@@ -631,41 +691,41 @@ const only=d=>{F.d=d;F.g='';q.value='';filter();go('projects')};
 // 攒答复：只在页面里，复制出去才算数
 let bag=mem.get('bag')||{},why=mem.get('why')||{};const cap=$('#cap');
 // 选了以后能补一句话；选「要改」的必须写，不然公司不知道改什么
-const lacks=k=>/^[AS]/.test(k)&&bag[k].endsWith('要改')&&!(why[k]||'').trim();
+const redo=k=>['要改','«要改»'].some(x=>bag[k].endsWith(x)),lacks=k=>/^[AS]/.test(k)&&redo(k)&&!(why[k]||'').trim();
 const full=()=>Object.fromEntries(Object.entries(bag).map(([k,v])=>[k,/^[AS]/.test(k)&&(why[k]||'').trim()?`${v}｜${why[k].trim()}`:v]));
 function whys(){Object.keys(why).forEach(k=>{if(!bag[k])delete why[k]});mem.set('why',why);$$('.why').forEach(x=>{if(!bag[x.dataset.w])x.remove()});
  $$('[data-say]').filter(b=>on(b)&&/^[AS]/.test(b.dataset.k)).forEach(b=>{const k=b.dataset.k,box=b.parentNode;let x=box.nextElementSibling;
   if(!x||!x.classList.contains('why')){x=document.createElement('input');x.className='why';x.dataset.w=k;x.maxLength=200;x.autocomplete='off';box.after(x)}
-  x.placeholder=bag[k].endsWith('要改')?'哪里要改？写一句':'想补充的话，不写也行';x.setAttribute('aria-label',x.placeholder);if(document.activeElement!==x)x.value=why[k]||''})}
+  x.placeholder=redo(k)?'«哪里要改？写一句»':'«想补充的话，不写也行»';x.setAttribute('aria-label',x.placeholder);if(document.activeElement!==x)x.value=why[k]||''})}
 document.addEventListener('input',e=>{const x=e.target;if(x.classList.contains('why')){why[x.dataset.w]=x.value;mem.set('why',why)}});
 $$('.sw').forEach(b=>b.dataset.now=b.getAttribute('aria-checked'));
 // 已经处理掉的事，从攒着的答复里去掉
-Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`停线调到 ${cap.dataset.now}%`:k==='auto'?bag.auto.startsWith('打开')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('打开')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
-let bye=0;function show(){clearTimeout(bye);$('.bagw').classList.toggle('none',!Object.keys(bag).length);$$('[data-say]').forEach(b=>press(b,bag[b.dataset.k]===b.dataset.say));$$('.sw').forEach(b=>b.setAttribute('aria-checked',(b.dataset.now==='true')!==(b.dataset.k in bag)));
+Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`«停线调到 ${cap.dataset.now}%»`:k==='auto'?bag.auto.startsWith('«打开»')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('«打开»')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:k[0]==='K'||$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
+let bye=0;function show(){clearTimeout(bye);$('.bagw').classList.toggle('none',!Object.keys(bag).length);$$('[data-say]').forEach(b=>press(b,b.dataset.k in bag?bag[b.dataset.k]===b.dataset.say:b.dataset.cur));$$('.sw').forEach(b=>b.setAttribute('aria-checked',(b.dataset.now==='true')!==(b.dataset.k in bag)));
  if(cap){cap.value=bag.cap?parseInt(bag.cap.match(/\d+/)[0]):cap.dataset.now;$('#capv').textContent=cap.value}
- const n=Object.keys(bag).length;$('#bagt').textContent=n?`选好了 ${n} 条`:'点选项就能答复';$('#bags').textContent=APP?n?'提交后马上生效':'选好后点提交':n?'复制后贴给合伙人才生效':'选好后一起复制给合伙人';
- $('#copy').hidden=!n;$('#copy').textContent=APP?'提交':'复制';$('#go').hidden=n>0;mem.set('bag',bag);whys()}
+ const n=Object.keys(bag).length;$('#bagt').textContent=n?`«选好了 ${n} 条»`:'«点选项就能答复»';$('#bags').textContent=APP?n?'«提交后马上生效»':'«选好后点提交»':n?'«复制后贴给合伙人才生效»':'«选好后一起复制给合伙人»';
+ $('#copy').hidden=!n;$('#copy').textContent=APP?'«提交»':'«复制»';$('#go').hidden=n>0;mem.set('bag',bag);whys()}
 const put=(k,t)=>{if(bag[k]===t||t===null)delete bag[k];else bag[k]=t;show()};
-if(cap)cap.oninput=()=>{if(cap.value===cap.dataset.now)delete bag.cap;else bag.cap=`停线调到 ${cap.value}%`;show()};
-const note=(a,b,stay)=>{$('#bagt').textContent=a;$('#bags').textContent=b;$('.bagw').classList.remove('none');$('#go').hidden=!b.includes('合伙人');clearTimeout(bye);if(!stay)bye=setTimeout(show,8000)};
-$('#copy').onclick=async()=>{const miss=Object.keys(bag).find(lacks);if(miss){const x=$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent);if(!x)go('asks');note('还差一句话','写一下哪里要改，再提交',1);$('#copy').hidden=false;setTimeout(()=>$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent)?.focus(),50);return}
- if(APP){const c=$('#copy');if(c.disabled)return;c.disabled=true;c.textContent='在记';try{const r=await post('/do',full()),bad=[],n=Object.values(r).filter(x=>x.ok).length;let relay=0;
+if(cap)cap.oninput=()=>{if(cap.value===cap.dataset.now)delete bag.cap;else bag.cap=`«停线调到 ${cap.value}%»`;show()};
+const note=(a,b,stay)=>{$('#bagt').textContent=a;$('#bags').textContent=b;$('.bagw').classList.remove('none');$('#go').hidden=!/合伙人|partner/i.test(b);clearTimeout(bye);if(!stay)bye=setTimeout(show,8000)};
+$('#copy').onclick=async()=>{const miss=Object.keys(bag).find(lacks);if(miss){const x=$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent);if(!x)go('asks');note('«还差一句话»','«写一下哪里要改，再提交»',1);$('#copy').hidden=false;setTimeout(()=>$$('.why').find(x=>x.dataset.w===miss&&x.offsetParent)?.focus(),50);return}
+ if(APP){const c=$('#copy');if(c.disabled)return;c.disabled=true;c.textContent='«在记»';try{const r=await post('/do',full()),bad=[],n=Object.values(r).filter(x=>x.ok).length;let relay=0;
   for(const k in r)if(r[k].ok){delete bag[k];relay+=!!r[k].relay}else bad.push(r[k].msg);mem.set('bag',bag);
-  again([n?`记下了 ${n} 条`:'没记成',bad.length?`${bad.length} 条没成：${bad[0]}`:relay?`${relay===n?'':`其中 ${relay} 条`}合伙人下次醒来会转给负责人`:'已经生效'])}catch(e){c.disabled=false;show();note('没提交成',e.message||'连不上本机服务，重新打开 app 再试')}return}
+  again([n?`«记下了 ${n} 条»`:'«没记成»',bad.length?`«${bad.length} 条没成：${bad[0]}»`:relay?relay===n?'«合伙人下次醒来会转给负责人»':`«其中 ${relay} 条合伙人下次醒来会转给负责人»`:'«已经生效»'])}catch(e){c.disabled=false;show();note('«没提交成»',e.message||'«连不上本机服务，重新打开 app 再试»')}return}
  const t=Object.values(full()).join('\n');let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
- $('#copy').textContent=ok?'已复制':'没复制成';$('#go').hidden=!ok};
+ $('#copy').textContent=ok?'«已复制»':'«没复制成»';$('#go').hidden=!ok};
 // 额度走势：实线是查到的，虚线是照现在的速度推的
 function draw(){$$('.view.on .chart').forEach(box=>{const W=box.clientWidth,h=box.clientHeight,D=DATA;if(!W)return;if(!D){box.innerHTML='';box.style.height='auto';return}
- const L=4,R=W-4,T=34,B=h-22,x=v=>L+(R-L)*v/168,y=v=>B-(B-T)*Math.min(v,100)/100,t0=new Date(D.start.replace(' ','T')),day=v=>{const d=new Date(+t0+v*36e5);return'周'+'日一二三四五六'[d.getDay()]};
+ const L=4,R=W-4,T=34,B=h-22,x=v=>L+(R-L)*v/168,y=v=>B-(B-T)*Math.min(v,100)/100,t0=new Date(D.start.replace(' ','T')),day=v=>{const d=new Date(+t0+v*36e5);return'«周日 周一 周二 周三 周四 周五 周六»'.split(' ')[d.getDay()]};
  const pts=[[0,0],...D.log],line=pts.map(p=>[x(p[0]),y(p[1])]),z=line[line.length-1],end=D.end===null?null:D.end>100?[x(D.h+(100-D.used)*D.h/D.used),y(100)]:[x(168),y(D.end)],id=box.classList.contains('big')?'b':'a';
- box.innerHTML=`<svg role="img" aria-label="本周已用 ${D.used}%，停线 ${D.cap}%${D.end===null?'':'，照现在的速度重置时约 '+Math.round(D.end)+'%'}"><defs><linearGradient id="g${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--l1)" stop-opacity=".18"/><stop offset="1" stop-color="var(--l1)" stop-opacity="0"/></linearGradient><linearGradient id="h${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--l2)" stop-opacity=".45"/><stop offset="1" stop-color="var(--l2)" stop-opacity="0"/></linearGradient></defs>
- <line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="var(--line)"/><line x1="${L}" x2="${R}" y1="${y(D.cap)}" y2="${y(D.cap)}" stroke="var(--l2)" stroke-width="2"/><text class="cap" x="${L}" y="${y(D.cap)-7}">停线 ${D.cap}%</text>
+ box.innerHTML=`<svg role="img" aria-label="«本周已用 ${D.used}%，停线 ${D.cap}%»${D.end===null?'':`«，照现在的速度重置时约 ${Math.round(D.end)}%»`}"><defs><linearGradient id="g${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--l1)" stop-opacity=".18"/><stop offset="1" stop-color="var(--l1)" stop-opacity="0"/></linearGradient><linearGradient id="h${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--l2)" stop-opacity=".45"/><stop offset="1" stop-color="var(--l2)" stop-opacity="0"/></linearGradient></defs>
+ <line x1="${L}" x2="${R}" y1="${B}" y2="${B}" stroke="var(--line)"/><line x1="${L}" x2="${R}" y1="${y(D.cap)}" y2="${y(D.cap)}" stroke="var(--l2)" stroke-width="2"/><text class="cap" x="${L}" y="${y(D.cap)-7}">«停线 ${D.cap}%»</text>
  <path d="M${line.join('L')}L${z[0]},${B}L${line[0][0]},${B}Z" fill="url(#g${id})"/><rect class="band" width="24" rx="4" fill="url(#h${id})"/><path d="M${line.join('L')}" fill="none" stroke="var(--l1)" stroke-width="2.500" stroke-linejoin="round"/>
  ${end?`<path d="M${z}L${end}" fill="none" stroke="var(--l1)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`:''}
  ${[0,1,2,3,4,5,6].map(i=>`<text x="${x(i*24+12)}" y="${h-4}" text-anchor="middle">${day(i*24+12)}</text>`).join('')}<circle class="pt" r="5" fill="var(--card)" stroke="var(--l1)" stroke-width="3"/></svg><div class="tip"><span></span><b></b></div>`;
  const val=v=>{if(v>=D.h)return D.end===null?null:Math.min(D.end*v/168,100);for(let i=1;i<pts.length;i++)if(pts[i][0]>=v){const a=pts[i-1],b=pts[i];return a[1]+(b[1]-a[1])*(v-a[0])/((b[0]-a[0])||1)}return D.used};
  const at=v=>{let u=val(v);if(u===null){v=D.h;u=D.used}const X=x(v),Y=y(u),t=$('.tip',box),now=Math.abs(v-D.h)<1,b=$('.band',box);b.setAttribute('x',X-12);b.setAttribute('y',Y);b.setAttribute('height',Math.max(0,B-Y));$('.pt',box).setAttribute('cx',X);$('.pt',box).setAttribute('cy',Y);
-  t.children[0].textContent=now?'现在':day(v)+' '+new Date(+t0+v*36e5).getHours()+' 点'+(v>D.h?'，推算':'');t.children[1].textContent=(v>D.h&&!now?'约 ':'')+Math.round(u)+'%';const w=t.offsetWidth/2;t.style.left=Math.min(Math.max(X,w),W-w)+'px';t.style.top=Math.max(Y-12,t.offsetHeight)+'px'};
+  t.children[0].textContent=now?'«现在»':`«${day(v)} ${new Date(+t0+v*36e5).getHours()} 点»`+(v>D.h?'«，推算»':'');t.children[1].textContent=(v>D.h&&!now?'«约 »':'')+Math.round(u)+'%';const w=t.offsetWidth/2;t.style.left=Math.min(Math.max(X,w),W-w)+'px';t.style.top=Math.max(Y-12,t.offsetHeight)+'px'};
  at(D.h);box.onpointermove=e=>at(Math.max(0,Math.min(168,(e.clientX-box.getBoundingClientRect().left-L)/(R-L)*168)));box.onpointerleave=()=>at(D.h)})}
 addEventListener('resize',draw);
 // 开页：回到刷新前的样子
@@ -673,10 +733,10 @@ const f=mem.get('f');if(f){for(const k in F)if($(`[data-f=${k}] [data-v="${f[k]}
 filter();if(!location.hash&&mem.get('at'))try{history.replaceState(null,'',mem.get('at'))}catch(e){}
 route(true);$('.main').scrollTop=RE.y||0;if(innerWidth<900)scrollTo(0,RE.wy||0);if(RE.msg)note(...RE.msg);
 // 文件链接：网页不许直接开本机文件，交给 app 用默认程序打开
-document.addEventListener('click',e=>{const a=e.target.closest('a[href^="file:"]');if(!a||!APP)return;e.preventDefault();post('/open',{path:decodeURIComponent(new URL(a.href).pathname)}).then(r=>{if(!r.ok)note('没打开',r.msg)}).catch(x=>note('没打开',x.message))});
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="file:"]');if(!a||!APP)return;e.preventDefault();post('/open',{path:decodeURIComponent(new URL(a.href).pathname)}).then(r=>{if(!r.ok)note('«没打开»',r.msg)}).catch(x=>note('«没打开»',x.message))});
 let down=false;addEventListener('pointerdown',()=>{down=true});['pointerup','pointercancel','blur'].forEach(k=>addEventListener(k,()=>{down=false}));
 const busy=()=>down||$('#copy').disabled||!pop.hidden||!!document.activeElement?.classList.contains('why');
-if(APP){let v=null,miss=0;const look=async()=>{try{const n=(await(await fetch('/v')).json()).v;if(miss>1)show();miss=0;if(v===null)v=n;else if(n!==v&&!busy())return again()}catch(e){if(++miss===2)note('连不上本机服务','重新打开 app 就好',1)}setTimeout(look,2000)};look()}
+if(APP){let v=null,miss=0;const look=async()=>{try{const n=(await(await fetch('/v')).json()).v;if(miss>1)show();miss=0;if(v===null)v=n;else if(n!==v&&!busy())return again()}catch(e){if(++miss===2)note('«连不上本机服务»','«重新打开 app 就好»',1)}setTimeout(look,2000)};look()}
 else setInterval(()=>{if(!busy()&&cur!=='people'&&cur!=='p')again()},120000);
 """
 
@@ -685,7 +745,7 @@ def render(s, y, ev, plan):
     for i, n in enumerate(x for x in depts(s) if x["id"] not in HUE):
         HUE[n["id"]] = MORE[i % len(MORE)]
     me = s["org"]["user"]["name"]
-    me = "" if me == "你" else me
+    me = "" if me == _("你") else me
     rows = co.todo_list(s)
     act, info = [r for r in rows if r[2]["kind"] != "info"], [r for r in rows if r[2]["kind"] == "info"]
     V, wait, sent = {p["id"]: view(s, y, p) for p in s["projects"].values()}, [], []
@@ -697,19 +757,20 @@ def render(s, y, ev, plan):
         d["log"] = [[(co.parse_ts(u["t"]) - a).total_seconds() / 3600, u["used"]] for u in (s["usage_log"] or [s["usage"]]) if u["resets"] == plan["resets"]]
     n = len(act) + len(wait)
     nav = lambda k: f'<button type="button" class="ri" data-go="{k}" aria-label="{VIEWS[k]}">{I[k]}<span class="tx">{VIEWS[k]}</span>{f"<em>{n}</em>" if k == "asks" and n else ""}</button>'
-    quota = (f'<button type="button" class="rq" data-go="usage">{"自动跑着，" if s["config"]["autopilot"] else ""}本周用了 {plan["used"]:g}%<i><b style="width:{min(plan["used"], 100):g}%"></b><u style="left:{plan["cap"]}%"></u></i></button>' if "used" in plan else "")
-    rail = (f'<div class="rb"><span class="logo">{LOGO}</span><span class="tx" id="hey">螃蟹公司</span></div><div class="rn">{"".join(nav(k) for k in VIEWS if k != "set")}</div>'
-            f'<div class="rp"><span class="cap tx">置顶项目</span><div id="pins"></div><div class="hint tx">常看的项目，点它卡片上的图钉，就会留在这里</div></div>{quota}{nav("set")}'
-            f'<button type="button" class="ri fix" id="fix" aria-pressed="false" aria-label="展开侧边栏">{I["fix"]}<span class="tx">展开侧边栏</span></button>')
+    quota = (f'<button type="button" class="rq" data-go="usage">{_("自动跑着，") if s["config"]["autopilot"] else ""}{_("本周用了 {:g}%", plan["used"])}<i><b style="width:{min(plan["used"], 100):g}%"></b><u style="left:{plan["cap"]}%"></u></i></button>' if "used" in plan else "")
+    rail = (f'<div class="rb"><span class="logo">{LOGO}</span><span class="tx" id="hey">{_("螃蟹公司")}</span></div><div class="rn">{"".join(nav(k) for k in VIEWS if k != "set")}</div>'
+            f'<div class="rp"><span class="cap tx">{_("置顶项目")}</span><div id="pins"></div><div class="hint tx">{_("常看的项目，点它卡片上的图钉，就会留在这里")}</div></div>{quota}{nav("set")}'
+            f'<button type="button" class="ri fix" id="fix" aria-pressed="false" aria-label="{_("展开侧边栏")}">{I["fix"]}<span class="tx">{_("展开侧边栏")}</span></button>')
     urgent = sum(1 for r in act if r[0] >= 100)
-    titles = {**VIEWS, "home": (f"{n} 件事等你" + (f"，{urgent} 件今天就要" if urgent else "")) if n else "今天没有等你的事", "asks": "等你处理的事", "people": "公司里都有谁", "usage": "额度够不够", "log": "公司做过什么"}
-    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent), "projects": projects(s, V), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "log": records(s, ev), "set": settings(s, plan)}
+    titles = {**dict(VIEWS.items()), "skills": _("公司会用的 skill"), "home": (_("{} 件事等你", n) + (_("，{} 件今天就要", urgent) if urgent else "")) if n else _("今天没有等你的事"), "asks": _("等你处理的事"), "people": _("公司里都有谁"), "usage": _("额度够不够"), "log": _("公司做过什么")}
+    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent), "projects": projects(s, V), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "skills": skills(s), "log": records(s, ev), "set": settings(s, plan)}
     old = y.get("_t") and (co.now() - co.parse_ts(y["_t"])).total_seconds() > 86400
+    say_it = lambda x: re.sub("«(.+?)»", lambda m: _(m[1]), x)  # 样式和脚本里要翻译的字用 « » 括着
     js = lambda x: json.dumps(x, ensure_ascii=False).replace("<", "\\u003c")
-    return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-            f'<meta name="app" content=""><title>螃蟹公司</title><style>{CSS}</style></head><body><div class="win"><nav class="rail" aria-label="换页">{rail}'
+    return (f'<!doctype html><html lang="{"zh-CN" if lang.now == "zh" else lang.now}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+            f'<meta name="app" content=""><title>{_("螃蟹公司")}</title><style>{say_it(CSS)}</style></head><body><div class="win"><nav class="rail" aria-label="{_("换页")}">{rail}'
             f'</nav><aside class="side" id="pm"></aside>'
-            f'<main class="main"><div class="head"><div><div class="eye"><span id="hi">{"进度是 " + E(y["_t"][5:]) + " 的，可能旧了" if old else ""}</span></div><h1 id="title">公司总看板</h1></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
+            f'<main class="main"><div class="head"><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
             + "".join(f'<section class="view" id="v-{k}" aria-label="{VIEWS[k]}">{v}</section>' for k, v in body.items())
-            + '<section class="view" id="v-p" aria-label="项目详情"></section>'
-            + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, act))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{JS}</script></body></html>")
+            + f'<section class="view" id="v-p" aria-label="{_("项目详情")}"></section>'
+            + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, act))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")

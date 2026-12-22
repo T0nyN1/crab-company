@@ -10,6 +10,7 @@ import json
 import os
 
 import co
+from lang import _
 
 DEPTS = {"game": "游戏部", "software": "软件部", "media": "内容部", "life": "生活部"}
 PROJECTS = [  # 部门, 编号, 名字, 目标, 状态, 规模, 权重, 自动跑, 几天前动过
@@ -23,6 +24,8 @@ PROJECTS = [  # 部门, 编号, 名字, 目标, 状态, 规模, 权重, 自动�
     ("media", "blog", "读书笔记", "每月写一篇长文", "active", "solo", 1, False, 4),
     ("life", "move", "搬家", "月底前搬完，不丢东西", "active", "solo", 1, False, 0),
 ]
+SKILLS = {"game-studio": "做游戏的一整套：原型、打包、上架、收反馈", "web-testing": "改完页面用真浏览器从头点一遍", "brand-voice": "对外的文字用同一种口气",
+          "recipe-video": "做菜视频的分镜和剪辑", "spreadsheet": "读写表格、画图"}
 DEPT = {p[1]: p[0] for p in PROJECTS}
 
 
@@ -31,38 +34,45 @@ def do(*a):
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = co.main([str(x) for x in a])
     if code:
-        raise RuntimeError(f"示例没建成：{a} {err.getvalue()}")
+        raise RuntimeError(_("示例没建成：{} {}", a, err.getvalue()))
     return out.getvalue().strip()
 
 
-def fill():
+def fill(code="zh"):
     real = dt.datetime.now().replace(microsecond=0)
-    keep = {k: os.environ.get(k) for k in ("CO_NOW", "CO_NO_BOARD", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_HOST_SESSION_ID")}
+    keep = {k: os.environ.get(k) for k in ("CO_NOW", "CO_NO_BOARD", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_HOST_SESSION_ID", "CO_SKILLS")}
     for k in keep:
         os.environ.pop(k, None)
-    os.environ["CO_NO_BOARD"] = "1"
+    os.environ.update(CO_NO_BOARD="1", CO_SKILLS=str(co.HOME / "skills"))
     day = lambda n: (real - dt.timedelta(days=n)).date().isoformat()
     at = lambda **kw: os.environ.update(CO_NOW=(real - dt.timedelta(**kw)).isoformat())
     try:
-        build(real, day, at)
+        build(real, day, at, code)
     finally:
         for k, v in keep.items():
             os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
 
-def build(real, day, at):
+def build(real, day, at, code):
     at(days=20)
-    do("init", "--name", "小林")
+    do("init", "--lang", code)
+    do("init", "--name", _("小林"))
+    for i, what in SKILLS.items():
+        co.put(co.HOME / "skills" / i / "SKILL.md", f"---\nname: {i}\ndescription: {_(what)}\n---\n")
     for i, n in DEPTS.items():
-        do("hire", "--as", "partner", "--id", i, "--name", n, "--level", "dept", "--kind", "role", "--brief", f"管{n[:2]}的项目")
-    for dept, i, name, goal, state, size, weight, auto, _ in PROJECTS:
-        do("project", "add", "--as", dept, "--id", i, "--name", name, "--goal", goal, "--state", state, *(["--private"] if dept == "life" else []))
+        do("hire", "--as", "partner", "--id", i, "--name", _(n), "--level", "dept", "--kind", "role", "--brief", _("管{0}的项目", n[:2], _(n)))
+    for dept, i, name, goal, state, size, weight, auto in (p[:8] for p in PROJECTS):
+        do("project", "add", "--as", dept, "--id", i, "--name", _(name), "--goal", _(goal), "--state", state, *(["--private"] if dept == "life" else []))
         do("project", "set", i, "--as", dept, "--size", size, "--weight", weight)
         if auto:
-            do("project", "set", i, "--as", dept, "--auto", "on", "--quote", "示例")
-    for boss, i, name in (("cat", "cat-art", "美术组"), ("cat", "cat-code", "程序组")):
+            do("project", "set", i, "--as", dept, "--auto", "on", "--quote", _("示例"))
+    do("skill", "use", "brand-voice", "--as", "partner")
+    do("skill", "use", "game-studio", "--as", "game")
+    do("skill", "use", "web-testing", "--as", "software")
+    do("skill", "stop", "web-testing", "--as", "software", "--at", "photos")
+    for boss, i, name in (("cat", "cat-art", _("美术组")), ("cat", "cat-code", _("程序组"))):
         do("hire", "--as", boss, "--id", i, "--name", name, "--level", "team", "--brief", name)
-    for boss, i, name in (("cat-art", "drawer", "画动作的"), ("cat-code", "coder", "写关卡的"), ("photos", "tester", "写检查程序的"), ("dinner", "cutter", "剪片子的")):
+    for boss, i, name in (("cat-art", "drawer", _("画动作的")), ("cat-code", "coder", _("写关卡的")), ("photos", "tester", _("写检查程序的")), ("dinner", "cutter", _("剪片子的"))):
         do("hire", "--as", boss, "--id", i, "--name", name, "--level", "staff", "--brief", name)
 
     # 这一周的用量，一天记一次
@@ -71,43 +81,43 @@ def build(real, day, at):
         at(days=n)
         do("usage", "--used", used, "--resets", reset.isoformat())
 
-    def task(p, title, state="", judge="machine", note="检查都过了", days=1):
+    def task(p, title, state="", judge="machine", note=_("检查都过了"), days=1):
         at(days=days)
-        t = do("task", "add", "--as", p, "--project", p, "--title", title, "--brief", title, "--done-when", "照简报做完", "--judge", judge, "--path", f"/sample/{p}/{title}")
+        t = do("task", "add", "--as", p, "--project", p, "--title", title, "--brief", title, "--done-when", _("照简报做完"), "--judge", judge, "--path", f"/sample/{p}/{title}")
         if state:
             do("task", "start", t, "--manual")
         if state in ("done", "review"):
-            do("task", "submit", t, "--summary", note, "--source", "示例", "--tokens", 180000)
+            do("task", "submit", t, "--summary", note, "--source", _("示例"), "--tokens", 180000)
         if state == "done":
             do("task", "review", t, "--as", DEPT[p], "accept", "--evidence", note)
         return t
 
-    task("cat", "跑道和障碍能随机生成", "done", days=3, note="连着生成 500 局，没有一局跳不过去")
-    task("cat", "猫的跑步动作", "done", days=2, note="八帧，首尾接得上")
-    task("cat", "跳跃手感小样", "review", "user", "两种跳法都能试玩")
-    task("cat", "金币音效", "doing", days=0)
-    task("cat", "手机竖屏适配")
-    task("photos", "按拍摄时间分文件夹", "done", days=2, note="三千张全部对上，没有漏")
-    task("photos", "找出重复的照片", "doing", days=0)
-    task("photos", "认出没有时间信息的老照片")
-    task("resume", "首页排版", "done", days=3, note="手机和电脑上都不溢出")
-    task("resume", "放上三个作品", "doing", days=0)
-    task("blog", "列出这个月要写的书", "doing", days=0)
-    task("dinner", "番茄滑蛋：粗剪", "done", days=1, note="1 分 40 秒，步骤齐")
-    task("dinner", "番茄滑蛋：字幕", "doing", days=0)
+    task("cat", _("跑道和障碍能随机生成"), "done", days=3, note=_("连着生成 500 局，没有一局跳不过去"))
+    task("cat", _("猫的跑步动作"), "done", days=2, note=_("八帧，首尾接得上"))
+    task("cat", _("跳跃手感小样"), "review", "user", _("两种跳法都能试玩"))
+    task("cat", _("金币音效"), "doing", days=0)
+    task("cat", _("手机竖屏适配"))
+    task("photos", _("按拍摄时间分文件夹"), "done", days=2, note=_("三千张全部对上，没有漏"))
+    task("photos", _("找出重复的照片"), "doing", days=0)
+    task("photos", _("认出没有时间信息的老照片"))
+    task("resume", _("首页排版"), "done", days=3, note=_("手机和电脑上都不溢出"))
+    task("resume", _("放上三个作品"), "doing", days=0)
+    task("blog", _("列出这个月要写的书"), "doing", days=0)
+    task("dinner", _("番茄滑蛋：粗剪"), "done", days=1, note=_("1 分 40 秒，步骤齐"))
+    task("dinner", _("番茄滑蛋：字幕"), "doing", days=0)
 
     at(hours=5)
-    do("ask", "add", "--as", "life", "--kind", "self", "--title", "搬家公司的定金要你本人付，付了才留车", "--source", "示例", "--project", "move", "--due", day(0))
-    do("ask", "add", "--as", "dinner", "--kind", "choice", "--title", "下一期做哪道菜？", "--source", "示例", "--project", "dinner",
-       "--option", "葱油拌面", "--option", "可乐鸡翅", "--option", "先歇一周", "--best", "葱油拌面")
-    do("project", "dissolve", "widget", "--as", "software", "--reason", "系统自带的天气已经能看未来三小时的雨，没有缺口了", "--source", "示例")
-    do("post", "--as", "partner", "--key", "素材网站", "--text", "免费音效每天只能下 20 个，今天的用完了", "--source", "示例", "--hours", "12")
+    do("ask", "add", "--as", "life", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))
+    do("ask", "add", "--as", "dinner", "--kind", "choice", "--title", _("下一期做哪道菜？"), "--source", _("示例"), "--project", "dinner",
+       "--option", _("葱油拌面"), "--option", _("可乐鸡翅"), "--option", _("先歇一周"), "--best", _("葱油拌面"))
+    do("project", "dissolve", "widget", "--as", "software", "--reason", _("系统自带的天气已经能看未来三小时的雨，没有缺口了"), "--source", _("示例"))
+    do("post", "--as", "partner", "--key", _("素材网站"), "--text", _("免费音效每天只能下 20 个，今天的用完了"), "--source", _("示例"), "--hours", "12")
     co.put(co.SYNC, json.dumps({"_t": co.ts(real), "_touch": {p[1]: day(p[8]) for p in PROJECTS}}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
     if co.STATE.exists() or "CO_HOME" not in os.environ:
-        raise SystemExit("要用 CO_HOME 指一个空文件夹")
+        raise SystemExit(_("要用 CO_HOME 指一个空文件夹"))
     fill()
     co.draw()
     print(co.BOARD)
