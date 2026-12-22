@@ -314,7 +314,7 @@ class WrapUp(Base):
         look = lambda who, code=0: self.run_("project", "close", "p1", "--as", who, "--look", code=code)
         before = sorted(str(x) for x in self.dir.rglob("*")); out = look("game")
         self.assertIn("你是「游戏部」的领导", out); self.assertIn("project dissolve p1 --as game --reason", out); self.assertIn("归档不带", out); self.assertIn("out/成片.mp4", out[out.index("归档不带"):])
-        self.assertIn("子代理", look("partner", 4)); self.assertIn("--as game --look", look("partner", 4)); look("p1", 4)
+        self.assertIn("子代理", look("partner", 4)); self.assertIn("flow close --as game", look("partner", 4)); look("p1", 4)
         self.assertEqual(sorted(str(x) for x in self.dir.rglob("*")), before); self.assertEqual(self.p1()["state"], "active")                                             # 只看不动
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "做完了"); self.assertIn("project close p1 --as game --how", look("game")); self.assertIn("做完了", look("game"))
         for c in ("close", "restore"):
@@ -1034,6 +1034,21 @@ class Lang(Base):
         out = self.run_("flow", "new"); self.assertIn("## 1. 登记", out); self.assertIn("## 3. 立项", out); self.assertNotIn("## 4. 解散", out)
         self.run_("config", "lang", "en", "--quote", "英文"); self.assertIn("## 4. Close and wrap up", self.run_("flow", "close"))
 
+    def test_a_flow_can_name_the_department_head(self):
+        self.firm(p1=1, p2=1); self.run_("hire", "--as", "partner", "--id", "lab", "--name", "研究部", "--level", "dept", "--kind", "role", "--brief", "x"); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.as_session("B")
+        self.assertIn("这个对话的岗位：合伙人", self.run_("flow", "close")); self.assertEqual(self.run_("flow", "close", "--as", "partner"), self.run_("flow", "close"))
+        for n, sec in (("new", "## 3. 立项"), ("tell", "## 用户当面派的活"), ("close", "## 4. 解散和收尾")):                       # 派出去的子代理和合伙人同一个会话号，开头要写明它是谁
+            out = self.run_("flow", n, "--as", "game"); self.assertTrue(out.startswith("【你现在是「游戏部」的领导，编号 game】")); self.assertIn("## 3. 铁律", out); self.assertIn(sec, out)
+            self.assertNotIn("这个对话的岗位：", out); self.assertNotIn("## 1. 你是谁", out); self.assertIn("你是上级派来的", out); self.assertIn("p1「", out); self.assertIn("p2「", out)
+        self.assertIn("你管的项目：没有", self.run_("flow", "close", "--as", "lab"))
+        self.run_("project", "dissolve", "p2", "--as", "game", "--reason", "r"); self.assertIn("p2「", self.run_("flow", "close", "--as", "game"))              # 停了还没收尾的，还归它管
+        self.run_("project", "close", "p2", "--as", "game", "--how", "keep", "--quote", "移出去"); self.assertNotIn("p2「", self.run_("flow", "close", "--as", "game"))
+        for n in ("today", "shift"):
+            self.assertIn("归合伙人", self.run_("flow", n, "--as", "game", code=4))
+        self.assertIn("project brief", self.run_("flow", "close", "--as", "p1", code=4)); self.run_("flow", "close", "--as", "没有", code=2); self.run_("flow", "close", "--as", "user", code=3)
+        self.run_("bind", "--id", "game", "--session", "D"); self.run_("flow", "close", "--as", "game", code=4)                                                   # 它有自己的对话了，去那边说
+        self.as_session("D"); out = self.run_("flow", "close", "--as", "game"); self.assertIn("你现在是「游戏部」", out); self.assertNotIn("你是上级派来的", out); self.run_("flow", "close", "--as", "partner", code=4)
+
     def test_rules_come_in_both_languages(self):
         ref = SCRIPTS.parent / "references"
         zh, en = ({f.name: f.read_text("utf-8") for f in (ref / k).glob("*.md")} for k in ("zh", "en"))
@@ -1053,7 +1068,7 @@ class Lang(Base):
         self.firm()
         t = self.task(); self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "confirm", "--title", "Go?", "--source", "x", "--due", "2026-12-22")
         given = re.compile("[活游戏部开]")  # 测试自己写进去的中文
-        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go"), ("project", "close", "p1", "--as", "game", "--look")):
+        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go"), ("project", "close", "p1", "--as", "game", "--look"), ("flow", "close", "--as", "game")):
             self.assertIsNone(self.HAN.search(given.sub("", self.run_(*c))), c)
         self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
         self.run_("project", "set", "p1", "--as", "game", "--dir", self.place("cat")); out = self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "done"); k = co.load()["asks"]["A002"]
@@ -1121,16 +1136,17 @@ class HandsOff(Base):
 
     def test_guard_stops_a_boss_but_not_the_lead_it_sends(self):
         d = Path(self.tmp.name, "work"); d.mkdir(); self.firm(); self.run_("project", "set", "p1", "--as", "game", "--dir", d); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.run_("bind", "--id", "p1", "--session", "L")
-        def go(sid, tool, sub="", **ti):
+        def go(sid, tool, sub="", said=False, **ti):
             r = subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], text=True, capture_output=True, encoding="utf-8", env={**os.environ, "CO_HOST": "claude", "CLAUDE_CODE_HOST_SESSION_ID": sid, "PYTHONIOENCODING": "utf-8"},
                                input=json.dumps({"tool_name": tool, "tool_input": ti, "cwd": "/", **({"agent_id": sub} if sub else {})}))
-            self.assertIn(r.returncode, (0, 2), r.stderr); return r.returncode
+            self.assertIn(r.returncode, (0, 2), r.stderr); return r.stderr if said else r.returncode
         co_ = "python3 ~/.claude/skills/crab-company/scripts/co.py "; f = str(d / "a.py")
         self.assertEqual(go("B", "Bash", command=co_ + "task start T001"), 0)                                                     # 还不知道分不分得清子代理：不拦，免得误伤
         self.assertEqual([go("B", "Bash", "ag1", command=co_ + "task start T001"), go("B", "Edit", "ag1", file_path=f)], [0, 0])
         self.assertEqual([go("B", "Bash", command=co_ + c) for c in ("task start T001", "task review T001 --as x accept --evidence y", "run codex T001", "sync && " + co_ + "task add --as p1")], [2] * 4)
         ends = ("project close p1 --as game --how drop --quote 删", "project dissolve p1 --as game --reason r", "project restore p1 --as game --quote 要", "for i in p1 p2; do " + co_ + "project close $i --as game; done")
         self.assertEqual([go("B", "Bash", command=co_ + c) for c in ends], [2] * 4); self.assertEqual([go("B", "Bash", "ag1", command=co_ + c) for c in ends], [0] * 4)                       # 收尾：合伙人只指派，派出去的部门领导去跑
+        self.assertIn("flow close --as game", go("B", "Bash", said=True, command=co_ + ends[0])); self.assertIn("flow close --as <部门>", go("B", "Bash", said=True, command=co_ + ends[3]))
         self.assertEqual([go("B", "Bash", command=co_ + "project close p1 --as game --look"), go("L", "Bash", command=co_ + ends[0]), go("B", "Bash", command=co_ + "project tell p1 --as partner --text 'co.py project close p1'")], [0] * 3)
         self.run_("bind", "--id", "game", "--session", "D"); self.assertEqual(go("D", "Bash", command=co_ + ends[0]), 0)                                                                      # 部门自己的对话可以
         self.assertEqual([go("B", "Bash", command=f'python3 "/a b/co.py" task submit T001'), go("B", "Edit", file_path=f), go("B", "Write", file_path=str(d / "new/b.md"))], [2] * 3)

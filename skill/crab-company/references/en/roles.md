@@ -19,6 +19,8 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 **Wrapping up belongs to the department**: its head archives, gives up or takes out a project. The partner only assigns it and passes on the user's words, see section 4 of `intake.md`.
 
+**If the department has no chat of its own**: send a subagent as its head and have it run `co.py flow new|tell|close --as <department>` first. The output opens by saying who it is and which projects it looks after.
+
 **If the lead has no chat of its own**: send a subagent as the lead and let it run `project brief <project>`. The whole round happens there and you only get its last few lines. Do not take the tasks it splits back to do yourself, and do not check it all again.
 
 You can only hire and let go your own direct reports; the script blocks anything else. To say something about someone else's people, `route` it to their manager.

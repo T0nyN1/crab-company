@@ -1392,7 +1392,7 @@ def closer(s, p):
 
 def by_closer(s, p, who):
     if who != (c := closer(s, p)):
-        raise Stop(4, _("收尾由「{}」办。派一个子代理当它的领导（它有自己的对话就发消息），把用户的原话原样给它，让它先跑：{} project close {} --as {} --look", s["org"][c]["name"], ai.cli(), p["id"], c))
+        raise Stop(4, _("收尾由「{}」办。派一个子代理当它的领导（它有自己的对话就发消息），给它项目编号 {} 和用户的原话，让它先跑 `{} flow close --as {}`，照着办", s["org"][c]["name"], p["id"], ai.cli(), c))
 
 
 def neighbours(s, pid):
@@ -3130,15 +3130,35 @@ def cmd_manual(a):
 # 常用的流程，各有一条能直接打的命令（/crab-close 这样）。内容从规矩里取第几节，不另写一份
 FLOWS = {"today": [("manual.md", 4)], "new": [("intake.md", 1), ("intake.md", 2), ("intake.md", 3)], "tell": [("autopilot.md", 4)],
          "close": [("intake.md", 4)], "shift": [("autopilot.md", 2)]}
+HEAD_FLOWS = ("new", "tell", "close")  # 部门的领导也走得了的，别的归合伙人
+
+
+def as_head(s, n, name):
+    """派来的子代理和派它的合伙人是同一个会话号，只看会话会认错人，所以开头直接写明它是谁。"""
+    if n["level"] != "dept":
+        raise Stop(4, _("这几个流程归合伙人和部门。项目组里的活跑 `{} project brief <项目>`", ai.cli()))
+    if name not in HEAD_FLOWS:
+        raise Stop(4, _("这个流程归合伙人，部门能走的是：{}", _("、").join(HEAD_FLOWS)))
+    out = [_("【你现在是「{}」的领导，编号 {}】规矩里写部门办的，都由你亲自办，别再派一个部门领导。命令里的 --as 写 {}", n["name"], n["id"], n["id"])]
+    if not n.get("session"):
+        out.append(_("你是上级派来的，问不到用户：要用户拿主意的，写成选择题带回去。办完回一句：结果是什么，有没有卡住的"))
+    out.append(_("合伙人和部门只做三件事：协调人事、维护看板、汇报。项目里拆活、做、测、验收、查状态，都用 project tell 交给项目组"))
+    out.append(_("你管的项目：") + (_("、").join(_("{}「{}」（{}）", p["id"], p["name"], P_STATES[p["state"]]) for p in s["projects"].values() if p["dept"] == n["id"] and not p.get("end")) or _("没有")))
+    return "\n".join(out)
 
 
 def cmd_flow(a):
-    """直接进一个流程：现在的情况、必守的规矩、这个流程怎么走。"""
-    cmd_context(a)
-    if not STATE.exists():
+    """直接进一个流程：现在的情况、必守的规矩、这个流程怎么走。--as 写明替哪个部门办。"""
+    s = load() if STATE.exists() else None
+    head = act_as(s, a.as_) if s and a.as_ else None
+    head = None if head and head["level"] == "partner" else head
+    if head:
+        print(as_head(s, head, a.name))
+    else:
+        cmd_context(a)
+    if not s:
         return
-    s = load()
-    for f, n in [("manual.md", 1), ("manual.md", 3), *FLOWS[a.name]]:
+    for f, n in [*([] if head else [("manual.md", 1)]), ("manual.md", 3), *FLOWS[a.name]]:
         print("\n" + re.split(r"(?m)^(?=## )", rules(s, f))[n].strip())
     if boss_ai(s) != "claude":
         print("\n" + _("规矩里的工具名是 Claude 的叫法，对照表在 {}", f"references/{s['config']['lang']}/hosts.md"))
@@ -3269,7 +3289,7 @@ def build():
 
     c("context", cmd_context)
     c("manual", cmd_manual)
-    x = c("flow", cmd_flow); x.add_argument("name", choices=[*FLOWS])
+    x = c("flow", cmd_flow); x.add_argument("name", choices=[*FLOWS]); x.add_argument("--as", dest="as_", help=_("以哪个岗位的身份"))
     c("sync", cmd_sync)
     x = c("init", cmd_init); x.add_argument("--at", help=_("CrabProjects 建在哪个文件夹里")); x.add_argument("--from", dest="from_", help=_("把以前的账本文件夹抄进来")); x.add_argument("--name"); x.add_argument("--lang", choices=langs())
     x = c("find", cmd_find); x.add_argument("dir")

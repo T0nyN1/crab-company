@@ -8,7 +8,9 @@ Look at "This chat's role". If a role is bound, act in that role. If none is bou
 
 ## 2. What to read first
 
-If what the user typed is the name of a flow, run `co.py flow today|new|tell|close|shift` first and follow what it prints. The user can also go straight in with `/crab-today`, `/crab-new`, `/crab-tell`, `/crab-close` or `/crab-shift`; the content is the same.
+If what the user typed is the name of a flow, run `co.py flow today|new|tell|close|shift` first and follow what it prints. The user can also go straight in with `/crab-today`, `/crab-new`, `/crab-tell`, `/crab-close` or `/crab-shift`; the content is the same. Only the user can type those; an AI that needs a flow runs `co.py flow`.
+
+When you send a subagent as a department head to start, hand over or wrap up a project, have it run `co.py flow new|tell|close --as <department>` first. It shares the chat id of whoever sent it, so without `--as` it is taken for the partner.
 
 | Situation | Read |
 |---|---|

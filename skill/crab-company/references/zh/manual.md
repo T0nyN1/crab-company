@@ -8,7 +8,9 @@
 
 ## 2. 要做什么，先读哪份
 
-用户写的参数正好是一个流程的，先跑 `co.py flow today|new|tell|close|shift`（今天、立项、交办、收尾、值班），照打印的办。用户也可以直接打 `/crab-today`、`/crab-new`、`/crab-tell`、`/crab-close`、`/crab-shift` 进去，内容是同一份。
+用户写的参数正好是一个流程的，先跑 `co.py flow today|new|tell|close|shift`（今天、立项、交办、收尾、值班），照打印的办。用户也可以直接打 `/crab-today`、`/crab-new`、`/crab-tell`、`/crab-close`、`/crab-shift` 进去，内容是同一份；这几条只有用户能打，AI 自己要走流程就跑 `co.py flow`。
+
+派子代理当部门领导去立项、交办或收尾的，让它先跑 `co.py flow new|tell|close --as <部门>`。它和派它的对话会话号一样，不带 `--as` 会被认成合伙人。
 
 | 情况 | 先读 |
 |---|---|

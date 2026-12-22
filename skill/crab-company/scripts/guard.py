@@ -173,7 +173,7 @@ def hands_off(s, d, tool, cmd):
     for x in ENDING.findall(cmd) if co.only_partner(s) else []:
         p = next((s["projects"][w] for w in x.split() if w in s["projects"]), None)
         if "--look" not in x and not (p and co.closer(s, p) == "partner"):
-            deny(_("收尾由部门的领导办，合伙人只指派。派一个子代理当{}的领导，把用户的原话原样给它，让它先跑 co.py project close <编号> --as <部门> --look", _("「{}」", s["org"][p["dept"]]["name"]) if p else _("那个部门")))
+            deny(_("收尾由部门的领导办，合伙人只指派。派一个子代理当{}的领导，给它项目编号和用户的原话，让它先跑 co.py flow close --as {}，照着办", _("「{}」", s["org"][co.closer(s, p)]["name"]) if p else _("那个部门"), co.closer(s, p) if p else _("<部门>")))
     if HANDS.search(cmd):
         deny(_("派活、开工、交活、验收由项目组自己跑。") + how)
     for x in d["paths"] if tool in WRITERS else []:
