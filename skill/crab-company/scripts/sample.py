@@ -77,7 +77,7 @@ def build(real, day, at, code):
     do("skill", "stop", "web-testing", "--as", "software", "--at", "photos")
     for boss, i, name in (("cat", "cat-art", _("美术组")), ("cat", "cat-code", _("程序组"))):
         do("hire", "--as", boss, "--id", i, "--name", name, "--level", "team", "--brief", name)
-    for boss, i, name in (("cat-art", "drawer", _("画动作的")), ("cat-code", "coder", _("写关卡的")), ("photos", "tester", _("写检查程序的")), ("dinner", "cutter", _("剪片子的"))):
+    for boss, i, name in (("cat-art", "drawer", _("画动作的")), ("cat-code", "coder", _("写关卡的")), ("photos", "tester", _("写检查程序的")), ("dinner", "cutter", _("剪片子的")), ("resume", "resume-qa", _("审查员"))):
         do("hire", "--as", boss, "--id", i, "--name", name, "--level", "staff", "--brief", name)
 
     # 这一周的用量，一天记一次
@@ -85,6 +85,8 @@ def build(real, day, at, code):
     for n, used in ((4.5, 4), (3.5, 13), (2.5, 21), (1.5, 34), (0.5, 41), (0, 46)):
         at(days=n)
         do("usage", "--used", used, "--resets", reset.isoformat())
+
+    CHECK = {"cat": "coder", "photos": "tester", "dinner": "cutter", "resume": "resume-qa"}  # 谁来验收：组里没动手的那个人
 
     def task(p, title, state="", judge="machine", note=_("检查都过了"), days=1):
         at(days=days)
@@ -94,7 +96,7 @@ def build(real, day, at, code):
         if state in ("done", "review"):
             do("task", "submit", t, "--summary", note, "--source", _("示例"), "--tokens", 180000)
         if state == "done":
-            do("task", "review", t, "--as", DEPT[p], "accept", "--evidence", note)
+            do("task", "review", t, "--as", CHECK[p], "accept", "--evidence", note)
         return t
 
     task("cat", _("跑道和障碍能随机生成"), "done", days=3, note=_("连着生成 500 局，没有一局跳不过去"))
@@ -112,7 +114,7 @@ def build(real, day, at, code):
     task("dinner", _("番茄滑蛋：字幕"), "doing", days=0)
 
     at(hours=5)
-    do("ask", "add", "--as", "life", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))
+    do("ask", "add", "--as", "move", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))
     do("ask", "add", "--as", "dinner", "--kind", "choice", "--title", _("下一期做哪道菜？"), "--source", _("示例"), "--project", "dinner",
        "--option", _("葱油拌面"), "--option", _("可乐鸡翅"), "--option", _("先歇一周"), "--best", _("葱油拌面"))
     do("project", "dissolve", "widget", "--as", "software", "--reason", _("系统自带的天气已经能看未来三小时的雨，没有缺口了"), "--source", _("示例"))

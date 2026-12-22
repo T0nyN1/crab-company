@@ -79,7 +79,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 
 <table>
 <tr>
-<td width="33%" valign="top"><b>🦀 One point of contact</b><br>The partner manages every department and project. You talk to the partner, and it assigns the right lead.</td>
+<td width="33%" valign="top"><b>🦀 One point of contact</b><br>The partner manages every department and project. You talk to the partner, and it assigns the right lead. The partner and departments only handle staffing, the board and reporting; doing, testing and reviewing the work stays inside each project group.</td>
 <td width="33%" valign="top"><b>🔍 Feasibility first</b><br>If good solutions exist and there is nothing to add, the project is declined. Stop conditions are fixed before work starts.</td>
 <td width="33%" valign="top"><b>👥 Teams that scale</b><br>A lead handles small projects alone. Larger ones get staff or teams, which are dissolved afterwards.</td>
 </tr>

@@ -80,6 +80,11 @@ class Base(unittest.TestCase):
                 self.run_("project", "set", i, "--as", "game", "--auto", "on", "--quote", "开")
         self.run_("usage", "--used", 15, "--resets", RESET)
 
+    def qa(self, p="p1"):
+        """组里另招一个人来验收。"""
+        self.run_("hire", "--as", p, "--id", f"{p}-qa", "--name", "审查员", "--level", "staff", "--brief", "验收")
+        return f"{p}-qa"
+
     def task(self, p="p1", path="a", **kw):
         a = ["task", "add", "--as", p, "--project", p, "--title", "活", "--brief", "b", "--done-when", "d"]
         if path:
@@ -101,7 +106,7 @@ class Org(Base):
         self.run_("dismiss", "--as", "art", "--id", "a1", "--reason", "r")
 
     def test_size_limits_hiring(self):
-        self.firm("solo")
+        self.firm("solo"); self.qa()                                                                   # 一个人做的项目，只能再招一个来验收
         self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x", code=2)
         self.run_("project", "set", "p1", "--as", "p1", "--size", "split", "--reason", "忙不过来")
         self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x")
@@ -154,7 +159,7 @@ class Project(Base):
         o = self.run_(*add); t = o.split("\n")[0]; self.assertIn(f"task set {t} --as p1 --path", o); self.assertIn("只许动：不改任何文件", self.run_("task", "brief", t))
         self.assertEqual(self.run_(*add, "--path", "src").strip(), "T002")                                                            # 写了就不啰嗦
         self.run_("task", "set", t, "--as", "p1", code=2); self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); self.run_("task", "set", t, "--as", "art", "--brief", "x", code=4)
-        self.assertIn("整个项目文件夹", self.run_("task", "set", t, "--as", "game", "--path", ".", "--brief", "改成新的", "--done-when", "过了"))
+        self.assertIn("整个项目文件夹", self.run_("task", "set", t, "--as", "p1", "--path", ".", "--brief", "改成新的", "--done-when", "过了"))
         b = self.run_("task", "brief", t); self.assertIn("改成新的", b); self.assertIn("做成什么样算完：过了\n只许动：整个项目文件夹", b); self.assertIn("t", co.load()["tasks"][t]["title"])
         self.run_("task", "start", t); self.assertIn("改不了", self.run_("task", "set", t, "--as", "p1", "--brief", "晚了", code=2))
         self.assertIn("同一批文件", self.run_("task", "start", "T002", code=2))                                                      # . 里包含 src
@@ -249,18 +254,20 @@ class Work(Base):
         del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
         self.run_("task", "submit", t, "--summary", "好了", "--source", "f", "--tokens", 1000)
         self.run_("task", "review", t, "--as", "lab", "accept", "--evidence", "e", code=4)  # 别的部门来验收
-        self.run_("task", "review", t, "--as", "p1", "accept", "--evidence", "e", code=4)   # 自己验收自己
-        self.run_("task", "review", t, "--as", "game", "accept", code=2)                   # 没写依据
-        self.run_("task", "review", t, "--as", "game", "accept", "--evidence", "跑了测试")
+        for boss in ("game", "partner"):
+            self.assertIn("project tell p1", self.run_("task", "review", t, "--as", boss, "accept", "--evidence", "e", code=4))      # 上级不验收
+        self.assertIn("hire --as p1", self.run_("task", "review", t, "--as", "p1", "accept", "--evidence", "e", code=4))   # 自己验收自己
+        q = self.qa(); self.run_("task", "review", t, "--as", q, "accept", code=2)                   # 没写依据
+        self.run_("task", "review", t, "--as", q, "accept", "--evidence", "跑了测试")
         self.assertEqual(co.load()["tasks"][t]["state"], "done")
 
     def test_retry_cap(self):
-        self.firm()
+        self.firm(); q = self.qa()
         t = self.task()
         for i in range(3):
             self.run_("task", "start", t)
             self.run_("task", "submit", t, "--summary", "s", "--source", "f")
-            self.run_("task", "review", t, "--as", "game", "reject", "--reason", "不对")
+            self.run_("task", "review", t, "--as", q, "reject", "--reason", "不对")
         s = co.load()
         self.assertEqual(s["tasks"][t]["state"], "blocked")
         self.assertEqual(len(s["issues"]), 1)
@@ -324,7 +331,7 @@ class Plan(Base):
         self.assertEqual(co.load()["tasks"]["T001"]["state"], "done")
         self.assertIn("「活」", self.tick())
         self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f")
-        self.run_("task", "review", t, "--as", "game", "accept", "--evidence", "跑了")
+        self.assertIn(f"要验收 {t}", self.tick()); self.run_("task", "review", t, "--as", self.qa(), "accept", "--evidence", "跑了")
         self.assertIn("想下一步", self.tick())                                             # 做完了接着想
 
     def test_waits_for_user_boss_or_rest(self):
@@ -704,7 +711,7 @@ class Hosts(Base):
         self.on("codex"); self.fake("claude", "exit 0"); self.firm(); own = self.task(path="a"); both = self.task(path="b", worker=["own", "claude"])
         self.run_("usage", "--used", 10, "--resets", RESET); self.assertEqual({(t["id"], w) for t, w in co.pick(co.load(), 5)}, {(own, "own"), (both, "own")})
         self.run_("usage", "--used", 90, "--resets", RESET); self.assertEqual([(t["id"], w) for t, w in co.pick(co.load(), 5)], [(both, "claude")])
-        self.assertIn(f"co.py run claude {both}", self.run_("next")); self.assertIn("ChatGPT 停工", co.usage_plan(co.load())["why"])
+        self.assertIn(f"project brief p1 --task {both}", self.run_("next")); self.assertIn(f"co.py run claude {both}", self.run_("project", "brief", "p1", "--task", both)); self.assertIn("ChatGPT 停工", co.usage_plan(co.load())["why"])
         self.run_("usage", "--ai", "claude", "--used", 85, "--resets", RESET); self.assertEqual(co.pick(co.load(), 5), [])                   # 外包也到线了
         self.assertIn("Claude 用量到线了", self.run_("run", "claude", both, "--manual", code=5))
 
@@ -893,7 +900,7 @@ class Lang(Base):
         self.firm()
         t = self.task(); self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "confirm", "--title", "Go?", "--source", "x", "--due", "2026-12-22")
         given = re.compile("[活游戏部开]")  # 测试自己写进去的中文
-        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",)):
+        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go")):
             self.assertIsNone(self.HAN.search(given.sub("", self.run_(*c))), c)
         self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
         self.run_("config", "lang", "zh", "--quote", "x"); self.assertIn("铁律", self.run_("manual"))
@@ -914,8 +921,60 @@ class Lang(Base):
         self.assertEqual((lang._("表里没有的 {}", 1), lang.room(200)), ("表里没有的 1", 600))
 
 
+class HandsOff(Base):
+    """合伙人和部门只管人事、看板和汇报，项目的事在项目组里走完。"""
+    def test_bosses_hand_over_and_the_group_does_it(self):
+        self.firm("teams"); add = ["--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d"]
+        for boss in ("partner", "game"):
+            self.assertIn(f"project tell p1 --as {boss}", self.run_("task", "add", "--as", boss, *add, code=4))
+        o = self.run_("project", "tell", "p1", "--as", "partner", "--text", "换成原片截图"); self.assertIn("N001", o); self.assertIn("project brief p1", o); self.assertIn("子代理当负责人", o)
+        self.run_("project", "tell", "p1", "--as", "p1", "--text", "给自己", code=4); self.run_("project", "tell", "p1", "--as", "game", "--done", "N001", "--text", "替它回", code=4)
+        b = self.run_("project", "brief", "p1"); self.assertIn("换成原片截图", b); self.assertIn("hire --as p1 --id p1-qa", b); self.assertNotIn("--manual", b)
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); self.run_("hire", "--as", "art", "--id", "a1", "--name", "树根", "--level", "staff", "--brief", "x")
+        t = self.run_("task", "add", "--as", "art", "--owner", "a1", *add, "--path", "x").strip()                                # 组长给组员派活、改活
+        self.run_("task", "set", t, "--as", "game", "--brief", "上级改", code=4); self.run_("task", "set", t, "--as", "art", "--brief", "组长改"); self.run_("task", "drop", t, "--as", "partner", "--reason", "r", code=4)
+        self.run_("project", "tell", "p1", "--as", "p1", "--done", "N001", "--text", f"登记了 {t}"); self.run_("project", "tell", "p1", "--as", "p1", "--done", "N001", "--text", "再回", code=2)
+        b = self.run_("project", "brief", "p1"); self.assertNotIn("换成原片截图", b); self.assertIn("**这一轮做**", b); self.assertIn("树根 做", b)
+        self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f"); self.assertIn("这一轮验收", self.run_("project", "brief", "p1")); self.run_("task", "review", t, "--as", "art", "accept", "--evidence", "看过")
+
+    def test_shift_calls_one_lead_per_project(self):
+        self.firm(p1=1, p2=1); a, b, c = self.task(path="a"), self.task(path="b"), self.task("p2"); self.run_("config", "autopilot", "on", "--quote", "开")
+        self.run_("bind", "--id", "p2", "--session", "local_p2"); o = self.run_("next", "-n", 5)
+        self.assertEqual(o.count("project brief p1"), 1); self.assertIn(f"--task {a}", o); self.assertIn(f"--task {b}", o); self.assertIn("local_p2", o); self.assertNotIn("task start", o)
+        self.run_("project", "tell", "p1", "--as", "game", "--text", "先做手机版"); self.run_("tick", "begin")                       # 有交办，先拆它，旧的活先放着
+        t = next(x for x in co.load()["tasks"].values() if x.get("plan")); self.assertEqual(t["project"], "p1"); self.assertIn("先做手机版", t["brief"]); self.assertNotIn(f"--task {a}", self.run_("next", "-n", 5))
+        self.run_("task", "start", t["id"]); self.assertIn("退回", self.run_("task", "submit", t["id"], "--summary", "拆好了", "--source", "f"))        # 没回交办不算完
+        self.run_("task", "start", t["id"]); self.run_("project", "tell", "p1", "--as", "p1", "--done", "N001", "--text", "登记了"); self.assertIn("拆好了", self.run_("task", "submit", t["id"], "--summary", "拆好了", "--source", "f"))
+        self.run_("project", "set", "p1", "--as", "game", "--state", "paused"); self.assertIn("--state active", self.run_("project", "tell", "p1", "--as", "game", "--text", "x", code=2))
+
+    def test_words_from_the_board_become_a_handover(self):
+        self.firm()
+        with co.edit() as s:
+            s["inbox"].append({"id": "M001", "key": "S:p1", "project": "p1", "text": "p1「想法定稿」：可以", "t": co.ts(), "state": "open"})
+        self.assertIn("--to", self.run_("context")); self.assertIn("project brief p1", self.run_("heard", "M001", "--to", "p1")); self.assertIn("（用户，", self.run_("project", "brief", "p1")); self.assertNotIn("M001", self.run_("context"))
+        self.run_("project", "add", "--as", "game", "--id", "new", "--name", "n", "--goal", "g", "--dir", self.tmp.name); self.assertIn("还没立项", self.run_("project", "tell", "new", "--as", "game", "--text", "x")); self.run_("project", "brief", "new", code=2)
+
+    def test_context_reminds_only_bosses(self):
+        self.firm(); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.run_("bind", "--id", "p1", "--session", "L")
+        self.as_session("B"); self.assertIn("只做三件事", self.run_("context")); self.as_session("L"); self.assertNotIn("只做三件事", self.run_("context"))
+
+    def test_guard_stops_a_boss_but_not_the_lead_it_sends(self):
+        d = Path(self.tmp.name, "work"); d.mkdir(); self.firm(); self.run_("project", "set", "p1", "--as", "game", "--dir", d); self.run_("bind", "--id", "partner", "--session", "B", "--quote", "当合伙人"); self.run_("bind", "--id", "p1", "--session", "L")
+        def go(sid, tool, sub="", **ti):
+            r = subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], text=True, capture_output=True, encoding="utf-8", env={**os.environ, "CO_HOST": "claude", "CLAUDE_CODE_HOST_SESSION_ID": sid, "PYTHONIOENCODING": "utf-8"},
+                               input=json.dumps({"tool_name": tool, "tool_input": ti, "cwd": "/", **({"agent_id": sub} if sub else {})}))
+            self.assertIn(r.returncode, (0, 2), r.stderr); return r.returncode
+        co_ = "python3 ~/.claude/skills/crab-company/scripts/co.py "; f = str(d / "a.py")
+        self.assertEqual(go("B", "Bash", command=co_ + "task start T001"), 0)                                                     # 还不知道分不分得清子代理：不拦，免得误伤
+        self.assertEqual([go("B", "Bash", "ag1", command=co_ + "task start T001"), go("B", "Edit", "ag1", file_path=f)], [0, 0])
+        self.assertEqual([go("B", "Bash", command=co_ + c) for c in ("task start T001", "task review T001 --as x accept --evidence y", "run codex T001", "sync && " + co_ + "task add --as p1")], [2] * 4)
+        self.assertEqual([go("B", "Bash", command=f'python3 "/a b/co.py" task submit T001'), go("B", "Edit", file_path=f), go("B", "Write", file_path=str(d / "new/b.md"))], [2] * 3)
+        self.assertEqual([go("B", "Bash", command=co_ + c) for c in ("today", "project tell p1 --as partner --text '请跑 co.py task start T001'", "task brief T001", "task move T001 --as game --to p2", "next")], [0] * 5)
+        self.assertEqual([go("B", "Write", file_path=str(Path(self.tmp.name, "note.md"))), go("L", "Edit", file_path=f), go("L", "Bash", command=co_ + "task start T001"), go("other", "Edit", file_path=f)], [0] * 4)
+
+
 class Login(Base):
-    def need(self, sid, *a, code=0, who="game"):
+    def need(self, sid, *a, code=0, who="p1"):
         self.as_session(sid)
         return self.run_("login", "need", "https://member.example.com/x", "--as", who, *a, code=code)
 
@@ -930,16 +989,16 @@ class Login(Base):
         self.assertEqual((s["tasks"][a]["state"], s["tasks"][a]["attempts"]), ("waiting", 0))
         self.assertIn("别打开登录页", self.run_("login", "show", "www.example.com")); self.assertIn("要登录", self.run_("context"))
         self.need("S4", "--where", "Chrome", code=2)                                       # 换浏览器就得多登录一次
-        self.as_session("S1"); out = self.run_("login", "ok", "example.com", "--as", "game")
+        self.as_session("S1"); self.run_("login", "ok", "example.com", "--as", "game", code=4); out = self.run_("login", "ok", "example.com", "--as", "p1")
         self.assertIn("发到这里：S2、S3", out)
         s = co.load()
         self.assertEqual((s["asks"]["A001"]["state"], s["tasks"][a]["state"], s["tasks"][b]["state"]), ("done", "todo", "todo"))
         self.assertNotIn("要登录", self.run_("context"))
 
     def test_sign_in_opens_where_it_happens(self):
-        self.firm(); self.need("local_a"); self.as_session("local_a"); self.run_("login", "need", "https://shop.example.org/in?token=1", "--as", "game", "--where", "Chrome")
+        self.firm(); self.need("local_a"); self.as_session("local_a"); self.run_("login", "need", "https://shop.example.org/in?token=1", "--as", "p1", "--where", "Chrome")
         self.assertEqual([k["link"] for k in co.load()["asks"].values()], ["claude://claude.ai/epitaxy/local_a", "https://shop.example.org/in"])            # 内置浏览器：开着登录页的对话；别的浏览器：那个网站
-        self.run_("login", "need", "example.net", "--as", "game", "--where", "Safari"); self.assertEqual(co.load()["asks"]["A003"]["link"], "https://example.net")
+        self.run_("login", "need", "example.net", "--as", "p1", "--where", "Safari"); self.assertEqual(co.load()["asks"]["A003"]["link"], "https://example.net")
 
     def test_user_says_done_then_someone_checks(self):
         self.firm(); self.need("S1"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
@@ -948,16 +1007,17 @@ class Login(Base):
         self.assertIn("由它来跑", self.need("S2", code=2)); self.assertIn("第一个", self.need("S1")); self.assertEqual(len(co.load()["asks"]), 2)  # 只有开着登录页的那个对话看得出没登录上，由它再请一次
 
     def test_sign_in_stays_with_the_chat_that_has_it(self):
-        self.firm(); y, z = self.task(), self.task(path="z"); self.run_("hire", "--as", "partner", "--id", "pub", "--name", "发布部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.firm(); y, z = self.task(), self.task(path="z"); self.run_("project", "add", "--as", "game", "--id", "pub", "--name", "发布组", "--goal", "g", "--dir", self.tmp.name, "--state", "active")
         with co.edit() as s:
-            s["org"]["pub"]["session"] = "local_pub"
-        self.need("local_pub", who="pub"); k = co.load()["asks"]["A001"]; self.assertIn("「发布部」那个对话", k["title"]); self.assertNotIn("所有对话", k["title"])
+            s["org"]["pub"]["session"] = "local_pub"; s["org"]["game"]["session"] = "local_boss"
+        self.assertIn("chat open", self.need("local_boss", code=4)); self.assertEqual(co.load()["asks"], {})                      # 登录不开在部门的对话里
+        self.need("local_pub", who="pub"); k = co.load()["asks"]["A001"]; self.assertIn("「发布组·负责人」那个对话", k["title"]); self.assertNotIn("所有对话", k["title"])
         self.assertIn("发给登录着的那个对话", self.need("local_b", "--task", y))
         self.as_session("local_pub"); self.run_("login", "ok", "example.com", "--as", "pub"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com"))
-        o = self.need("local_b", code=2); self.assertIn("「发布部」", o); self.assertEqual(len(co.load()["asks"]), 1); self.assertIn("发给那个对话办", self.run_("login", "show", "example.com"))     # 不再请用户登录第二次
+        o = self.need("local_b", code=2); self.assertIn("「发布组·负责人」", o); self.assertEqual(len(co.load()["asks"]), 1); self.assertIn("发给那个对话办", self.run_("login", "show", "example.com"))     # 不再请用户登录第二次
         self.need("local_pub", "--task", z, who="pub"); self.need("local_b", "--where", "Chrome", "--move"); s = co.load(); a, b = s["asks"]["A002"], s["asks"]["A003"]                       # 用户同意换到 Chrome：旧的收掉，等着的活跟过来
         self.assertEqual((a["state"], b["state"], b["tasks"], b["link"]), ("done", "open", a["tasks"], "https://member.example.com/x")); self.assertIn("所有对话", b["title"])
-        self.as_session("local_b"); self.run_("login", "ok", "example.com", "--as", "game"); self.as_session("local_c"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com")); self.need("local_c")  # Chrome 里的谁都看得到
+        self.as_session("local_b"); self.run_("login", "ok", "example.com", "--as", "p1"); self.as_session("local_c"); self.assertNotIn("别请用户", self.run_("login", "show", "example.com")); self.need("local_c")  # Chrome 里的谁都看得到
 
 
 class Usage(Base):
@@ -1494,7 +1554,7 @@ class First(Base):
         self.run_("task", "move", a, "--as", "game", "--to", "p2", "--owner", "p1", code=4); self.run_("task", "move", a, "--as", "game", "--to", "p1", code=2)
         self.run_("task", "move", a, "--as", "game", "--to", "p2"); self.run_("task", "move", b, "--as", "game", "--to", "p2"); x = co.load()["tasks"]
         self.assertEqual([(x[i]["project"], x[i]["owner"], x[i]["paths"]) for i in (a, b)], [("p2", "p2", [f"{self.tmp.name}/docs/x"]), ("p2", "p2", ["/w/p1/y"])])        # 相对路径还指原来的文件
-        self.run_("task", "drop", c, "--as", "game", "--reason", "r"); self.run_("project", "set", "p1", "--as", "game", "--state", "done")
+        self.run_("task", "drop", c, "--as", "game", "--reason", "r", code=4); self.run_("task", "drop", c, "--as", "p1", "--reason", "r"); self.run_("project", "set", "p1", "--as", "game", "--state", "done")
         self.run_("task", "move", a, "--as", "game", "--to", "p1", code=2); self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d", code=2)      # 做完的不再接活
         self.run_("project", "add", "--as", "game", "--id", "p3", "--name", "p3", "--goal", "g", "--state", "active"); self.run_("project", "set", "p2", "--as", "game", "--private")
         self.assertIn("不给外部 AI", self.run_("task", "move", a, "--as", "game", "--to", "p3", code=3))

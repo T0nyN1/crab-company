@@ -9,11 +9,15 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 
 | Role | Handles | Does not handle | Can hire |
 |---|---|---|---|
-| Partner | department staffing, priorities across departments, how usage is shared, the board, talking to the user | how a project is done | departments |
-| Department | starting and closing projects, feasibility, project weights and budgets, review, shared tools and notes | how a project splits its work | project leads, staff (reviewers count as staff) |
-| Project lead | size and split, tasks, handovers, project notes | raising its own quota, accepting its own work | teams, staff |
+| Partner | coordinating department staffing, priorities and usage across departments, keeping the board, reporting to the user | **anything inside a project** | departments |
+| Department | coordinating project staffing (starting, closing, changing leads, weights and budgets), keeping its part of the board, reporting to the partner | **anything inside a project** | project leads, staff (researchers, reviewers) |
+| Project lead | everything inside the project: size and split, tasks, testing, review, checking progress, sign-ins, handovers, project notes | raising its own quota, accepting its own work | teams, staff |
 | Team | how the team's work is done, its roster | other teams' folders | staff |
 | Staff | the one task at hand | decisions, outside contact, hiring | nobody |
+
+**Managers do not touch project work.** That means: no splitting work, no assigning it to people, no code, no edits to project files, no test runs, no opening pages to see how it looks, no review, no checking whether progress is real. Say what result you want with `project tell`; read how it is going from the lead's `--note` and reports. The script blocks adding, changing, dropping or reviewing a task in a manager's name. The guard blocks the partner's and departments' own chats from running those commands or editing project files (the leads they send out are not affected).
+
+**If the lead has no chat of its own**: send a subagent as the lead and let it run `project brief <project>`. The whole round happens there and you only get its last few lines. Do not take the tasks it splits back to do yourself, and do not check it all again.
 
 You can only hire and let go your own direct reports; the script blocks anything else. To say something about someone else's people, `route` it to their manager.
 
@@ -32,6 +36,7 @@ Look at **which level it affects**. The nearest person one level above that deci
 - Staff who find a project-level problem use `--scope project` directly, without going through the team or project lead. The lead cannot hold it back: whether a project should stop is not for its own lead to judge.
 - How to write it: conclusion first, then why, under 600 characters. `--source` names a file, a commit or a chat. Only include the background the reader needs to decide.
 - If the reader does not understand, they ask the author through the source. Do not retell it level by level.
+- Managers decide only: go on, stop, change people, add quota or not, what comes first. How to solve it goes back to the lead. If unsure, ask the lead for more evidence, or have the department hire a reviewer who was not involved. Do not go in and look yourself.
 
 ## What a hire needs to know
 

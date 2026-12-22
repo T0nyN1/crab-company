@@ -8,7 +8,7 @@ Registering attaches the skills of the company and the department automatically.
 
 **Icon and cover on the board.** By default the company looks for existing pictures in the project folder: at the top level and in `release`, `public`, `assets`, `static`, `build` and `docs`. A file name with icon, logo or favicon becomes the icon; one with cover, banner or poster becomes the cover; the latest wins. If there is none, the board uses letters in its own language: on the English board, the initials of the project name, or of the project id if the name is not in English; on the Chinese board, the first Chinese character in the name, or in the goal if the name has none. Each project has a different colour. No two icons are the same, and one picture serves only one project. If it picked the wrong one, or the user wants another: `project set <id> --as <project or above> --icon <picture> --cover <picture>`. The icon can also be one or two characters or an emoji (Chinese characters are used on the Chinese board only), and the cover a colour (`#2f6be4`); `auto` goes back to looking for one, `none` uses no picture. The originals are not touched; the board keeps a small copy.
 
-## 2. Feasibility (the department sends a subagent; all five are needed for approval)
+## 2. Feasibility (the department hires a researcher and does not look into it itself; all five are needed for approval)
 
 | Item | Question | If it fails |
 |---|---|---|
@@ -26,7 +26,7 @@ Registering attaches the skills of the company and the department automatically.
 For mixed projects set it per task with `task add --judge`.
 
 ## 3. Approve
-`project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then the lead splits the work and writes the first tasks. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
+`project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then hand the user's own words to the lead with `project tell`; the lead splits the work and writes the first tasks, not the department. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
 
 ## 4. Close
 Anyone can suggest it with `route --scope project`; the department decides: `project dissolve --as <department> --reason --source`.

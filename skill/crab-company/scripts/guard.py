@@ -5,6 +5,7 @@
 1. 公司账本（账本文件夹里的 json、jsonl）只能经 co.py 写。
 2. 往网页或 App 里打字时：银行卡号、身份证号、社会安全号一律拦下，由本人填；
    手机号、邮箱要有一次性授权，而且先 grant use 报过网站；填一处扣一处。
+3. 合伙人和部门的对话不经手项目的活：不亲自派活、开工、交活、验收，不改项目的文件。它派出去的子代理不受这条管。
 姓名、地址没有固定格式，钩子也看不到页面网址，这两样靠 skill 里的规矩。这是护栏，不是沙箱。
 """
 import contextlib
@@ -25,6 +26,10 @@ LEDGER = re.compile(r"\b(state|sync|events)\.jsonl?\b")
 PY_WRITE = re.compile(r"write_text|write_bytes|open\([^)\n]*[\"'][wax]|\.dump\(|os\.(remove|unlink|replace|rename)|unlink\(")
 BASH_WRITE = re.compile(r"\bsed\s+-[a-zA-Z]*i|\bperl\s+-[a-zA-Z]*i|\b(rm|mv|cp|touch|truncate|tee|dd|ln)\b|\bgit\s+(checkout|reset|restore|clean|stash)\b|>")
 TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude_Code_iOS_Simulator)__")
+
+
+HANDS = re.compile(r"co\.py\s+(?:task\s+(?:add|set|start|submit|review|drop)|run\s+(?:claude|codex|gemini))\b")
+SEEN = ".subagents-seen"  # 见过带编号的子代理，才知道这台电脑上分得清谁在动手
 
 
 FORM = "exit"  # 怎么告诉 AI 拦下了：多数看退出码 2，Antigravity 要打印一段 JSON
@@ -148,6 +153,32 @@ def only_reads(cmd, there, home):
     return home not in [to, *to.parents] and to not in home.parents
 
 
+def hands_off(s, d, tool, cmd):
+    """合伙人和部门自己动手做项目的活，拦下来。"""
+    if ai.host() in ("codex", "gemini"):
+        return
+    mark = co.HOME / SEEN
+    if d.get("agent_id"):
+        if not mark.exists():
+            with contextlib.suppress(OSError):
+                mark.touch()
+        return
+    if d.get("session_id") and not co.session():
+        os.environ["CLAUDE_CODE_SESSION_ID"] = d["session_id"]
+    if not mark.exists() or not co.only_boss(s):
+        return
+    how = _("合伙人和部门只管人事、看板和汇报。要它做什么，用 co.py project tell 交办，再照它打印的办法叫负责人")
+    if tool == "Bash" and HANDS.search(re.sub(r"'[^']*'|\"[^\"]*\"", " ", re.sub(r"[\"'][^\"'\n]*co\.py[\"']", "co.py", cmd))):
+        deny(_("派活、开工、交活、验收由项目组自己跑。") + how)
+    for x in d["paths"] if tool in WRITERS else []:
+        f = Path(os.path.expanduser(x))
+        f = (f if f.is_absolute() else Path(d.get("cwd") or ".") / f).resolve()
+        for p in s["projects"].values():
+            top = Path(p["dir"]).expanduser().resolve() if p["dir"] else None
+            if top and top in f.parents and top not in co.ROOT.resolve().parents:
+                deny(_("这是「{}」的文件，由项目组来改。", p["name"]) + how)
+
+
 def main():
     try:
         d = json.load(sys.stdin)
@@ -155,8 +186,11 @@ def main():
         return
     d = same(d)
     tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
+    s = None
     with contextlib.suppress(OSError, ValueError, LookupError, co.Stop):
-        co.load()  # 拦下时说用户选的那种话
+        s = co.load()  # 拦下时说用户选的那种话
+    if s and s["org"] and (tool in WRITERS or tool == "Bash"):
+        hands_off(s, d, tool, ti.get("command") or "")
     home, root = co.HOME.resolve(), co.ROOT.resolve()
     if tool in WRITERS:
         for x in d["paths"]:

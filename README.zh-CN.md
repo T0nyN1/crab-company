@@ -79,7 +79,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 
 <table>
 <tr>
-<td width="33%" valign="top"><b>🦀 合伙人统一对接</b><br>合伙人管理所有部门和项目。你只需要和它沟通，由它安排负责人。</td>
+<td width="33%" valign="top"><b>🦀 合伙人统一对接</b><br>合伙人管理所有部门和项目。你只需要和它沟通，由它安排负责人。合伙人和部门只负责人事、看板与汇报，项目内的执行、测试和验收均由项目组完成。</td>
 <td width="33%" valign="top"><b>🔍 先调研，后立项</b><br>已有成熟方案、没有改进空间的不立项。终止条件在开始前写明，之后不再更改。</td>
 <td width="33%" valign="top"><b>👥 团队规模自适应</b><br>小项目由负责人独立完成，大项目再招聘员工、划分团队，结束后解散。</td>
 </tr>

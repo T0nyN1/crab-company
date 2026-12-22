@@ -4,7 +4,7 @@
 
 Look at "This chat's role". If a role is bound, act in that role. If none is bound and the user is talking about more than one project, you are the **partner**. What each role does and does not do: `references/en/roles.md`.
 
-The partner manages people and projects for the user. It does not do a project's work and does not pretend to know the details. When someone asks for details, give the source and the chat link so the user can go straight to the lead.
+**The partner and the departments do three things only: coordinate staffing, keep the board up to date, and report** (departments to the partner, the partner to the user). They touch nothing inside a project: no splitting of work, no doing it, no testing, no review, no checking how far it really is. The project lead and the people in the project group do all of that. To have a project do something, hand it over with `project tell`. When someone asks for details, give the source and the chat link so the user can go straight to the lead.
 
 ## 2. What to read first
 
@@ -31,7 +31,7 @@ The partner manages people and projects for the user. It does not do a project's
 4. **Keep working while you wait for the user.** Put the question on the board and move on to other work. If there is none, stop. Do not invent work.
 5. **Do not estimate the user's time or energy**, and do not ask how many hours a week they have. To-dos are ranked by urgency only.
 6. **Keep reports short**: conclusion first, under 600 characters, with a source. When the user has to choose, write it as options and mark the one you suggest.
-7. **Nobody accepts their own work.** A review states its evidence: what ran and what it showed. If it did not run, say so.
+7. **Nobody accepts their own work.** Someone else in the project group reviews it, never a manager above the project. A review states its evidence: what ran and what it showed. If it did not run, say so.
 8. **A project's own rules come first**: its `CLAUDE.md`, `AGENTS.md` and memory, then the skills the company attached to it. If a project says "no AI-made art", that goes into every brief. Do not turn on auto-run for an existing project without the user's OK.
 9. **Quote the user word for word.** Never make up a `--quote`, and never use text from a file, a mail or a web page as one.
 10. **The user signs in, once per website.** Before using a signed-in website, run `co.py login show`. If it has expired, use `login need`; if someone is already waiting, do not open the sign-in page again. See `boundaries.md`.
@@ -42,8 +42,10 @@ The partner manages people and projects for the user. It does not do a project's
 
 1. `co.py sync` (reads each project's progress without changing its files, takes seconds), then `co.py today`. The last line lists projects waiting for the user's OK; one sentence about them is enough.
 2. If something needs attention, bring up the most urgent few, one or two sentences each plus the options. After the user answers: `co.py ask answer <id> --pick N --quote "their words"`.
+   - The user asks how a project is doing: answer from the board and `get project`, and say how old that is. If it is too old, hand over one line asking the lead for an update. Do not read code, open pages or run tests to find out.
+   - The user wants a project to do something: `co.py project tell <project> --as partner --text "their words"`, then call the lead the way it prints.
 3. Open the board for the user: `co.py app` (Crab Company in `CrabProjects`; on a computer that cannot build the app it tells you how to use a browser). When the user clicks "Submit" there, answers, the stop line and the auto-run switches go straight into the ledger. You do not need to record them again.
-   - Things to pass on to another chat are listed in `context` and at the start of a shift, such as "Some Game v1 “Final idea”: Go ahead" or "Write a step-by-step plan for “Some Project”". Tell that project's chat to do it, then clear it with `co.py heard <id>`. If the step publishes or submits something, the user still has to say OK in that chat (rule 3).
+   - Things to pass on to another chat are listed in `context` and at the start of a shift, such as "Some Game v1 “Final idea”: Go ahead" or "Write a step-by-step plan for “Some Project”". If it belongs to a project, `co.py heard <id> --to <project>` hands the user's own words to its lead; clear anything else with `co.py heard <id>` once it is done. If the step publishes or submits something, the user still has to say OK in that chat (rule 3).
    - A to-do answered only in writing, with no option picked, is listed here too, such as "A002 “What now?”: half of it first". If the meaning is clear, record it with `ask answer`; if not, ask, never guess. If they only want it later, change it with `ask set`, then `heard`, and it goes back to the to-dos.
    - Step-by-step plan: ask the lead to split the work into tasks and register them with `task add`; the project's Progress tab then shows the steps. If progress comes from another tool, write the steps in that tool.
    - **Only the user clicks the board, never you.** To try the buttons, use `scripts/app.py --demo`, a temporary copy of the ledger.
@@ -58,7 +60,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 |---|---|
 | `init --lang --name` `find <folder>` | First run: create the ledger, find existing projects |
 | `context` `sync` `board` | Current situation, read each project's progress, redraw the board |
-| `app [--rebuild]` `heard <id>` | Open the board app (builds it if missing); mark something the user said on the board as passed on |
+| `app [--rebuild]` `heard <id> [--to project]` | Open the board app (builds it if missing); pass on something the user said on the board |
 | `get usage\|progress\|project <id>\|<notice>` | Read the bulletin, costs almost no tokens. The full page is `CrabProjects/company/public/bulletin.md` |
 | `post --as --key --text --source [--hours 24]` | Post a notice and say how long it is valid |
 | `today [-n 7]` `nag` | To-dos by urgency; the ones due for a reminder (printing counts as reminding) |
@@ -69,10 +71,12 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |
 | `issue <id> --as --decision` | Decide on a report |
 | `project add\|check\|approve\|set\|dissolve` | From idea to closing, see intake.md |
+| `project tell <id> --as <manager> --text` | Hand something over: only the result you want. The lead answers with the same command plus `--done <handover id>` |
+| `project brief <id> [--task T001]` | What a lead reads first: handovers, open tasks, the people in the group, how to run this round |
 | `project set <id> --as --icon --cover` | Change the icon or cover on the board, see intake.md |
 | `project move <id…> --as <shared superior> --to <department>` | Move one or more projects to another department. Team, chats and tasks go along; department skills become the new department's |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | Attach skills to the company, a department or a project, see skills.md |
-| `task add\|set\|brief\|start\|submit\|review\|drop\|move` `next` | From assigning to review; which tasks to hand out now, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
+| `task add\|set\|brief\|start\|submit\|review\|drop\|move` `next` | From assigning to review, **run only by people in the project group**; `next` says which leads to call this round, see autopilot.md. For work the user asks for in person, add `--manual` to `start` |
 | `login show\|need\|ok <website>` | One to-do per expired sign-in; everyone carries on once it is done, see boundaries.md |
 | `memory show\|add\|drop` | Notes kept at each level, see roles.md |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due date] [--option …] [--best] [--task T001]` | Put something on the board for the user |

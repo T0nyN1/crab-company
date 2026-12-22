@@ -6,7 +6,7 @@
 
 | 规矩里写的 | ChatGPT（Codex） | Gemini（Antigravity） | 别的 AI |
 |---|---|---|---|
-| 子代理、Agent 工具 | `spawn_agent` | `invoke_subagent` | 有就用；没有就自己做，验收换一个新对话 |
+| 子代理、Agent 工具 | `spawn_agent` | `invoke_subagent` | 有就用；没有就自己做，验收换一个新对话。子代理不能再派子代理的：负责人自己依次做，验收请上面照它给的原话再叫一个，上面只叫人，不看内容 |
 | 打开这个 skill | `$crab-company` | `/crab-company` | 说「用 crab-company」 |
 | `start_session` 开新对话 | 桌面 App 里是 `create_thread`，命令行请用户开 | 请用户 | 请用户 |
 | `SendMessage` 给别的对话发话 | `send_message_to_thread`；命令行 `codex queue` | 请用户转 | 请用户转 |
