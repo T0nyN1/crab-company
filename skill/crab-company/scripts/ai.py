@@ -3,6 +3,7 @@
 
 正在跑公司的那家叫主人，活由它的子代理做（账本里记 own）；别家都是外包，用各自的命令行请。
 """
+import contextlib
 import json
 import os
 import shutil
@@ -125,6 +126,7 @@ def ask_codex(seconds=20):
         clock.cancel()
         p.kill()
         p.wait()
-        p.stdin.close()
-        p.stdout.close()
+        for f in (p.stdin, p.stdout):
+            with contextlib.suppress(OSError):  # 它要是一启动就退了，没送出去的话会在关的时候再报一次错
+                f.close()
     return None

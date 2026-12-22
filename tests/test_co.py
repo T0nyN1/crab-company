@@ -665,7 +665,12 @@ class Hosts(Base):
             self.assertIn("61%", self.run_("get", "usage")); self.assertEqual(co.load()["usage"]["codex"]["used"], 61)
         self.fake("codex", """read a; echo '{"id":1,"result":{}}'; read b; read c; echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":3,"windowDurationMins":300,"resetsAt":5},"secondary":{"usedPercent":61,"windowDurationMins":10080,"resetsAt":9}}}}'""")
         self.assertEqual(REAL_ASK(), {"used": 61, "resets": 9, "hours": 168})                 # 取一周的那个，不取五小时的
-        self.fake("codex", "exit 1"); self.assertIsNone(REAL_ASK())
+        self.fake("codex", "exit 1"); self.assertIsNone(REAL_ASK()); start = subprocess.Popen
+
+        def gone(*a, **k):                                                                    # 话还没送到，它已经退了
+            p = start(*a, **k); p.wait(); return p
+        with mock.patch.object(subprocess, "Popen", gone):
+            self.assertIsNone(REAL_ASK())
 
     def test_older_ledger_is_carried_over(self):
         self.on("claude"); self.firm(); self.run_("usage", "--used", 15, "--resets", RESET); self.run_("project", "set", "p1", "--as", "game", "--private"); t = self.task()
