@@ -1177,7 +1177,8 @@ class Sync(Base):
             out = self.run_("sync")
         self.assertIn("读到 1 条", out); self.assertIn("读不了：oops.py（KeyError", out)
         self.assertIn("写第二章", self.run_("today"))
-        self.assertIn('href="https://example.com/x">看详情', board.render(co.load(), co.load_sync(), [], co.usage_plan(co.load())))
+        h = board.render(co.load(), co.load_sync(), [], co.usage_plan(co.load()))
+        self.assertIn('href="#p/p1/flow">看详情', h); self.assertNotIn("example.com", h)      # 详情留在看板里，不跳到别的工具
 
     def test_source_can_be_added_later_and_missing_ones_are_named(self):
         self.firm(p1=1, p2=1); self.source("mine", 'def read():\n    return {"mine:1": {}, "mine:9": {}}\n')

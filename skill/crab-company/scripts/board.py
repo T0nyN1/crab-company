@@ -419,7 +419,7 @@ def asks(s, act, wait, info, sent=()):
             key, t = "S-" + p["id"], _("{} {}「{}」", p["name"], d.get("ver", ""), d.get("next", ""))
             out += (f'<div class="li">{ico(p["dept"], p["name"])}<div class="m"><b><a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a></b><div class="small">{E(d.get("next", ""))}</div></div><div class="btns">'
                     + say(key, t + _("：可以，往下走"), _("可以，往下走")) + say(key, t + _("：要改"), _("要改"))
-                    + link(d.get("link"), _("看详情")) + "</div></div>")
+                    + f'<a href="#p/{E(p["id"])}/flow">{_("看详情")}</a></div></div>')
     if cool:
         out += f'<h3>{_("不急的")}</h3><div class="feat">{"".join(ask_card(s, n, r) for n, r in enumerate(cool))}</div>'
     if sent:
@@ -648,7 +648,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
 // 项目详情
 const SN={todo:'«还没做»',doing:'«正在做»',wait:'«等你确认»',done:'«做完了»',skip:'«不用做»',block:'«卡住了»','?':'«待核实»'},DONE=x=>x.s==='done'||x.s==='skip';
 function project(id,tab){const p=PROJ[id],mates=Object.values(ORG).filter(n=>n.p===id).length,past=p.flow.flatMap(f=>f.steps).filter(x=>x.s==='done'&&x.t).sort((a,b)=>b.t.localeCompare(a.t)),
-  tabs={home:'«总览»',flow:'«进度»',team:'«人事»',...(p.fb.length?{fb:'«玩家反馈»'}:{}),...(past.length?{log:'«做过什么»'}:{})},h=t=>'#p/'+encodeURIComponent(id)+(t==='home'?'':'/'+t);if(!tabs[tab])tab='home';
+  tabs={home:'«总览»',flow:'«进度»',team:'«人事»',...(p.fb.length?{fb:'«反馈»'}:{}),...(past.length?{log:'«做过什么»'}:{})},h=t=>'#p/'+encodeURIComponent(id)+(t==='home'?'':'/'+t);if(!tabs[tab])tab='home';
  $('#hi').textContent=p.dn;$('#title').textContent=p.n;
  $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a><nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
   +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="«「${esc(p.n)}」打开自动运行»" data-off="«「${esc(p.n)}」关掉自动运行»"><i></i>«自动跑»</button><div class="note">«打开后，公司有额度就接着做它，遇到要你定的才停»</div>`)

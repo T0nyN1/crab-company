@@ -1,6 +1,6 @@
 # Showing progress from another tool
 
-Projects work without a source: the board shows the tasks the company handed out and the day the folder was last touched. If a project already tracks its progress in another tool, connect it and nobody has to write it down twice.
+The board only reads progress from a source. Details open on the board's own project page, never in the other tool. Projects work without a source: the board shows the tasks the company handed out and the day the folder was last touched. If a project already tracks its progress in another tool, connect it and nobody has to write it down twice.
 
 ## Built in
 - **Mishu** (github.com/T0nyN1/Mishu-skill): register the project with `--src mishu:G01`.
@@ -31,7 +31,6 @@ The key is "source:id". Match it when registering with `--src todo:cat`, or for 
 | `last` | the last day something moved, `2026-01-31` |
 | `pct` or `steps` | percent done; or `{"done": 3, "all": 8}` |
 | `bugs` | `{"P0": 1}`; a P0 marks the project "Serious problem" |
-| `link` | the web address or local file "Details" opens |
 | `flow` | steps on the project page: `[{"name": "Stage", "steps": [{"l": "Step", "s": "done", "who": "", "do": "", "note": "", "lane": null, "t": ""}]}]`, where `s` is `done` `doing` `todo` `wait` `skip` |
 | `ops` | things to look after once it is live: `[["Name", "warn", "one sentence"]]`, the second value is `warn` or `bad` |
 | `fb` | open feedback: `[{"bug": true, "sev": "P0", "text": "…", "t": "2026-01-31"}]` |

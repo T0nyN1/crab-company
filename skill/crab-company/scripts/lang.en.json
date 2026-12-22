@@ -701,7 +701,6 @@
  "卡住了": "Stuck",
  "待核实": "To be checked",
  "进度": "Progress",
- "玩家反馈": "Player feedback",
  "做过什么": "History",
  "「${esc(p.n)}」打开自动运行": "Turn on auto-run for “${esc(p.n)}”",
  "「${esc(p.n)}」关掉自动运行": "Turn off auto-run for “${esc(p.n)}”",
@@ -964,5 +963,6 @@
  "里面没有文件夹": "There are no folders in it",
  "{} 个文件夹都登记过了": "All {} folders are registered already",
  "还有 {} 个登记过了，没列": "{} more are registered already and not listed",
- "以上都没登记过": "None of these are registered yet"
+ "以上都没登记过": "None of these are registered yet",
+ "反馈": "Feedback"
 }
