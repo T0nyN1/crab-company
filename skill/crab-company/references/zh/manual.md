@@ -14,6 +14,7 @@
 | 新项目、可行性、定规模、解散 | `references/zh/intake.md` |
 | 招人、辞人、上报、谁来定 | `references/zh/roles.md` |
 | 值班、自动运行、用量、验收 | `references/zh/autopilot.md` |
+| 开新对话、给对话起名、换人、找以前的对话、接管旧对话 | `references/zh/chats.md` |
 | 部门或项目该用哪个 skill，要挂、换、停 | `references/zh/skills.md` |
 | 派给 ChatGPT、Gemini，接新的 AI，Duet | `references/zh/workers.md` |
 | 收到 Duet 的消息、从邮件或 Slack 里找新的事 | `references/zh/duet.md` |
@@ -61,6 +62,7 @@
 | `today [-n 7]` `nag` | 按紧急程度列待办；该催的（打印即算催过） |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <编号>` | 查账 |
 | `hire --as 上级 --id --name --level --brief [--kind chat\|role\|subagent]` | 招直系下属 |
+| `chat open <岗位> --as` `chat list [词]` `chat scan <文件>` `chat past <岗位> --as --session` | 开新对话的标题和提示词、找对话、分拣旧对话、登记前任 |
 | `dismiss --as 上级 --id --reason [--handover] [--with-team]` | 辞直系下属 |
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` | 上报，脚本算出归谁定 |
 | `issue <编号> --as --decision` | 处理上报 |

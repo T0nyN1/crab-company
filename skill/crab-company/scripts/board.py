@@ -469,7 +469,8 @@ def org_data(s, V):
             continue
         p, up = s["projects"].get(n["id"]), [n["id"], *co.ancestors(s, n["id"])]
         out[n["id"]] = {"n": p["name"] if p else n["name"], "r": role[n["level"]], "p": n["parent"] if n["level"] != "partner" else None, "s": n.get("session") or "",
-                        "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), "")}
+                        "b": "" if p else brief(n).split("。")[0], "l": n["level"], "d": next((i for i in up if s["org"][i]["level"] == "dept"), ""),
+                        "h": [[co.past_title(s, n["id"], x), x["session"]] for x in n.get("past", [])[::-1]]}
     out["x"] = {"n": _("外面请的帮手"), "r": _("别家的 AI"), "p": "partner", "s": "", "b": "", "l": "x", "d": ""}
     for k, (n, b) in {"codex": ("ChatGPT", _("独立审查、写检查程序；Claude 到停线后接着做")), "gemini": ("Gemini", _("查资料、读长文件；只有 App，要你贴一下或允许操作电脑"))}.items():
         out["x-" + k] = {"n": n, "r": _("能用") if s["workers"][k]["on"] else _("停用中"), "p": "x", "s": "", "b": b, "l": "x", "d": ""}
@@ -625,7 +626,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  function run(){cancelAnimationFrame(raf);clearTimeout(late);const from={...cam},a=Object.fromEntries(Object.entries(els).map(([k,e])=>[k,{...e.c}])),t0=performance.now(),D=still||document.hidden?0:460;
   const end=()=>{for(const k in els)if(!tgt[k]){els[k].b.remove();els[k].l?.remove();delete els[k]}put1()},mix=(o,f,t,p)=>{for(const q in t)o[q]=f[q]+(t[q]-f[q])*p};
   const step=now=>{const r=D?Math.min(1,(now-t0)/D):1,p=1-Math.pow(1-r,3);mix(cam,from,ct,p);for(const k in els)if(els[k].t&&a[k])mix(els[k].c,a[k],els[k].t,p);put1();if(r<1)raf=requestAnimationFrame(step);else{clearTimeout(late);end()}};if(D){raf=requestAnimationFrame(step);late=setTimeout(()=>{cancelAnimationFrame(raf);step(t0+D)},D+90)}else step(t0)}
- function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${n.s?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>`}
+ function info(){const n=ORG[sel],P=PROJ[sel],b=ORG[n.p];wh.innerHTML=`<div><b>${esc(n.n)}</b> <span class="small">${esc(n.r)}${b&&n.p!=='partner'&&n.l!=='x'?`«，归 ${esc(b.n)} 管»`:''}</span><div class="small">${esc(P?P.why:n.b||(n.s?'':'«没有专人对话，有事找合伙人»'))}</div></div><div class="btns">${P&&cur!=='p'?`<a href="#p/${encodeURIComponent(sel)}">«看项目»</a>`:''}${n.s?`<a href="${chatUrl(n.s)}">«去对话»</a>`:''}</div>${n.h?.length?`<details class="more" style="flex:1 0 100%"><summary>«以前的对话» ${n.h.length}</summary><div class="btns" style="max-height:24vh;overflow:auto">${n.h.map(([t,i])=>`<a href="${chatUrl(i)}">${esc(t)}</a>`).join('')}</div></details>`:''}`}
  let drag=0,from=null;box.onpointerdown=e=>{if(e.target.closest('.wh,.tb'))return;drag=0;from={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y}};
  box.onpointermove=e=>{if(!from)return;const dx=e.clientX-from.x,dy=e.clientY-from.y;drag=Math.max(drag,Math.hypot(dx,dy));if(drag>6){cancelAnimationFrame(raf);clearTimeout(late);for(const k in els)if(els[k].t)els[k].c={...els[k].t};cam.x=from.cx+dx;cam.y=from.cy+dy;ct={...cam};put1()}};
  addEventListener('pointerup',()=>{from=null});

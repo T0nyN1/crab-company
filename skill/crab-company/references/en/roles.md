@@ -41,7 +41,7 @@ Only one person writes to the same files at a time. The script checks this with 
 
 ## Limits on opening new chats
 
-In a turn started by a scheduled task or another chat's message, the app does not let you open a new chat directly; you can only leave a card for the user to click. So auto-run always uses subagents. If a chat is really needed, put it on the board with `ask`. Once it is open: `co.py bind --id --session local_…`.
+In a turn started by a scheduled task or another chat's message, the app does not let you open a new chat directly; you can only leave a card for the user to click. So auto-run always uses subagents. If a chat is really needed, put it on the board with `ask`. Always use the title and prompt from `co.py chat open`, see `chats.md`.
 
 ## Who keeps which notes
 

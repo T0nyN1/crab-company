@@ -15,6 +15,7 @@
    - 项目：`co.py project add --as game --id cat --name 名字 --goal "一句话目标" --dir ~/projects/cat --state active`。涉及钱、简历、学业、病历、家人的加 `--private`，内容就不会发给外部 AI；漏了可以用 `project set` 补。
 4. 一两个部门、三五个项目就能开始，不用一次登记完。
 5. `co.py skill find` 看这台电脑上装着哪些 skill。有明显对得上某个部门的，问一句要不要挂上（`skills.md`）。
+6. 这些项目已经开过对话的，问一句要不要一起接进来：在用的接着用，旧的改名留作历史，一个都不删（`chats.md`「接管用户已有的对话」）。
 
 ## 3. 看看板
 `co.py sync` 再 `co.py app`。告诉用户：点选项先攒着，点「提交」才算数；深浅色、停线、自动运行都在设置里。
