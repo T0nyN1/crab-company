@@ -1,0 +1,47 @@
+# 第一次用
+
+一次问一件，能推出来的不问。十分钟内让用户看到自己的看板，别的以后再说。
+
+## 1. 建账本
+- 用用户的语言说话。先一句话讲清这是什么：你管人和项目，用户只管点头。账本只存在这台电脑上。
+- 问怎么称呼：`co.py init --name "称呼"`。不想说就 `co.py init`。
+- 想先看看长什么样：`python3 <skill 目录>/scripts/app.py --sample`（后台跑），打开它给的网址。里面是编出来的示例公司，关掉就没了。
+
+## 2. 把现有的项目登记进来
+1. 问项目都放在哪几个文件夹。`co.py find <文件夹>` 列出里面有什么、最近哪天动过。它只看文件夹名和日期，不读内容。
+2. 按名字分成几类，给用户一份草稿：建哪几个部门、每个项目归哪、是什么状态（`idea` 想法、`active` 进行中、`live` 已上线、`paused` 暂停、`done` 做完）。拿不准的写「不确定」，请用户改。
+3. 用户点头后再写进账本：
+   - 部门：`co.py hire --as partner --id game --name 游戏部 --level dept --kind role --brief "管什么"`。编号用 `game`、`software`、`research`、`media`、`life`、`tools` 的自带图标，别的编号用名字第一个字当图标。
+   - 项目：`co.py project add --as game --id cat --name 名字 --goal "一句话目标" --dir ~/projects/cat --state active`。涉及钱、简历、学业、病历、家人的加 `--private`，内容就不会发给外部 AI；漏了可以用 `project set` 补。
+4. 一两个部门、三五个项目就能开始，不用一次登记完。
+
+## 3. 看看板
+`co.py sync` 再 `co.py app`。告诉用户：点选项先攒着，点「提交」才算数；深浅色、停线、自动运行都在设置里。
+
+到这里就能用了。下面几样**用户问到，或者用了几天以后再提**，每样先说清会改什么，点头再做。
+
+## 自动运行（默认关着）
+1. 停线先跟用户对一下：公司最多用到每周额度的百分之几，默认 80，剩下的留给用户自己用。
+2. 建一个本机定时任务，每 2 小时一次，工作目录选用户放项目的文件夹，内容：
+   > 先跑 `python3 ~/.claude/skills/crab-company/scripts/co.py context`。写着「自动运行：关」就马上结束，什么都不做。开着才调用 crab-company skill，照 `references/autopilot.md`「值班一轮」做完就结束。退出码 5 直接结束，不找别的事做。对外发布、付款、登录、填个人信息、永久删除都不做，挂看板。
+3. 请用户打开这个任务的设置，选好权限模式，不然没人在旁边时会停在询问上。
+4. 用户在看板给**一个**机器能判对错的项目打开「自动跑」，再到设置里打开「自动运行」。
+5. 头三轮每轮看一次记录，额度、验收和待办都对，再放开第二个。
+
+定时任务只在 Claude 桌面 App 开着、电脑醒着时跑。
+
+## 守卫管到所有对话
+默认只有加载了这个 skill 的对话有守卫（拦付款、证件号、直接改账本）。要管到全部，在 `~/.claude/settings.json` 的 `hooks.PreToolUse` 里**加一条**，别动已有的：
+```json
+{"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*",
+ "hooks": [{"type": "command", "timeout": 10, "command": "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"}]}
+```
+- 每次操作多花约 40 毫秒。要关就删掉这一条。
+- 命令里先看脚本在不在，这一步别去掉：找不到文件时 python 的退出码也是 2，正好等于「拦下」，会卡住所有对话。
+
+## 外部 AI、情报组
+派活给 ChatGPT、Gemini：`workers.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
+
+## 换电脑、备份、不用了
+- 账本是一个文件夹 `~/.crab-company/`，整个拷走就行。里面有用户的项目和待办，别提交到公开仓库。想放别处就设环境变量 `CO_HOME`。
+- 不用了：删掉 `~/.claude/skills/crab-company` 这个链接、桌面上的看板 app、上面加的钩子和定时任务。账本由用户自己决定删不删。

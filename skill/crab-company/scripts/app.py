@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""app.py: 看板 app 背后的本机服务。平时由「螃蟹公司.app」带起来，窗口关了它就停。
+
+只听 127.0.0.1。页面自己不改账本：用户点「提交」，这里逐条换成 co.py 命令去记。
+  --tied      跟着打开它的程序走，对方退出就停
+  --demo      用账本的临时副本，端口 4791。AI 要试点按钮只能用这个，真看板只给用户点
+  --sample    示例公司，端口 4792。内容都是编的，关掉就没了
+  --open      起好以后用默认浏览器打开，给编不了看板 app 的电脑用
+"""
+import argparse
+import datetime as dt
+import hashlib
+import html
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv"}
+SYNC_EVERY = 300
+
+
+def run(*args):
+    """在单独的进程里跑 co.py 或画页面：代码更新后马上用新的，出错也不会拖垮服务。
+    去掉会话号，因为这是用户本人在点。"""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")} | {"CO_APP": "1"}
+    r = subprocess.run([sys.executable, "-B", *map(str, args)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+    return r.returncode, r.stdout, r.stderr.strip()
+
+
+def co_run(*args):
+    code, out, err = run(HERE / "co.py", *args)
+    return {"ok": code == 0, "msg": (err.lstrip("✋ ") if code else "记下了")}
+
+
+def do(s, k, text):
+    """页面上的一条答复 → 一条账本命令。认不出来的不猜。"""
+    text, _, more = text.partition("｜")  # 竖线后面是用户补的一句话
+    more = re.sub(r"\s+", " ", more).strip()[:200]
+    quote = f"--quote=看板上点的：{text}" + (f"｜{more}" if more else "")
+    if k == "cap" and (m := re.fullmatch(r"停线调到 (\d{1,3})%", text)):
+        return co_run("config", "cap", m[1], quote)
+    if k == "auto" and text in ("打开自动运行", "关掉自动运行"):
+        return co_run("config", "autopilot", "on" if text.startswith("打开") else "off", quote)
+    pid = k[2:]
+    if k.startswith("P-") and pid in s["projects"] and (m := re.search(r"」(打开|关掉)自动运行$", text)):
+        return co_run("project", "set", pid, "--as", "partner", "--auto", "on" if m[1] == "打开" else "off", quote)
+    if m := re.fullmatch(r"(A\d+)(?: 选 (\d+))?：(.+)", text, re.S):
+        ask = s["asks"].get(m[1])
+        if m[1] != k or not ask or ask["state"] != "open":
+            return {"ok": False, "msg": "这条已经处理过了"}
+        if m[2] and ask["options"][int(m[2]) - 1:int(m[2])] != [m[3]]:
+            return {"ok": False, "msg": "这条的选项变了，看一眼再选"}
+        return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
+    if k[:2] in ("S-", "L-") and pid in s["projects"]:
+        return {**co_run("say", "--key", k, f"--text={text}" + (f"｜{more.replace('：', '，')}" if more else "")), "relay": True}
+    return {"ok": False, "msg": "没看懂这条"}
+
+
+class Site:
+    def __init__(self, co, port):
+        self.co, self.port, self.token = co, port, secrets.token_urlsafe(24)
+        self.links, self.seen, self.synced, self.cache = set(), time.time(), 0, (None, "")
+
+    def page(self):
+        code, html, err = run(__file__, "--render")
+        if code:
+            raise RuntimeError(err[-800:])
+        self.links |= {unquote(x) for x in re.findall(r'file://([^"\\]+)', html)}
+        nonce = secrets.token_urlsafe(12)
+        html = html.replace('<meta name="app" content="">', f'<meta name="app" content="{self.token}">', 1).replace("<script>", f'<script nonce="{nonce}">', 1)
+        return html, nonce
+
+    def version(self):
+        """账本、进度或看板代码变了，这个值就变。进度文件只看内容，不看它几点读的。"""
+        c, stamp = self.co, lambda p: p.stat().st_mtime_ns if p.exists() else 0
+        if self.cache[0] != stamp(c.SYNC):
+            try:
+                d = json.loads(c.SYNC.read_text("utf-8"))
+            except (OSError, ValueError):
+                d = {}
+            d.pop("_t", None)
+            self.cache = (stamp(c.SYNC), hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()[:10])
+        return "-".join(map(str, (dt.date.today(), stamp(c.STATE), self.cache[1], stamp(HERE / "board.py"), stamp(HERE / "co.py"))))
+
+    def keep_fresh(self):
+        """有人开着看板时，每 5 分钟读一次各项目的进度（只读）。"""
+        while True:
+            if time.time() - self.seen < 60 and time.time() - self.synced > SYNC_EVERY:
+                self.synced = time.time()
+                try:
+                    run(HERE / "co.py", "sync")
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            time.sleep(2)
+
+    def open(self, path):
+        p = Path(path)
+        if path not in self.links or not p.exists() or not (p.suffix.lower() in OPENABLE or p.is_dir() and not p.suffix):
+            return {"ok": False, "msg": "打不开这个文件"}
+        subprocess.run(["/usr/bin/open", str(p)], timeout=20)
+        return {"ok": True}
+
+
+class Handler(BaseHTTPRequestHandler):
+    site = None
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, code, body, kind="application/json", nonce=""):
+        b = (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode()
+        self.send_response(code)
+        for k, v in {"Content-Type": kind + "; charset=utf-8", "Content-Length": len(b), "Cache-Control": "no-store", "X-Frame-Options": "DENY",
+                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                     "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce or 'x'}'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+                                                "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}.items():
+            self.send_header(k, str(v))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def mine(self):
+        """别的网站把域名指到本机也进不来。"""
+        if self.headers.get("Host") in (f"127.0.0.1:{self.site.port}", f"localhost:{self.site.port}"):
+            return True
+        self.send(403, {"msg": "只在本机用"})
+
+    def do_GET(self):
+        if not self.mine():
+            return
+        path = self.path.split("?")[0]
+        if path == "/ping":
+            return self.send(200, {"app": self.site.co.SKILL, "home": str(self.site.co.HOME)})
+        self.site.seen = time.time()
+        if path == "/v":
+            return self.send(200, {"v": self.site.version()})
+        if path != "/":
+            return self.send(404, {"msg": "没有这一页"})
+        try:
+            page, nonce = self.site.page()
+            self.send(200, page, "text/html", nonce)
+        except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+            # 多半是看板代码正改到一半，过几秒自己再试
+            self.send(500, f'<meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>螃蟹公司</title><pre style="padding:60px 30px;white-space:pre-wrap">看板没画出来，3 秒后再试：\n{html.escape(str(e))}</pre>', "text/html")
+
+    def do_POST(self):
+        if not self.mine():
+            return
+        # 页面里的口令别的网站读不到，所以别的网站没法替用户点
+        if not secrets.compare_digest(self.headers.get("X-Co") or "", self.site.token):
+            return self.send(403, {"msg": "页面旧了，刷新一下"})
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            d = json.loads(self.rfile.read(n)) if 0 < n < 100_000 else None
+        except ValueError:
+            d = None
+        if not isinstance(d, dict) or not all(isinstance(v, str) and len(v) < 2000 for v in d.values()):
+            return self.send(400, {"msg": "没看懂"})
+        if self.path == "/open":
+            return self.send(200, self.site.open(d.get("path", "")))
+        if self.path == "/do":
+            return self.send(200, {k: do(self.site.co.load(), k, v) for k, v in d.items()})
+        self.send(404, {"msg": "没有这个"})
+
+
+def already(port, home):
+    """这个端口上是不是已经开着同一本账的看板。"""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ping", timeout=1) as r:
+            return json.loads(r.read()).get("home") == str(home)
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int)
+    for x in ("tied", "demo", "sample", "open", "render", "no-sync"):
+        ap.add_argument("--" + x, action="store_true")
+    a = ap.parse_args()
+    if a.render:
+        import board
+        import co
+        s = co.load()
+        return print(board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s)))
+    tmp = None
+    if a.sample:
+        tmp = tempfile.mkdtemp(prefix="co-sample-")
+        os.environ["CO_HOME"] = tmp
+        import sample
+        sample.fill()
+        a.no_sync = True
+    if a.demo:
+        import co as real
+        tmp = tempfile.mkdtemp(prefix="co-demo-")
+        for f in (real.STATE, real.SYNC, real.EVENTS):
+            if f.exists():
+                shutil.copy2(f, tmp)
+        os.environ["CO_HOME"] = tmp
+        del sys.modules["co"]
+    import co
+    port = a.port if a.port is not None else 4791 if a.demo else 4792 if a.sample else 4780
+    if port and already(port, co.HOME):
+        return print(f"READY http://127.0.0.1:{port}/", flush=True)
+    for q in (port, port + 1, port + 2, 0):
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", q), Handler)
+            break
+        except OSError:
+            continue
+    srv.daemon_threads = True
+    Handler.site = site = Site(co, srv.server_address[1])
+    if not a.no_sync:
+        threading.Thread(target=site.keep_fresh, daemon=True).start()
+    if a.tied:
+        threading.Thread(target=lambda: (sys.stdin.buffer.read(), srv.shutdown()), daemon=True).start()
+    print(f"READY http://127.0.0.1:{site.port}/", flush=True)
+    if a.open:
+        import webbrowser
+        webbrowser.open(f"http://127.0.0.1:{site.port}/")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

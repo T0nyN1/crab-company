@@ -1,0 +1,873 @@
+# -*- coding: utf-8 -*-
+"""公司账本的测试。每个用例用自己的临时目录，不碰真账本。"""
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "skill/crab-company/scripts"
+sys.path.insert(0, str(SCRIPTS))
+import board  # noqa: E402
+import co  # noqa: E402
+import sample  # noqa: E402
+from sources import mishu  # noqa: E402
+
+NOW = "2026-12-21T17:00:00"
+RESET = "2026-12-26T17:00:00"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        h = Path(self.tmp.name)
+        for k, v in {"HOME": h, "STATE": h / "state.json", "SYNC": h / "sync.json", "EVENTS": h / "events.jsonl",
+                     "BOARD": h / "board/index.html", "RUNS": h / "runs", "BULLETIN": h / "public/bulletin.md"}.items():
+            p = mock.patch.object(co, k, v); p.start(); self.addCleanup(p.stop)
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
+        p = mock.patch.dict(os.environ, {**env, "CO_NOW": NOW, "CO_HOME": str(h)}, clear=True); p.start(); self.addCleanup(p.stop)
+        self.addCleanup(self.tmp.cleanup)
+
+    def run_(self, *a, code=0):
+        o, e = io.StringIO(), io.StringIO()
+        with redirect_stdout(o), redirect_stderr(e):
+            r = co.main([str(x) for x in a])
+        self.assertEqual(r, code, f"{a}\n{o.getvalue()}{e.getvalue()}")
+        return o.getvalue() + e.getvalue()
+
+    def as_session(self, s):
+        os.environ["CLAUDE_CODE_HOST_SESSION_ID"] = s
+
+    def firm(self, size="split", auto=True, **ids):
+        """搭一个部门，几个能派活的项目。"""
+        self.run_("hire", "--as", "partner", "--id", "game", "--name", "游戏部", "--level", "dept", "--kind", "role", "--brief", "x")
+        for i, w in (ids or {"p1": 1}).items():
+            self.run_("project", "add", "--as", "game", "--id", i, "--name", i, "--goal", "g", "--dir", self.tmp.name, "--state", "active")
+            self.run_("project", "set", i, "--as", "game", "--size", size, "--weight", w)
+            if auto:
+                self.run_("project", "set", i, "--as", "game", "--auto", "on", "--quote", "开")
+        self.run_("usage", "--used", 15, "--resets", RESET)
+
+    def task(self, p="p1", path="a", **kw):
+        a = ["task", "add", "--as", p, "--project", p, "--title", "活", "--brief", "b", "--done-when", "d"]
+        if path:
+            a += ["--path", f"/w/{p}/{path}"]
+        for k, v in kw.items():
+            for x in v if isinstance(v, list) else [v]:
+                a += ["--" + k, x]
+        return self.run_(*a).strip()
+
+
+class Org(Base):
+    def test_only_direct_reports(self):
+        self.firm("teams")
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x")
+        self.run_("hire", "--as", "art", "--id", "a1", "--name", "员工", "--level", "staff", "--brief", "x")
+        self.run_("dismiss", "--as", "partner", "--id", "a1", "--reason", "r", code=4)   # 越级辞人
+        self.run_("hire", "--as", "partner", "--id", "z", "--name", "z", "--level", "staff", "--brief", "x", code=4)
+        self.run_("hire", "--as", "a1", "--id", "z", "--name", "z", "--level", "staff", "--brief", "x", code=4)
+        self.run_("dismiss", "--as", "art", "--id", "a1", "--reason", "r")
+
+    def test_size_limits_hiring(self):
+        self.firm("solo")
+        self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x", code=2)
+        self.run_("project", "set", "p1", "--as", "p1", "--size", "split", "--reason", "忙不过来")
+        self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x")
+        self.run_("hire", "--as", "p1", "--id", "t", "--name", "t", "--level", "team", "--brief", "x", code=2)
+
+    def test_chat_needs_handover(self):
+        self.firm()
+        self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x", "--kind", "chat")
+        self.run_("dismiss", "--as", "p1", "--id", "s", "--reason", "r", code=2)
+        self.run_("dismiss", "--as", "p1", "--id", "s", "--reason", "r", "--handover", "h.md")
+
+    def test_session_identity(self):
+        self.firm()
+        self.run_("bind", "--id", "partner", "--session", "S-boss")
+        self.run_("hire", "--as", "partner", "--id", "lab", "--name", "研究部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.run_("bind", "--id", "p1", "--session", "S-p1")
+        self.as_session("S-p1")
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r", code=4)    # 下级冒充上级
+        self.run_("hire", "--as", "partner", "--id", "z", "--name", "z", "--level", "dept", "--brief", "x", code=4)
+        self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x")
+        self.as_session("S-boss")
+        self.run_("project", "set", "p1", "--as", "p1", "--note", "n", code=4)             # 不替有对话的人做主
+        self.run_("project", "set", "p1", "--as", "game", "--note", "n")
+        self.run_("bind", "--id", "p1", "--session", "S-new", "--replace")                  # 直接上级（部门，没有单独对话）归合伙人管，可以换人
+        self.as_session("S-other")
+        self.run_("project", "set", "p1", "--as", "partner", "--note", "n", code=4)
+        self.run_("bind", "--id", "partner", "--session", "S-other", code=2)
+        self.run_("bind", "--id", "partner", "--session", "S-other", "--replace", code=3)   # 自己封合伙人
+        self.as_session("S-new")
+        self.run_("bind", "--id", "lab", "--session", "S-new", code=4)                      # 自己升部门
+
+    def test_route(self):
+        self.firm("teams")
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x")
+        self.run_("hire", "--as", "art", "--id", "a1", "--name", "员工", "--level", "staff", "--brief", "x")
+        for scope, who in {"task": "art", "team": "p1", "project": "game", "dept": "partner", "company": "user"}.items():
+            self.run_("route", "--from", "a1", "--scope", scope, "--text", "t", "--source", "f")
+            i = list(co.load()["issues"].values())[-1]
+            self.assertEqual(i["to"], who)
+            self.assertEqual(i["cc"], ["partner"] if scope == "project" else [])
+        self.assertEqual(len(co.load()["asks"]), 1)
+        self.run_("route", "--from", "a1", "--scope", "task", "--text", "长" * 201, "--source", "f", code=2)
+        self.run_("issue", "I003", "--as", "p1", "--decision", "没事", code=4)              # 负责人不能自己压下来
+        self.run_("issue", "I003", "--as", "game", "--decision", "停")
+
+
+class Project(Base):
+    def test_id_cannot_shadow_org(self):
+        self.firm()
+        for i in ("partner", "user", "game", "p1"):
+            self.run_("project", "add", "--as", "game", "--id", i, "--name", "x", "--goal", "g", code=2)
+        self.run_("hire", "--as", "partner", "--id", "p1", "--name", "x", "--level", "dept", "--brief", "x", code=2)
+
+    def test_intake(self):
+        self.firm()
+        self.run_("project", "add", "--as", "game", "--id", "n", "--name", "新", "--goal", "g", "--dir", self.tmp.name)
+        self.run_("project", "check", "n", "--as", "game", "--novelty", "没人做过", "--judge", "machine", "--size", "solo", "--need", "一张 GPU")
+        self.run_("project", "approve", "n", "--as", "game", code=2)
+        self.run_("project", "check", "n", "--as", "game", "--resources", "缺 GPU", "--stop", "两周没进展")
+        self.run_("project", "approve", "n", "--as", "game", code=3)                       # 等用户确认资源
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "能")
+        self.run_("project", "approve", "n", "--as", "n", code=4)
+        self.run_("project", "approve", "n", "--as", "game")
+        self.assertEqual(co.load()["projects"]["n"]["state"], "active")
+
+    def test_approve_asks_once_whether_to_run_by_itself(self):
+        self.firm()
+        self.run_("project", "add", "--as", "game", "--id", "n", "--name", "新", "--goal", "g", "--dir", self.tmp.name)
+        self.run_("project", "check", "n", "--as", "game", "--novelty", "x", "--resources", "够", "--judge", "machine", "--size", "solo", "--stop", "x")
+        self.run_("project", "approve", "n", "--as", "game")
+        s = co.load(); self.assertIn("总开关", s["asks"]["A001"]["title"]); self.assertFalse(s["projects"]["n"]["auto"] or s["config"]["autopilot"])
+        self.run_("ask", "answer", "A001", "--quote", "嗯", code=2)                          # 听不清不算
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "自动")
+        s = co.load(); self.assertTrue(s["projects"]["n"]["auto"] and s["config"]["autopilot"])
+
+    def test_dissolve_and_keep(self):
+        self.firm()
+        t = self.task()
+        f = Path(self.tmp.name, "keep.txt"); f.write_text("x")
+        self.run_("project", "dissolve", "p1", "--as", "p1", "--reason", "r", code=4)
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "撞题")
+        s = co.load()
+        self.assertEqual((s["projects"]["p1"]["state"], s["tasks"][t]["state"]), ("archived", "dropped"))
+        self.assertTrue(f.exists())
+        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "再试试")
+        s = co.load()
+        self.assertEqual((s["projects"]["p1"]["state"], s["tasks"][t]["state"], s["org"]["p1"]["status"]), ("active", "todo", "on"))
+
+    def test_owner_cannot_raise_budget(self):
+        self.firm()
+        self.run_("project", "set", "p1", "--as", "p1", "--weight", 9, code=4)
+        self.run_("project", "set", "p1", "--as", "game", "--auto", "off", code=3)
+
+
+class Work(Base):
+    def test_flow_and_reviewer(self):
+        self.firm()
+        t = self.task()
+        self.run_("task", "start", t)
+        self.run_("task", "submit", t, "--summary", "长" * 201, "--source", "f", code=2)
+        self.run_("hire", "--as", "partner", "--id", "lab", "--name", "研究部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.run_("bind", "--id", "lab", "--session", "S-lab"); self.as_session("S-lab")
+        self.run_("task", "submit", t, "--summary", "冒充", "--source", "f", code=4)        # 别的部门替人交活
+        del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        self.run_("task", "submit", t, "--summary", "好了", "--source", "f", "--tokens", 1000)
+        self.run_("task", "review", t, "--as", "lab", "accept", "--evidence", "e", code=4)  # 别的部门来验收
+        self.run_("task", "review", t, "--as", "p1", "accept", "--evidence", "e", code=4)   # 自己验收自己
+        self.run_("task", "review", t, "--as", "game", "accept", code=2)                   # 没写依据
+        self.run_("task", "review", t, "--as", "game", "accept", "--evidence", "跑了测试")
+        self.assertEqual(co.load()["tasks"][t]["state"], "done")
+
+    def test_retry_cap(self):
+        self.firm()
+        t = self.task()
+        for i in range(3):
+            self.run_("task", "start", t)
+            self.run_("task", "submit", t, "--summary", "s", "--source", "f")
+            self.run_("task", "review", t, "--as", "game", "reject", "--reason", "不对")
+        s = co.load()
+        self.assertEqual(s["tasks"][t]["state"], "blocked")
+        self.assertEqual(len(s["issues"]), 1)
+        self.run_("task", "start", t, code=2)
+
+    def test_no_two_writers(self):
+        self.firm()
+        a, b, c = self.task(path="src"), self.task(path="src/ui"), self.task(path="srcs")
+        self.run_("task", "start", a)
+        self.run_("task", "start", b, code=2)
+        self.run_("task", "start", c)
+
+    def test_fair_share(self):
+        self.firm(p1=3, p2=1)
+        for i in range(8):
+            self.task("p1", f"d{i}"); self.task("p2", f"d{i}")
+        got = [t["project"] for t, _ in co.pick(co.load(), 8)]
+        self.assertEqual((got.count("p1"), got.count("p2")), (6, 2))
+
+    def test_user_judged_goes_to_board(self):
+        self.firm()
+        t = self.task(judge="user")
+        self.run_("task", "start", t)
+        self.run_("task", "submit", t, "--summary", "小样", "--source", "f")
+        self.run_("task", "review", t, "--as", "game", "accept", "--evidence", "e", code=3)
+        self.run_("ask", "answer", "A001", "--quote", "挺好", code=2)                       # 没选明白，不猜
+        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "头发不对")
+        self.assertEqual(co.load()["tasks"][t]["state"], "todo")
+        self.assertIn("头发不对", co.brief(co.load(), co.load()["tasks"][t]))
+
+    def test_waiting_does_not_block_others(self):
+        self.firm()
+        a, b = self.task(path="a"), self.task(path="b")
+        self.run_("ask", "add", "--as", "p1", "--kind", "confirm", "--title", "发布", "--source", "f", "--task", a)
+        self.assertEqual([t["id"] for t, _ in co.pick(co.load(), 3)], [b])
+
+    def test_auto_off_not_picked(self):
+        self.firm(auto=False)
+        t = self.task()
+        self.assertEqual(co.pick(co.load(), 3), [])
+        self.run_("task", "start", t, code=5)
+        self.run_("task", "start", t, "--manual")
+
+
+class Plan(Base):
+    def tick(self):
+        return self.run_("tick", "begin")
+
+    def setUp(self):
+        super().setUp()
+        self.firm(); self.run_("config", "autopilot", "on", "--quote", "开")
+
+    def test_empty_project_plans_first_then_works(self):
+        self.assertIn("想下一步", self.tick()); self.tick()
+        self.assertEqual(len(co.load()["tasks"]), 1)                                       # 不重复派
+        self.assertIn("task add --as p1", self.run_("task", "brief", "T001"))
+        self.run_("task", "start", "T001")
+        self.assertIn("退回", self.run_("task", "submit", "T001", "--summary", "想好了", "--source", "f"))  # 光说不登记不算
+        self.run_("task", "start", "T001"); t = self.task()
+        self.assertIn(t, self.run_("task", "submit", "T001", "--summary", "拆了一件", "--source", "f"))
+        self.assertEqual(co.load()["tasks"]["T001"]["state"], "done")
+        self.assertIn("「活」", self.tick())
+        self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f")
+        self.run_("task", "review", t, "--as", "game", "accept", "--evidence", "跑了")
+        self.assertIn("想下一步", self.tick())                                             # 做完了接着想
+
+    def test_waits_for_user_boss_or_rest(self):
+        self.tick(); self.run_("task", "start", "T001")
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "选", "--source", "f", "--option", "a", "--option", "b")
+        self.run_("task", "submit", "T001", "--summary", "s", "--source", "f")
+        self.assertIn("没有能自动做的活", self.tick())
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "a")
+        self.assertIn("T002", self.tick()); self.run_("task", "start", "T002")
+        self.run_("route", "--from", "p1", "--scope", "project", "--text", "目标到了", "--source", "f")
+        self.run_("task", "submit", "T002", "--summary", "s", "--source", "f")
+        self.assertIn("没有能自动做的活", self.tick())
+        self.run_("issue", "I001", "--as", "game", "--decision", "先维护")
+        self.assertIn("T003", self.tick()); self.run_("task", "start", "T003")
+        self.run_("project", "set", "p1", "--as", "p1", "--rest", 7, code=2)
+        self.run_("project", "set", "p1", "--as", "p1", "--rest", 7, "--reason", "等玩家反馈")
+        self.run_("task", "submit", "T003", "--summary", "s", "--source", "f")
+        self.assertIn("没有能自动做的活", self.tick())
+        os.environ["CO_NOW"] = "2026-12-29T17:00:00"; self.run_("usage", "--used", 1, "--resets", "2027-01-02T17:00:00-05:00")
+        self.assertIn("T004", self.tick())
+
+    def test_new_project_goes_through_feasibility(self):
+        self.run_("project", "set", "p1", "--as", "p1", "--rest", 7, "--reason", "r")
+        self.run_("project", "add", "--as", "game", "--id", "n", "--name", "新", "--goal", "g", "--dir", self.tmp.name)
+        self.assertIn("没有能自动做的活", self.tick())                                     # 没点头不动
+        self.run_("project", "set", "n", "--as", "game", "--auto", "on", "--quote", "开")
+        self.assertIn("可行性调研", self.tick()); self.run_("task", "start", "T001")
+        self.run_("project", "check", "n", "--as", "game", "--novelty", "没有", "--resources", "够", "--judge", "machine", "--size", "solo", "--stop", "两周")
+        self.run_("project", "approve", "n", "--as", "game")
+        self.assertIn("进行中", self.run_("task", "submit", "T001", "--summary", "s", "--source", "f"))
+        self.assertIn("想下一步", self.tick()); self.assertIn("两周", self.run_("task", "brief", "T002"))
+
+    def test_leader_with_own_chat_is_told_once_a_day(self):
+        self.run_("bind", "--id", "p1", "--session", "S-p1")
+        self.assertIn("S-p1", self.tick()); self.assertNotIn("S-p1", self.tick()); self.assertFalse(co.load()["tasks"])
+
+    def test_keep_brings_team_back_and_rethinks(self):
+        self.run_("project", "set", "p1", "--as", "game", "--size", "teams")
+        for i in ("art", "old"):
+            self.run_("hire", "--as", "p1", "--id", i, "--name", i, "--level", "team", "--brief", "x")
+        self.run_("dismiss", "--as", "p1", "--id", "old", "--reason", "早就走了"); t = self.task()
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "撞题")
+        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "再试试")
+        s = co.load()
+        self.assertEqual([s["org"][i]["status"] for i in ("p1", "art", "old")], ["on", "on", "left"]); self.assertTrue(s["projects"]["p1"]["auto"])
+        out = self.tick(); self.assertIn("想下一步", out); self.assertNotIn("「活」", out)   # 旧的活先不动
+        self.assertIn("撞题", self.run_("task", "brief", "T002"))
+        self.run_("task", "drop", t, "--as", "p1", "--reason", "换做法"); self.assertEqual(co.load()["tasks"][t]["state"], "dropped")
+
+
+class Memory(Base):
+    def test_each_level_writes_its_own(self):
+        self.firm()
+        self.run_("hire", "--as", "p1", "--id", "w", "--name", "小工", "--level", "staff", "--brief", "x")
+        add = lambda who, text, **k: self.run_("memory", "add", "--as", who, "--text", text, "--source", "f", **k)
+        add("partner", "公司的事"); add("game", "部门的事"); add("p1", "项目的坑"); add("w", "员工的", code=4)
+        add("p1", "项目的坑", code=2); add("p1", "联系 a@b.com", code=3)
+        out = self.run_("memory", "show", "p1")
+        self.assertTrue(out.index("项目的坑") < out.index("部门的事") < out.index("公司的事"))
+        t = self.task(); s = co.load()
+        self.assertIn("部门的事", co.brief(s, s["tasks"][t]))
+        out = co.brief(s, s["tasks"][t], "codex"); self.assertIn("项目的坑", out); self.assertNotIn("部门的事", out); self.assertNotIn("公司的事", out)
+        self.run_("memory", "drop", "--as", "p1", "--n", 1, "--reason", "过时"); self.assertNotIn("项目的坑", self.run_("memory", "show", "p1"))
+
+
+class Login(Base):
+    def need(self, sid, *a, code=0):
+        self.as_session(sid)
+        return self.run_("login", "need", "https://member.example.com/x", "--as", "game", *a, code=code)
+
+    def test_many_chats_one_login(self):
+        self.firm(); a, b = self.task(path="a"), self.task(path="b")
+        self.run_("task", "start", a)
+        self.assertIn("第一个", self.need("S1", "--task", a, "--link", "claude://x"))
+        for sid in ("S2", "S3"):
+            self.assertIn("别打开登录页", self.need(sid, "--task", b))
+        s = co.load()
+        self.assertEqual([(k["title"].split("（")[0], k["tasks"]) for k in s["asks"].values()], [("登录 example.com", [a, b])])
+        self.assertEqual((s["tasks"][a]["state"], s["tasks"][a]["attempts"]), ("waiting", 0))
+        self.assertIn("别打开登录页", self.run_("login", "show", "www.example.com")); self.assertIn("要登录", self.run_("context"))
+        self.need("S4", "--where", "Chrome", code=2)                                       # 换浏览器就得多登录一次
+        out = self.run_("login", "ok", "example.com", "--as", "game")
+        for sid in ("S1", "S2", "S3"):
+            self.assertIn(sid, out)
+        s = co.load()
+        self.assertEqual((s["asks"]["A001"]["state"], s["tasks"][a]["state"], s["tasks"][b]["state"]), ("done", "todo", "todo"))
+        self.assertNotIn("要登录", self.run_("context"))
+
+    def test_user_says_done_then_someone_checks(self):
+        self.firm(); self.need("S1"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
+        self.run_("ask", "answer", "A001", "--quote", "办好了")
+        self.assertIn("看一眼", self.run_("login", "show", "example.com"))
+        self.assertIn("第一个", self.need("S2")); self.assertEqual(len(co.load()["asks"]), 2)  # 其实没登录上，再请一次
+
+
+class Usage(Base):
+    def mode(self, used, now=NOW):
+        os.environ["CO_NOW"] = now
+        self.run_("usage", "--used", used, "--resets", RESET)
+        return co.usage_plan(co.load())["mode"]
+
+    def test_modes(self):
+        self.assertEqual([self.mode(u) for u in (15, 45, 80)], ["go", "slow", "stop"])
+
+    def test_cap_is_adjustable(self):
+        self.firm()
+        self.run_("config", "cap", 10, code=3)
+        self.run_("config", "cap", 10, "--quote", "这周我要用")
+        self.assertEqual(co.usage_plan(co.load())["mode"], "stop")
+        self.run_("config", "cap", 100, "--quote", "放开")
+        self.assertEqual(co.usage_plan(co.load())["mode"], "go")
+        self.run_("config", "cap", 101, "--quote", "x", code=2)
+
+    def test_stop_line_moves_to_codex(self):
+        self.firm()
+        self.task(path="a"); b = self.task(path="b", worker=["claude", "codex"])
+        self.run_("usage", "--used", 85, "--resets", RESET)
+        self.assertEqual([(t["id"], w) for t, w in co.pick(co.load(), 3)], [(b, "codex")])
+
+    def test_stale(self):
+        self.mode(10)
+        self.firm(); t = self.task()
+        os.environ["CO_NOW"] = "2026-12-21T20:00:00"
+        self.assertEqual(co.usage_plan(co.load())["mode"], "unknown")
+        self.run_("task", "start", t, "--manual", code=6)                                  # 用量过期不能当没到线
+
+    def test_tick_lock(self):
+        self.firm()
+        self.as_session("A")
+        self.run_("tick", "begin", code=5)
+        self.run_("config", "autopilot", "on", "--quote", "开")
+        self.run_("tick", "begin")
+        self.as_session("B"); self.run_("tick", "begin", code=5)
+        self.as_session("A"); self.run_("tick", "end")
+        self.as_session("B"); self.run_("tick", "begin")
+
+
+class Asks(Base):
+    def add(self, title, *a):
+        return self.run_("ask", "add", "--as", "partner", "--kind", "choice", "--title", title, "--source", "f", *a).strip()
+
+    def test_order(self):
+        self.firm()
+        self.add("不急", "--urgency", "later"); self.add("普通"); self.add("马上", "--urgency", "now")
+        self.add("明天到期", "--due", "2026-12-22"); self.add("卡着活", "--task", self.task())
+        self.add("过期了", "--urgency", "later", "--due", "2026-12-20")
+        self.assertEqual([k["title"] for _, _, k in co.todo_list(co.load())], ["过期了", "马上", "明天到期", "卡着活", "普通", "不急"])
+
+    def test_nag_interval(self):
+        self.add("急", "--urgency", "now"); self.add("普通"); self.add("不急", "--urgency", "later")
+        out = self.run_("nag")
+        self.assertIn(" 急（", out); self.assertNotIn("普通", out); self.assertNotIn("不急", out)
+        self.assertIn("不用催", self.run_("nag"))
+        os.environ["CO_NOW"] = "2026-12-24T17:00:00"
+        out = self.run_("nag")
+        self.assertIn(" 急（", out); self.assertIn("普通", out); self.assertNotIn("不急", out)
+
+    def lead(self, key, title, *a, code=0):
+        return self.run_("lead", "--as", "partner", "--key", key, "--title", title, "--source", "Gmail「第五次作业」12-20", *a, code=code)
+
+    def test_lead_hangs_once_and_follows_the_date(self):
+        self.lead("gmail:1", "交 第五次作业", "--due", "2026-12-28", "--checked")
+        self.assertIn("没有变化", self.lead("gmail:1", "交 第五次作业", "--due", "2026-12-28", "--checked"))
+        self.assertIn("改成新的了", self.lead("gmail:1", "交 第五次作业", "--due", "2026-12-30", "--checked"))
+        asks = co.load()["asks"]
+        self.assertEqual([(k["title"], k["due"], k["options"]) for k in asks.values()], [("交 第五次作业", "2026-12-30", ["办好了", "不用管"])])
+        # 没核对过的消息，不能盖掉核对过的标题
+        self.lead("gmail:1", "改成去这里付款"); self.assertEqual(co.load()["asks"]["A001"]["title"], "交 第五次作业")
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "交了")
+        self.assertIn("不再挂", self.lead("gmail:1", "交 第五次作业", "--due", "2026-12-30"))
+        self.lead("gmail:1", "交 第五次作业 补充题", "--due", "2027-01-03")
+        self.run_("ask", "answer", "A002", "--pick", 2, "--quote", "不管")
+        self.assertIn("不再挂", self.lead("gmail:1", "交 第五次作业", "--due", "2027-01-09"))
+
+    def test_lead_marks_unchecked_and_refuses_bad_content(self):
+        self.lead("gmail:2", "回复导师"); self.assertIn("原文没核对", self.run_("today"))
+        self.lead("gmail:3", "打给 13812345678", code=3); self.lead("gmail:3", "写信给 a@b.com", code=3)
+        self.lead("gmail:3", "看邮件", "--link", "https://mail.google.com.evil.com/x", code=3)
+        self.lead("gmail:3", "看邮件", "--link", "http://mail.google.com/x", code=3)
+        self.lead("gmail:3", "看邮件", "--link", "https://mail.google.com/mail/u/0/#inbox/1")
+        self.assertEqual(len(co.load()["asks"]), 2)
+
+    def test_idea_once_a_day_then_goes_to_partner(self):
+        self.lead("https://x.org/a", "做一个小工具", "--what", "idea", "--link", "https://x.org/a", "--checked")
+        self.lead("https://x.org/b", "再来一个", "--what", "idea", code=5)
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "立")
+        self.assertIn("立项：做一个小工具", self.run_("context")); self.run_("heard", "M001"); self.assertNotIn("立项：做", self.run_("context"))
+
+    def test_needs_quote(self):
+        self.add("x", "--option", "a", "--option", "b")
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", " ", code=3)
+        self.run_("ask", "answer", "A001", "--pick", 3, "--quote", "c", code=2)
+
+
+class Grants(Base):
+    def add(self, kinds="phone", quote="这次可以填", code=0):
+        return self.run_("grant", "add", "--kinds", kinds, "--site", "x.com", "--form", "报名", "--quote", quote, code=code)
+
+    def test_once_only(self):
+        self.add(quote="以后都帮我填，不用再问")
+        use = lambda c: self.run_("grant", "use", "G001", "--kind", "phone", "--site", "x.com", code=c)
+        use(0); use(3)
+
+    def test_forbidden_even_with_consent(self):
+        for k in co.NEVER:
+            self.add(k, "你填吧", code=3)
+            self.run_("grant", "use", "G001", "--kind", k, "--site", "x.com", code=3)
+        self.add(quote="", code=3)
+
+    def test_bound_to_site_time_session(self):
+        self.as_session("A"); self.add("phone,email")
+        self.run_("grant", "use", "G001", "--kind", "phone", "--site", "y.com", code=3)
+        self.as_session("B"); self.run_("grant", "use", "G001", "--kind", "phone", "--site", "x.com", code=3)
+        self.as_session("A"); os.environ["CO_NOW"] = "2026-12-21T17:31:00"
+        self.run_("grant", "use", "G001", "--kind", "phone", "--site", "x.com", code=3)
+
+    def hook(self, tool, **ti):
+        r = subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], input=json.dumps({"tool_name": tool, "tool_input": ti, "cwd": "/"}),
+                           text=True, capture_output=True, env=dict(os.environ))
+        self.assertIn(r.returncode, (0, 2), r.stderr)
+        return r.returncode
+
+    def test_guard(self):
+        typ = "mcp__Claude_Browser__computer"
+        self.assertEqual(self.hook(typ, action="type", text="你好，2026-12-21"), 0)
+        self.assertEqual(self.hook(typ, action="type", text="13800138000"), 2)
+        self.add()
+        self.assertEqual(self.hook(typ, action="type", text="13800138000"), 2)               # 有授权但没报网站
+        self.run_("grant", "use", "G001", "--kind", "phone", "--site", "x.com")
+        self.assertEqual(self.hook(typ, action="type", text="13800138000"), 0)
+        self.assertEqual(self.hook(typ, action="type", text="13800138000"), 2)               # 用过就作废
+        self.add("phone,phone")                                                             # 写两遍也只有一次
+        self.run_("grant", "use", "G002", "--kind", "phone", "--site", "x.com")
+        self.run_("grant", "use", "G002", "--kind", "phone", "--site", "x.com", code=3)
+        fill = {"name": "form_input", "input": {"value": "13800138000"}}
+        self.assertEqual(self.hook("mcp__Claude_Browser__browser_batch", actions=[fill, fill]), 2)  # 一批里填两处要两次授权
+        self.assertEqual([self.hook(typ, action="type", text="13800138000") for _ in range(2)], [0, 2])
+        self.add("other")
+        self.assertEqual(self.hook("mcp__Claude_Browser__form_input", ref="r", value="4111 1111 1111 1111"), 2)
+        for v in ("11010519491231002X", "110105 19491231 002X", "4111\u00a01111\u00a01111\u00a01111", "4111.1111.1111.1111", "４１１１１１１１１１１１１１１１",
+                  "078 05 1120", "SSN 078051120"):
+            self.assertEqual(self.hook("mcp__Claude_Browser__form_input", ref="r", value=v), 2, v)
+        self.assertEqual(self.hook("mcp__Claude_Browser__browser_batch", actions=[{"name": "form_input", "input": {"value": "a@b.com"}}]), 2)
+        self.assertEqual(self.hook("mcp__computer-use__app_type", text="a@b.com"), 2)
+        self.assertEqual(self.hook("Write", file_path=str(co.HOME / "state.json"), content="{}"), 2)
+        self.assertEqual(self.hook("Write", file_path="/tmp/other.json", content="{}"), 0)
+        h = co.HOME.name
+        bad = (f"echo '{{}}' > ~/x/{h}/state.json", f"echo '{{}}' > {h}/state.json # co.py", f"cat > {h}/state.json <<'P'\n{{}}\nP", f"cat > a.py <<'P'\nx\nP\nrm {h}/state.json",
+               f"cd ~/{h} && echo '{{}}' > state.json", f"python3 -c \"open('{h}/state.json', 'w')\"", f"python3 - <<'P'\nPath('{h}/events.jsonl').write_text('')\nP")
+        ok = (f"cat {h}/state.json", f"cat > a.py <<'P'\nopen('{h}/state.json', 'w')\nP\necho ok", "echo '{}' > other/state.json", f"ls {h}-old && echo > state.json", f"python3 -c \"print(open('{h}/state.json').read())\"")
+        self.assertEqual([self.hook("Bash", command=x) for x in bad], [2] * len(bad)); self.assertEqual([self.hook("Bash", command=x) for x in ok], [0] * len(ok))
+        self.assertEqual(self.hook("mcp__computer-use__type", text="4111111111111111"), 2)
+
+    def test_guard_leaves_ordinary_ids_alone(self):
+        js, batch = "mcp__Claude_Browser__javascript_tool", "mcp__Claude_Browser__browser_batch"
+        read = "await fetch('/x/reply?oid=%s').then(r=>r.json())"
+        for n in ("1146000000000000000", "1797896257896", "114600000000000", "13800138000"):          # 动态号、时间戳、视频号、像手机号的编号
+            self.assertEqual(self.hook(js, text=read % n), 0, n)
+            self.assertEqual(self.hook(batch, actions=[{"name": "javascript_tool", "input": {"text": read % n}}]), 0, n)
+        fill = "document.querySelector('input').value='%s'"
+        self.assertEqual([self.hook(js, text=fill % n) for n in ("13800138000", "4111111111111111")], [2, 2])
+        self.assertEqual(self.hook(js, text=read % "4111111111111111"), 2)
+        for n in ("6222020000000000000", "378282246310005", "5555555555554444", "3530111333300000", "30569309025904"):
+            self.assertEqual(self.hook("mcp__Claude_Browser__form_input", ref="r", value=n), 2, n)
+
+    def test_two_guards_spend_one_grant(self):
+        self.add(); self.run_("grant", "use", "G001", "--kind", "phone", "--site", "x.com")
+        run = lambda uid: subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], text=True, capture_output=True, env=dict(os.environ), input=json.dumps(
+            {"tool_name": "mcp__Claude_Browser__computer", "tool_input": {"action": "type", "text": "13800138000"}, "cwd": "/", "tool_use_id": uid})).returncode
+        self.assertEqual([run("t1"), run("t1"), run("t2")], [0, 0, 2])
+
+    def test_missing_guard_blocks_nothing(self):
+        cmd = re.search(r'command: "(g=.*)"', (SCRIPTS.parent / "SKILL.md").read_text())[1]
+        self.assertEqual(subprocess.run(["sh", "-c", cmd.replace("~/.claude", "/nonexistent")], input="{}", text=True).returncode, 0)
+
+
+class External(Base):
+    def test_private_and_scan(self):
+        self.firm()
+        self.run_("project", "add", "--as", "game", "--id", "me", "--name", "私", "--goal", "g", "--dir", self.tmp.name, "--state", "active", "--private")
+        t = self.task("me", worker="codex")
+        self.run_("run", "codex", t, "--manual", code=2)
+        u = self.run_("task", "add", "--as", "p1", "--project", "p1", "--title", "x", "--brief", "联系 a@b.com", "--done-when", "d", "--worker", "codex").strip()
+        self.run_("run", "codex", u, code=3)
+
+    def test_codex_ok_and_env(self):
+        self.firm()
+        t = self.task(worker="codex", path=None)
+        bin_ = Path(self.tmp.name, "bin"); bin_.mkdir()
+        fake = bin_ / "codex"
+        fake.write_text('#!/bin/sh\nenv > "$FAKE_ENV"\necho "$@" > "$FAKE_ENV.args"\nwhile [ "$1" != "-o" ]; do shift; done\necho "结论在这" > "$2"\n'); fake.chmod(0o755)
+        os.environ.update(PATH=f"{bin_}:{os.environ['PATH']}", FAKE_ENV=self.tmp.name + "/env", MY_API_KEY="k", CLAUDE_X="y")
+        self.run_("run", "codex", t)
+        s = co.load()["tasks"][t]
+        self.assertEqual((s["state"], s["summary"]), ("review", "结论在这"))
+        env = Path(self.tmp.name, "env").read_text()
+        self.assertNotIn("MY_API_KEY", env); self.assertNotIn("CLAUDE_X", env)
+        self.assertIn("read-only", Path(self.tmp.name, "env.args").read_text())
+
+    def test_codex_fail_returns_task(self):
+        self.firm()
+        t = self.task(worker="codex")
+        bin_ = Path(self.tmp.name, "bin"); bin_.mkdir()
+        (bin_ / "codex").write_text("#!/bin/sh\nexit 1\n"); (bin_ / "codex").chmod(0o755)
+        os.environ["PATH"] = f"{bin_}:{os.environ['PATH']}"
+        self.run_("run", "codex", t, code=2)
+        self.assertEqual([co.load()["tasks"][t][k] for k in ("state", "attempts")], ["todo", 0])
+        self.run_("run", "codex", t, code=2)
+        s = co.load()
+        self.assertFalse(s["workers"]["codex"]["on"]); self.assertEqual(len(s["issues"]), 1)
+        self.run_("worker", "codex", "on")
+
+
+class Bulletin(Base):
+    def test_usage_single_refresh(self):
+        self.firm()
+        self.as_session("A")
+        self.assertIn("15", self.run_("get", "usage"))
+        os.environ["CO_NOW"] = "2026-12-21T19:00:00"
+        self.run_("get", "usage", code=6)                                                  # A 去刷新
+        self.as_session("B"); self.assertIn("先用旧的", self.run_("get", "usage"))           # B 不重复查
+        os.environ["CO_NOW"] = "2026-12-21T19:06:00"
+        self.run_("get", "usage", code=6)                                                  # A 没查成，B 接手
+        self.run_("usage", "--used", 20, "--resets", RESET)
+        self.as_session("C"); self.assertIn("20", self.run_("get", "usage"))
+
+    def test_ten_sessions_at_once(self):
+        """十个对话同时来：过期的用量只有一个去查，账本一条都不丢。"""
+        self.firm()
+        env = {**os.environ, "CO_NOW": "2026-12-21T19:00:00"}
+        go = lambda i, *a: subprocess.Popen([sys.executable, str(SCRIPTS / "co.py"), *a], env={**env, "CLAUDE_CODE_SESSION_ID": f"S{i}"},
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.assertEqual(sorted(p.wait() for p in [go(i, "get", "usage") for i in range(10)]), [0] * 9 + [6])
+        ps = [go(i, "task", "add", "--as", "p1", "--project", "p1", "--title", str(i), "--brief", "b", "--done-when", "d") for i in range(10)]
+        self.assertEqual({p.wait() for p in ps}, {0})
+        self.assertEqual({p.wait() for p in [go(i, "sync") for i in range(10)]}, {0})
+        self.assertIn("_t", co.load_sync())
+        self.assertEqual(sorted(x["title"] for x in co.load()["tasks"].values()), [str(i) for i in range(10)])
+
+    def test_notes(self):
+        self.run_("post", "--as", "partner", "--key", "b站登录", "--text", "过期了", "--source", "巡检", "--hours", 2)
+        self.assertIn("过期了", self.run_("get", "b站登录"))
+        self.assertIn("b站登录", co.BULLETIN.read_text())
+        os.environ["CO_NOW"] = "2026-12-21T19:30:00"
+        self.run_("get", "b站登录", code=6)
+        self.run_("post", "--as", "partner", "--key", "x", "--text", "电话 13800138000", "--source", "f", code=3)
+        self.assertNotIn("b站登录", co.BULLETIN.read_text())
+
+    def test_progress_cached(self):
+        self.firm()
+        m = mock.Mock(return_value={})
+        with mock.patch.object(co, "readers", lambda: [("x", m)]):
+            for _ in range(10):
+                self.run_("get", "progress")
+            self.assertIn("p1", self.run_("get", "project", "p1"))
+            self.assertEqual(m.call_count, 1)
+
+
+class Sync(Base):
+    def source(self, name, body):
+        (co.HOME / "sources").mkdir(exist_ok=True)
+        (co.HOME / "sources" / f"{name}.py").write_text(body, "utf-8")
+
+    def test_own_source_is_read_and_a_broken_one_is_named(self):
+        self.firm()
+        with co.edit() as s:
+            s["projects"]["p1"]["src"] = "mine:1"
+        self.source("mine", 'def read():\n    return {"mine:1": {"next": "写第二章", "next_s": "wait", "link": "https://example.com/x"}}\n')
+        self.source("oops", 'def read():\n    return {}["没有"]\n')
+        with mock.patch.dict(os.environ, {"HOME": self.tmp.name}):
+            out = self.run_("sync")
+        self.assertIn("读到 1 条", out); self.assertIn("读不了：oops.py（KeyError", out)
+        self.assertIn("写第二章", self.run_("today"))
+        self.assertIn('href="https://example.com/x">看详情', board.render(co.load(), co.load_sync(), [], co.usage_plan(co.load())))
+
+    def test_source_can_be_added_later_and_missing_ones_are_named(self):
+        self.firm(p1=1, p2=1); self.source("mine", 'def read():\n    return {"mine:1": {}, "mine:9": {}}\n')
+        for p, k in (("p1", "mine:1"), ("p2", "mine:2")):
+            self.run_("project", "set", p, "--as", "game", "--src", k)
+        with mock.patch.dict(os.environ, {"HOME": self.tmp.name}):
+            out = self.run_("sync")
+        self.assertIn("读到 2 条进度，1 条对上了", out); self.assertIn("没读到：mine:2", out)
+
+    def test_private_can_be_fixed_later(self):
+        self.firm(); self.run_("project", "set", "p1", "--as", "game", "--private")
+        self.assertIn("不许给外部 AI", self.run_("run", "codex", self.task(worker="codex"), code=2))
+        self.run_("project", "set", "p1", "--as", "game", "--share", code=3)
+        self.run_("project", "set", "p1", "--as", "game", "--share", "--quote", "可以给")
+        self.assertTrue(co.load()["projects"]["p1"]["share"])
+
+    def test_dissolving_settles_its_reports(self):
+        self.firm(); self.run_("route", "--from", "p1", "--scope", "project", "--text", "走不通", "--source", "f")
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
+        self.assertEqual([i["state"] for i in co.load()["issues"].values()], ["closed"])
+        k = next(k for k, v in co.load()["asks"].items() if v.get("dissolve"))
+        self.run_("ask", "answer", k, "--pick", "2", "--quote", "再试试")
+        s = co.load(); self.assertTrue(co.need_plan(s, s["projects"]["p1"]))
+
+    def test_mishu_missing_is_fine(self):
+        with mock.patch.dict(os.environ, {"HOME": self.tmp.name}):
+            d = co.do_sync()
+        self.assertEqual(([k for k in d if ":" in k], d["_bad"]), ([], []))
+
+    def test_app_keeps_out_of_documents(self):
+        self.firm(); self.run_("project", "set", "p1", "--as", "game", "--dir", "~/Documents/x")
+        co.put(co.SYNC, json.dumps({"_touch": {"p1": "2026-12-01"}}))
+        with mock.patch.dict(os.environ, {"CO_APP": "1"}), mock.patch.object(co, "last_touch") as m, mock.patch.object(co, "readers", list):
+            self.assertEqual(co.do_sync()["_touch"], {"p1": "2026-12-01"})
+            m.assert_not_called()
+            self.assertEqual(board.link("~/Documents"), "")
+
+    def test_archived_project_stops_nagging(self):
+        self.firm()
+        self.run_("ask", "add", "--as", "p1", "--kind", "choice", "--title", "t", "--source", "f", "--project", "p1")
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
+        self.assertEqual([k["id"] for _, _, k in co.todo_list(co.load())], ["A002"])
+
+
+class Board(Base):
+    def test_render_escapes(self):
+        self.firm()
+        self.run_("ask", "add", "--as", "partner", "--kind", "look", "--title", "<script>x</script>", "--source", "f", "--option", "好", "--best", "好")
+        h = board.render(co.load(), {}, co.read_events(9), co.usage_plan(co.load()))
+        self.assertNotIn("<script>x", h); self.assertIn("（建议）", h)
+        self.assertTrue(co.BOARD.exists())
+
+    def page(self, y=None, src=""):
+        s = co.load(); s["projects"]["p1"]["src"] = src
+        h = board.render(s, y or {}, co.read_events(9), co.usage_plan(s))
+        return h, re.search(r"<script>(.*)</script>", h, re.S).group(1)
+
+    def test_detail_data_cannot_break_out(self):
+        self.firm()
+        bad = "</script><img src=x onerror=alert(1)>"
+        step = {"l": bad, "s": "wait", "who": "", "do": bad, "note": bad, "lane": None, "t": ""}
+        h, js = self.page({"x:x": {"state": "x", "ver": "v1", "next": bad, "next_s": "wait", "flow": [{"name": bad, "steps": [step]}],
+                                     "fb": [{"bug": True, "sev": "P0", "text": bad, "t": "2026-12-01"}]}}, "x:x")
+        self.assertIn("onerror", js); self.assertEqual(h.count("</script>"), 1); self.assertNotIn("<img src=x", h)
+        if shutil.which("node"):
+            f = Path(self.tmp.name, "p.js"); f.write_text(js, "utf-8")
+            self.assertEqual(subprocess.run(["node", "--check", str(f)], capture_output=True).returncode, 0)
+
+    def test_lead_card_says_when_and_where_from(self):
+        self.firm()
+        self.run_("lead", "--as", "partner", "--key", "slack:1", "--title", "交作业", "--source", "Slack 课程频道 12-21", "--due", "2026-12-23")
+        h, _ = self.page(); h = h[h.index('id="v-asks"'):]
+        self.assertIn("<span>2 天后截止</span><span>Slack 课程频道 12-21</span>", h)
+
+    def test_header_line_only_warns_about_old_progress(self):
+        self.firm(); now = co.now().strftime("%Y-%m-%d %H:%M")
+        line = lambda t: re.search(r'<span id="hi">(.*?)</span>', self.page({"_t": t})[0])[1]
+        self.assertEqual(line(now), "")
+        self.assertIn("可能旧了", line("2020-01-01 08:00"))
+        self.assertEqual(self.page()[0].count('id="hey"'), 1)
+
+    def test_settings_hold_the_controls(self):
+        self.firm(); self.run_("config", "cap", "70", "--quote", "调到 70")
+        h, _ = self.page()
+        i, j = h.index('id="v-set"'), h.index('id="v-p"')
+        for x in ('id="cap"', 'data-k="auto"', 'data-look="dark"'):
+            self.assertEqual(h.count(x), 1); self.assertTrue(i < h.index(x) < j, x)
+        self.assertIn("停线：80% → 70%（你说的：调到 70）", h)
+
+    def test_tree_leaves_out_dissolved(self):
+        self.firm()
+        self.assertIn("p1", board.org_data(co.load(), {k: {"g": "go"} for k in co.load()["projects"]}))
+        self.assertNotIn("p1", board.org_data(co.load(), {k: {"g": "off"} for k in co.load()["projects"]}))
+
+
+class Flow(Base):
+    def test_goal_file(self):
+        f = Path(self.tmp.name, "G01-x.md")
+        f.write_text("phases:\n  - {id: M1, title: 简历, weight: 20, due: 2026-12-01, status: active}\n  - {id: M2, title: 投递, weight: 80, due: 2026-12-31, status: todo}\n"
+                     "- [x] T01 写简历 · 30m · M1 · due:2026-11-01\n- [ ] T02 改简历 · 30m · M1\n- [-] T03 不做了 · M1\n")
+        a, b = mishu.goal_flow(f)
+        self.assertEqual([(x["l"], x["s"]) for x in a["steps"]], [("写简历", "done"), ("改简历", "todo"), ("不做了", "skip")])
+        self.assertEqual((b["name"], len(b["steps"]), b["steps"][0]["s"]), ("投递", 1, "todo"))
+
+
+class Today(Base):
+    def test_labels_and_projects_waiting(self):
+        self.firm()
+        self.run_("ask", "add", "--as", "partner", "--kind", "choice", "--title", "t", "--source", "f", "--option", "甲", "--option", "乙", "--urgency", "later")
+        self.assertIn("[不急]", self.run_("today")); self.assertNotIn("等你确认", self.run_("today"))
+        with co.edit() as s:
+            s["projects"]["p1"]["src"] = "x:p1"
+        co.put(co.SYNC, json.dumps({"x:p1": {"next": "想法定稿", "next_s": "wait"}}))
+        self.assertIn("另外 1 个项目停在等你确认", self.run_("today"))
+
+
+class First(Base):
+    def test_new_user_is_sent_to_setup(self):
+        self.assertIn("references/setup.md", self.run_("context"))
+        self.assertIn(self.tmp.name, self.run_("init", "--name", "小林"))
+        self.assertNotIn("setup.md", self.run_("context"))
+        s = co.load()
+        self.assertIn('ME="小林"', board.render(s, {}, [], co.usage_plan(s)))
+        self.run_("init"); s = co.load()
+        self.assertIn('ME=""', board.render(s, {}, [], co.usage_plan(s)))
+
+    def test_find_lists_unregistered_folders(self):
+        top = Path(self.tmp.name, "all")
+        for d in ("a", "b", ".git"):
+            (top / d).mkdir(parents=True); (top / d / "f").write_text("x")
+        self.firm(); self.run_("project", "set", "p1", "--as", "game", "--dir", str(top / "a"))
+        out = self.run_("find", str(top))
+        self.assertIn(str(top / "b"), out); self.assertNotIn(str(top / "a"), out); self.assertNotIn(".git", out)
+        self.run_("find", str(top / "nope"), code=2)
+
+    def test_any_department_gets_an_icon(self):
+        self.run_("hire", "--as", "partner", "--id", "law", "--name", "法务部", "--level", "dept", "--brief", "x")
+        s = co.load()
+        with mock.patch.dict(board.HUE):
+            h = board.render(s, {}, [], co.usage_plan(s))
+            self.assertIn(board.MORE[0], h); self.assertIn(">法</span>", h)
+
+    def test_sample_company(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "me"}):
+            sample.fill()
+            self.assertEqual((os.environ["CO_NOW"], os.environ["CLAUDE_CODE_SESSION_ID"]), (NOW, "me"))
+        s = co.load()
+        self.assertEqual(sum(1 for k in s["asks"].values() if k["state"] == "open"), 4)
+        self.assertEqual(s["tasks"]["T003"]["state"], "review")
+        board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s))
+
+
+class App(Base):
+    """看板 app 的本机服务：真的起一个，走 HTTP。"""
+    def setUp(self):
+        super().setUp()
+        self.firm()
+        self.run_("ask", "add", "--as", "partner", "--kind", "choice", "--title", "t", "--source", str(Path(__file__).resolve()), "--option", "甲", "--option", "乙")
+        env = {**os.environ, "CO_HOME": str(co.HOME), "CLAUDE_CODE_SESSION_ID": "someone"}
+        self.p = subprocess.Popen([sys.executable, str(Path(co.__file__).with_name("app.py")), "--port", "0", "--tied", "--no-sync"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(self.p.stdout.close)
+        self.addCleanup(self.stop)
+        self.url = self.p.stdout.readline().split()[1]
+        self.html = self.req("")[1]
+        self.token = re.search(r'name="app" content="([^"]+)"', self.html)[1]
+
+    def stop(self):
+        if self.p.stdin and not self.p.stdin.closed:
+            self.p.stdin.close()
+        return self.p.wait(10)
+
+    def req(self, path, data=None, **head):
+        r = urllib.request.Request(self.url + path, None if data is None else json.dumps(data).encode(), {k.replace("_", "-"): v for k, v in head.items()})
+        try:
+            with urllib.request.urlopen(r, timeout=20) as x:
+                return x.status, x.read().decode()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.read().decode()
+
+    def do(self, d):
+        return json.loads(self.req("do", d, X_Co=self.token)[1])
+
+    def test_reason_reaches_whoever_redoes_it(self):
+        t = self.task(judge="user"); self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f")
+        k = co.load()["tasks"][t]["ask"]
+        self.assertTrue(self.do({k: f"{k} 选 2：要改｜字太小，\n看不清", "S-p1": "p1 v1「验收」：要改｜颜色：太暗"})[k]["ok"])
+        s = co.load()
+        self.assertEqual(s["tasks"][t]["state"], "todo"); self.assertIn("字太小， 看不清", self.run_("task", "brief", t))
+        self.assertTrue(s["inbox"][0]["text"].endswith("：要改｜颜色，太暗"))
+
+    def test_submit_writes_ledger(self):
+        ask = next(k for k in co.load()["asks"])
+        v = self.req("v")[1]
+        r = self.do({ask: f"{ask} 选 2：乙", "cap": "停线调到 60%", "auto": "打开自动运行", "P-p1": "「p1」打开自动运行", "S-p1": "p1 v1「验收」：可以，往下走"})
+        self.assertTrue(all(x["ok"] for x in r.values()), r)
+        s = co.load()
+        self.assertEqual((s["asks"][ask]["answer"], s["config"]["cap"], s["config"]["autopilot"], s["projects"]["p1"]["auto"]), ("乙", 60, True, True))
+        self.assertEqual([(m["project"], m["state"]) for m in s["inbox"]], [("p1", "open")])
+        self.assertNotEqual(v, self.req("v")[1])
+        self.assertFalse(self.do({ask: f"{ask} 选 1：甲"})[ask]["ok"])
+
+    def test_changed_option_is_refused(self):
+        ask = next(k for k in co.load()["asks"])
+        self.assertFalse(self.do({ask: f"{ask} 选 1：乙"})[ask]["ok"])
+        self.assertFalse(self.do({"cap": "停线调到 60% --x"})["cap"]["ok"])
+        self.assertEqual(co.load()["asks"][ask]["state"], "open")
+
+    def test_only_the_page_can_submit(self):
+        d = {"cap": "停线调到 10%"}
+        self.assertEqual(self.req("do", d)[0], 403)
+        self.assertEqual(self.req("do", d, X_Co="x")[0], 403)
+        self.assertEqual(self.req("do", d, X_Co=self.token, Host="evil.example")[0], 403)
+        self.assertEqual(self.req("", Host="evil.example")[0], 403)
+        self.assertEqual(co.load()["config"]["cap"], 80)
+
+    def test_open_only_what_the_page_links(self):
+        self.assertFalse(json.loads(self.req("open", {"path": "/etc/hosts"}, X_Co=self.token)[1])["ok"])
+        self.assertIn("test_co.py", self.html)  # 页面上有这个链接，但 .py 不在能打开的类型里
+        self.assertFalse(json.loads(self.req("open", {"path": str(Path(__file__).resolve())}, X_Co=self.token)[1])["ok"])
+
+    def test_error_page_retries_by_itself(self):
+        co.STATE.write_text("坏了", "utf-8")
+        code, h = self.req("")
+        self.assertEqual(code, 500); self.assertIn('http-equiv="refresh"', h)
+
+    def test_stops_with_its_window(self):
+        self.assertEqual(self.stop(), 0)
+
+    def test_session_cannot_speak_for_user(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "me"}):
+            self.run_("say", "--key", "S-p1", "--text", "x", code=3)
+
+
+if __name__ == "__main__":
+    unittest.main()
