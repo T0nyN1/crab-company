@@ -54,6 +54,18 @@ git clone https://github.com/T0nyN1/crab-company.git
 
 安装脚本会检测电脑上有哪几家 AI，并为每一家装好。也可以自行指定，例如 `./crab-company/install.sh codex`。首次使用时，公司会引导你登记现有项目，完成后即可在看板上查看。
 
+除了 `/crab-company`，常用流程各有一条直达命令（在 Codex 中把 `/` 换成 `$`）：
+
+| 命令 | 用途 |
+|---|---|
+| `/crab-today` | 查看今天需要你处理的事项 |
+| `/crab-new` | 建立新项目 |
+| `/crab-tell` | 把一件事交给某个项目组 |
+| `/crab-close` | 项目收尾：归档、放弃或移出公司 |
+| `/crab-shift` | 立即运行一轮自动任务 |
+
+更新代码后，重新运行一次安装脚本即可获得新增的命令。
+
 **无需安装也可以体验。** 下面的命令会打开一家虚构的示例公司，可以任意操作，关闭后数据自动清除：
 
 ```bash
@@ -157,6 +169,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 层级代表职责，并非每一层都对应一个常驻对话。部门在需要时启动，员工是完成任务后即结束的子代理，不会持续占用额度。权限、决策归属和可并行的任务数量均由 `co.py` 计算，不依赖 AI 的记忆。项目只使用 Python 标准库。
 
 ```
+skill/crab-today、crab-new、crab-tell、crab-close、crab-shift    直达命令，内容取自下方的规则
 skill/crab-company/
 ├── SKILL.md            入口：读取账本，按所选语言输出手册
 ├── references/         各岗位的规则，zh/ 和 en/ 各一套

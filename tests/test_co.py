@@ -310,6 +310,23 @@ class WrapUp(Base):
             self.assertEqual({x.split("/", 1)[-1] for x in z.namelist()}, {"src/a.js", "outer/b.txt", "run.sh", "link", ".gitignore", "归档说明.txt"})                 # 名字开头一样的不会跟着漏掉
             self.assertIn("out", z.read("归档说明.txt").decode())
 
+    def test_the_department_looks_first_and_the_partner_only_assigns(self):
+        look = lambda who, code=0: self.run_("project", "close", "p1", "--as", who, "--look", code=code)
+        before = sorted(str(x) for x in self.dir.rglob("*")); out = look("game")
+        self.assertIn("你是「游戏部」的领导", out); self.assertIn("project dissolve p1 --as game --reason", out); self.assertIn("归档不带", out); self.assertIn("out/成片.mp4", out[out.index("归档不带"):])
+        self.assertIn("子代理", look("partner", 4)); self.assertIn("--as game --look", look("partner", 4)); look("p1", 4)
+        self.assertEqual(sorted(str(x) for x in self.dir.rglob("*")), before); self.assertEqual(self.p1()["state"], "active")                                             # 只看不动
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "做完了"); self.assertIn("project close p1 --as game --how", look("game")); self.assertIn("做完了", look("game"))
+        for c in ("close", "restore"):
+            self.assertIn("游戏部", self.run_("project", c, "p1", "--as", "partner", *(["--how", "drop"] if c == "close" else []), "--quote", "收了吧", code=4))
+        shutil.rmtree(self.dir / ".git"); self.assertIn("--skip-file", look("game")); self.run_("project", "close", "p1", "--as", "game", "--how", "drop", "--quote", "删"); look("game", 2)
+
+    def test_wrapping_up_falls_to_whoever_is_left(self):
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
+        with co.edit() as s:
+            s["org"]["game"]["status"] = "left"
+        self.assertIn("归档会带", self.run_("project", "close", "p1", "--as", "partner", "--look"))
+
     def test_drop_leaves_nothing_on_the_board(self):
         self.chat(); self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "不要了", "--how", "drop"); k = co.load()["asks"]["A001"]
         self.assertEqual((k["ends"], k["best"]), (["pack", "drop", "keep", "stay"], k["options"][1])); self.assertIn("树 1", k["options"][1]); self.assertTrue(self.dir.exists())
@@ -889,6 +906,7 @@ class Hosts(Base):
         links = lambda: sorted(str(x.relative_to(h).parent) for x in h.rglob("crab-company") if x.is_symlink())
         r = go(); self.assertEqual(r.returncode, 0, r.stderr); self.assertEqual(links(), [ai.LINKS["codex"], ai.LINKS["gemini"]]); self.assertIn("$crab-company", r.stdout)
         go("claude"); self.assertEqual(links(), sorted(ai.LINKS.values())); self.assertEqual((h / ai.LINKS["claude"] / "crab-company").resolve(), SCRIPTS.parent.resolve())
+        self.assertTrue(all((h / ai.LINKS["claude"] / f"crab-{x}" / "SKILL.md").exists() for x in co.FLOWS)); self.assertIn("crab-close", r.stdout)
         self.assertEqual(go("nobody").returncode, 1)
         (h / ai.LINKS["claude"] / "crab-company").unlink(); (h / ai.LINKS["claude"] / "crab-company").mkdir(); self.assertEqual(go("claude").returncode, 1)      # 不盖掉别人的文件夹
 
@@ -1003,6 +1021,19 @@ class Lang(Base):
             if "{0" not in k:
                 self.assertEqual(set(blanks(k)), set(blanks(v)), k)
 
+    def test_each_flow_has_its_own_command(self):
+        top, main = SCRIPTS.parents[1], (SCRIPTS.parent / "SKILL.md").read_text("utf-8")
+        hooks = lambda x: re.search(r"(?ms)^hooks:\n.*?(?=^---)", x)[0]
+        self.assertEqual(sorted(x.name for x in top.iterdir() if x.is_dir()), sorted(["crab-company", *(f"crab-{x}" for x in co.FLOWS)]))
+        self.assertIn("setup.md", self.run_("flow", "close")); self.firm(); seen = set()
+        for n in co.FLOWS:
+            x = (top / f"crab-{n}/SKILL.md").read_text("utf-8")
+            self.assertIn(f"\nname: crab-{n}\n", x); self.assertIn(f"co.py flow {n} 2>&1", x); self.assertEqual(hooks(x), hooks(main)); self.assertNotRegex(x, r"!`[^`]*ARGUMENTS")   # 用户写的字不进命令行
+            out = self.run_("flow", n); self.assertIn("## 3. 铁律", out); self.assertIn("这个对话的岗位", out); seen.add(out.split("## 3. 铁律")[1])
+        self.assertEqual(len(seen), len(co.FLOWS)); self.assertIn("## 4. 解散和收尾", self.run_("flow", "close")); self.assertIn("## 值班一轮", self.run_("flow", "shift")); self.assertIn("## 用户当面派的活", self.run_("flow", "tell"))
+        out = self.run_("flow", "new"); self.assertIn("## 1. 登记", out); self.assertIn("## 3. 立项", out); self.assertNotIn("## 4. 解散", out)
+        self.run_("config", "lang", "en", "--quote", "英文"); self.assertIn("## 4. Close and wrap up", self.run_("flow", "close"))
+
     def test_rules_come_in_both_languages(self):
         ref = SCRIPTS.parent / "references"
         zh, en = ({f.name: f.read_text("utf-8") for f in (ref / k).glob("*.md")} for k in ("zh", "en"))
@@ -1022,7 +1053,7 @@ class Lang(Base):
         self.firm()
         t = self.task(); self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "confirm", "--title", "Go?", "--source", "x", "--due", "2026-12-22")
         given = re.compile("[活游戏部开]")  # 测试自己写进去的中文
-        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go")):
+        for c in (("context",), ("today",), ("nag",), ("get", "usage"), ("task", "brief", t), ("list", "projects"), ("list", "org"), ("next",), ("project", "brief", "p1"), ("project", "tell", "p1", "--as", "game", "--text", "go"), ("project", "close", "p1", "--as", "game", "--look")):
             self.assertIsNone(self.HAN.search(given.sub("", self.run_(*c))), c)
         self.assertIsNone(self.HAN.search(given.sub("", self.run_("task", "start", t))))
         self.run_("project", "set", "p1", "--as", "game", "--dir", self.place("cat")); out = self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "done"); k = co.load()["asks"]["A002"]
@@ -1098,6 +1129,10 @@ class HandsOff(Base):
         self.assertEqual(go("B", "Bash", command=co_ + "task start T001"), 0)                                                     # 还不知道分不分得清子代理：不拦，免得误伤
         self.assertEqual([go("B", "Bash", "ag1", command=co_ + "task start T001"), go("B", "Edit", "ag1", file_path=f)], [0, 0])
         self.assertEqual([go("B", "Bash", command=co_ + c) for c in ("task start T001", "task review T001 --as x accept --evidence y", "run codex T001", "sync && " + co_ + "task add --as p1")], [2] * 4)
+        ends = ("project close p1 --as game --how drop --quote 删", "project dissolve p1 --as game --reason r", "project restore p1 --as game --quote 要", "for i in p1 p2; do " + co_ + "project close $i --as game; done")
+        self.assertEqual([go("B", "Bash", command=co_ + c) for c in ends], [2] * 4); self.assertEqual([go("B", "Bash", "ag1", command=co_ + c) for c in ends], [0] * 4)                       # 收尾：合伙人只指派，派出去的部门领导去跑
+        self.assertEqual([go("B", "Bash", command=co_ + "project close p1 --as game --look"), go("L", "Bash", command=co_ + ends[0]), go("B", "Bash", command=co_ + "project tell p1 --as partner --text 'co.py project close p1'")], [0] * 3)
+        self.run_("bind", "--id", "game", "--session", "D"); self.assertEqual(go("D", "Bash", command=co_ + ends[0]), 0)                                                                      # 部门自己的对话可以
         self.assertEqual([go("B", "Bash", command=f'python3 "/a b/co.py" task submit T001'), go("B", "Edit", file_path=f), go("B", "Write", file_path=str(d / "new/b.md"))], [2] * 3)
         self.assertEqual([go("B", "Bash", command=co_ + c) for c in ("today", "project tell p1 --as partner --text '请跑 co.py task start T001'", "task brief T001", "task move T001 --as game --to p2", "next")], [0] * 5)
         self.assertEqual([go("B", "Write", file_path=str(Path(self.tmp.name, "note.md"))), go("L", "Edit", file_path=f), go("L", "Bash", command=co_ + "task start T001"), go("other", "Edit", file_path=f)], [0] * 4)

@@ -29,9 +29,15 @@ For mixed projects set it per task with `task add --judge`.
 `project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so. Then hand the user's own words to the lead with `project tell`; the lead splits the work and writes the first tasks, not the department. The project folder should at least say what it is, where it stands, who may change which files, and the rules.
 
 ## 4. Close and wrap up
-Anyone can suggest it with `route --scope project`; the department decides: `project dissolve --as <department> --reason --source`. Check the reason against the stop condition written at approval. Closing only stops the work and touches no files, so there is no need to wait for the user.
+**The department head does this; the partner only assigns it.** The partner sends a subagent as the department head (or a message, if the department has its own chat), passes on the project id and the user's exact words, and gets one line back. Projects in different departments go to different heads. The script and the guard block these commands for any other role. The department head goes through:
 
-The user decides what happens to the files. The board shows four choices; use `--how` for the one you suggest:
+1. **Stop**: anyone can suggest it with `route --scope project`; the department decides: `project dissolve --as <department> --reason --source`. Check the reason against the stop condition written at approval. This only stops the work and touches no files, so there is no need to wait for the user.
+2. **Look**: `project close <id> --as <department> --look`. It changes nothing and lists how big the folder is, whether it can be moved, and what an archive would include and leave out.
+3. **Ask**: if the user did not say how to wrap it up, boil step 2 down to a choice: which folder, how big, and whether finished videos or installers are among the things left out. A department that cannot reach the user writes the question and hands it to the partner.
+4. **Do**: run `project close` the way the user chose, then look at the pack and the Trash.
+5. **Report**: one line with where the pack is, its size, whether the original folder is in the Trash, and anything stuck.
+
+The user decides what happens to the files. If it was stopped without the user's words, the board shows four choices; use `--how` for the one you suggest:
 
 | The user picks | When | What the script does |
 |---|---|---|
@@ -42,7 +48,7 @@ The user decides what happens to the files. The board shows four choices; use `-
 
 - If the user has told you how to wrap it up, do it in one step: `project dissolve <id> --as <department> --reason … --how pack|drop|keep --quote "their words"`. For a project closed earlier and never wrapped up: `project close <id> --as <department> --how … --quote …`.
 - **"We are not doing this any more" does not mean "delete it".** If the user did not say whether to archive or give up, ask, and name the folder and its size. For several at once, list them; each one has to be named.
-- Look before packing: big files that git ignores (rendered video, models) are left out. Name the ones to keep with `--keep-file <relative path>`. A commit history over 100 MB is reduced to a list; use `--keep-file .git` to keep all of it. In a folder without git nothing tells results from source, so everything is packed: look for the big things first, such as rendered frames and old drafts, and once the user agrees leave them out with `--skip-file <relative path>`.
+- Check the `--look` list before packing: big files that git ignores (rendered video, models) are left out. Name the ones to keep with `--keep-file <relative path>`. A commit history over 100 MB is reduced to a list; use `--keep-file .git` to keep all of it. In a folder without git nothing tells results from source, so everything is packed: look for the big things first, such as rendered frames and old drafts, and once the user agrees leave them out with `--skip-file <relative path>`.
 - Check before moving: does another project use material from this folder? Does it have scheduled tasks? If so, ask the user to stop them. Anything already published stays online, and nothing is taken down for the user.
 - The script only ever moves things to the Trash. **Emptying the Trash is always the user's job.** If the folder holds another project or the company ledger, or has worktrees elsewhere, the script leaves it alone; follow its message first.
 - Needed again: `project restore <id> --as <department> --quote "their words"`. An archived one is unpacked where it was; for one that was given up, ask the user to put it back from the Trash first.

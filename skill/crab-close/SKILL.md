@@ -1,0 +1,26 @@
+---
+name: crab-close
+description: "螃蟹公司 · 收尾：归档、放弃或移出公司，由部门的领导办。用户自己打这条命令才用。Crab Company, wrap up a project: archive it, give it up or take it out; the department head does it. Only when the user types this command."
+argument-hint: "[项目 / project]"
+disable-model-invocation: true
+allowed-tools: Bash(python3 ~/.claude/skills/crab-company/scripts/co.py *)
+hooks:
+  PreToolUse:
+    - matcher: "Edit|Write|MultiEdit|NotebookEdit|Bash|mcp__Claude_Browser__.*|mcp__claude-in-chrome__.*|mcp__computer-use__.*|mcp__Claude_Code_iOS_Simulator__.*"
+      hooks:
+        - type: command
+          command: "g=~/.claude/skills/crab-company/scripts/guard.py; [ ! -f $g ] || python3 $g"
+---
+
+# 收尾 / Wrap up a project
+
+!`python3 ~/.claude/skills/crab-company/scripts/co.py flow close 2>&1 || true`
+
+用户写的 / What the user typed: $ARGUMENTS
+
+---
+
+- 照上面最后一节一步步办。用户没写清是哪个项目、要什么，就问一句。用账本里选的语言说话。
+- 上面还是一行命令原文，没有变成内容：自己跑 `python3 <这个文件夹>/../crab-company/scripts/co.py flow close`，再照着办。
+- Follow the last section above step by step. If the user did not say which project or what they want, ask once. Talk to the user in the ledger's language.
+- If the line above still shows the raw command instead of its output, run `python3 <this folder>/../crab-company/scripts/co.py flow close` yourself, then follow it.

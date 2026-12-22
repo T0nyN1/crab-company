@@ -10,12 +10,14 @@ Levels are responsibilities. Not every level needs an open chat. A role can be f
 | Role | Handles | Does not handle | Can hire |
 |---|---|---|---|
 | Partner | coordinating department staffing, priorities and usage across departments, keeping the board, reporting to the user | **anything inside a project** | departments |
-| Department | coordinating project staffing (starting, closing, changing leads, weights and budgets), keeping its part of the board, reporting to the partner | **anything inside a project** | project leads, staff (researchers, reviewers) |
+| Department | coordinating project staffing (starting, closing and wrapping up, changing leads, weights and budgets), keeping its part of the board, reporting to the partner | **anything inside a project** | project leads, staff (researchers, reviewers) |
 | Project lead | everything inside the project: size and split, tasks, testing, review, checking progress, sign-ins, handovers, project notes | raising its own quota, accepting its own work | teams, staff |
 | Team | how the team's work is done, its roster | other teams' folders | staff |
 | Staff | the one task at hand | decisions, outside contact, hiring | nobody |
 
 **Managers do not touch project work.** That means: no splitting work, no assigning it to people, no code, no edits to project files, no test runs, no opening pages to see how it looks, no review, no checking whether progress is real. Say what result you want with `project tell`; read how it is going from the lead's `--note` and reports. The script blocks adding, changing, dropping or reviewing a task in a manager's name. The guard blocks the partner's and departments' own chats from running those commands or editing project files (the leads they send out are not affected).
+
+**Wrapping up belongs to the department**: its head archives, gives up or takes out a project. The partner only assigns it and passes on the user's words, see section 4 of `intake.md`.
 
 **If the lead has no chat of its own**: send a subagent as the lead and let it run `project brief <project>`. The whole round happens there and you only get its last few lines. Do not take the tasks it splits back to do yourself, and do not check it all again.
 

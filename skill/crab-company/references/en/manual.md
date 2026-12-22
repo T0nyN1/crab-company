@@ -8,6 +8,8 @@ Look at "This chat's role". If a role is bound, act in that role. If none is bou
 
 ## 2. What to read first
 
+If what the user typed is the name of a flow, run `co.py flow today|new|tell|close|shift` first and follow what it prints. The user can also go straight in with `/crab-today`, `/crab-new`, `/crab-tell`, `/crab-close` or `/crab-shift`; the content is the same.
+
 | Situation | Read |
 |---|---|
 | The user asks about progress or what needs attention today | Section 4 below |
@@ -71,7 +73,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` | Report something; the script works out who decides |
 | `issue <id> --as --decision` | Decide on a report |
 | `project add\|check\|approve\|set` | From idea to approval, see intake.md |
-| `project dissolve\|close\|restore` | Stop, wrap up (archive, give up, take out) and restore, see section 4 of intake.md |
+| `project dissolve\|close\|restore` | Stop, wrap up (archive, give up, take out) and restore. **Only the department head runs these**; `close` with `--look` changes nothing. See section 4 of intake.md |
 | `project tell <id> --as <manager> --text` | Hand something over: only the result you want. The lead answers with the same command plus `--done <handover id>` |
 | `project brief <id> [--task T001]` | What a lead reads first: handovers, open tasks, the people in the group, how to run this round |
 | `project set <id> --as --icon --cover` | Change the icon or cover on the board, see intake.md |

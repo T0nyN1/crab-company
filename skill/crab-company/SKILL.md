@@ -1,7 +1,7 @@
 ---
 name: crab-company
 description: 给一个人用的 AI 外包公司，同时接很多个项目，包揽执行：跨项目管立项、人事、派活、验收、用量分配、自动运行和总看板。An AI outsourcing company for one person that runs many projects at once. Use when the user invokes /crab-company, or talks about 合伙人、螃蟹公司、总看板、所有项目的进度、立项或解散项目、可行性调研、招人、组织架构、自动运行、值班、用量怎么分、停线、给部门或项目挂 skill、派给别家 AI、今天要我处理什么; the partner, the company board, progress across all projects, starting or closing a project, feasibility, hiring, auto-run, shifts, sharing quota, the stop line, attaching skills to a department, handing work to another AI, what needs my decision today. 只管一个项目内部的活时不用它。Not for work inside a single project.
-argument-hint: "[今天|看板|立项|派活|值班|插件|设置] [today|board|new project|shift|skills|settings]"
+argument-hint: "[今天|看板|立项|交办|收尾|值班|插件|设置] [today|board|new|tell|close|shift|skills|settings]"
 allowed-tools: Bash(python3 ~/.claude/skills/crab-company/scripts/co.py *)
 hooks:
   PreToolUse:

@@ -1380,6 +1380,52 @@ def untidy(s):
     return [p for p in s["projects"].values() if p.get("end") in ("pack", "drop") and not p.get("gone")]
 
 
+def closer(s, p):
+    """收尾归谁办：项目所在的部门；部门已经撤了的，归还在的最近一级。"""
+    return next(i for i in [p["dept"], *ancestors(s, p["dept"])] if s["org"][i]["status"] != "left")
+
+
+def by_closer(s, p, who):
+    if who != (c := closer(s, p)):
+        raise Stop(4, _("收尾由「{}」办。派一个子代理当它的领导（它有自己的对话就发消息），把用户的原话原样给它，让它先跑：{} project close {} --as {} --look", s["org"][c]["name"], ai.cli(), p["id"], c))
+
+
+def neighbours(s, pid):
+    """不能跟着一起移走的：[(名字, 路径)]。"""
+    return [(_("公司的账本"), ROOT), (_("这个 skill"), SCRIPT.parent)] + [(_("「{}」", x["name"]), x["dir"]) for x in s["projects"].values() if x["id"] != pid and x["dir"] and x.get("end") not in ("pack", "drop")]
+
+
+def close_look(s, p):
+    """部门领导收尾前先看的：哪个文件夹、多大、归档会带什么、不带什么。只看不动。"""
+    import wrapup
+    d, on, c = Path(p["dir"]).expanduser() if p["dir"] else None, p["state"] == "archived", closer(s, p)
+    size = lambda rows: wrapup.human(sum(x[1] for x in rows))
+    out = [_("【你是「{}」的领导，来给「{}」收尾】现在是「{}」{}", s["org"][c]["name"], p["name"], P_STATES[p["state"]], _("，结束的理由：{}", p["archived"]["reason"]) if on and p.get("archived") else "")]
+    if not d or not d.is_dir():
+        out.append(_("本机没有它的文件夹，只要从看板上撤掉"))
+    else:
+        take, left = wrapup.files(d)
+        out.append(_("文件夹：{}（{}）", d, size(take + left)))
+        if why := wrapup.unsafe(d, neighbours(s, p["id"])):
+            out.append(_("**现在移不走**：{}", why))
+        st = wrapup.git(d, "status", "--porcelain")
+        if st is None:
+            out.append(_("没用 git，分不出哪些是产物，归档会全部带上。渲染帧、旧样片这类大的，问过用户再用 --skip-file 点名不带"))
+        elif st.strip():
+            out.append(_("有 {} 处改动没提交，归档会照现在的样子带上", len(st.splitlines())))
+        big = {}
+        for r, n, _m in take:
+            k = "/".join(r.split("/")[:2])
+            big[k] = big.get(k, 0) + n
+        rows = lambda xs: "".join(f"\n  {wrapup.human(n):>8}  {r}" for r, n in xs)
+        out.append(_("归档会带 {} 个文件，压缩前 {}。最大的几处：", len(take), size(take)) + rows(sorted(big.items(), key=lambda x: -x[1])[:10]))
+        if left:
+            out.append(_("归档不带 {} 处，{}。里面有成片、安装包这类做好的东西，问用户的时候要点名说；要留的加 --keep-file：", len(left), size(left)) + rows(left[:20]) + (_("\n  还有 {} 处小的", len(left) - 20) if len(left) > 20 else ""))
+    out.append(_("用户还没说清是归档、放弃还是移出公司，就先问。说清了就跑：\n  {} project {} {} --as {}{} --how pack|drop|keep --quote \"原话\"", ai.cli(), "close" if on else "dissolve", p["id"], c, "" if on else _(" --reason <理由>")))
+    out.append(_("办完回一句：包在哪、多大，原文件夹在不在废纸篓，有没有卡住的"))
+    return "\n".join(out)
+
+
 def tidy(pid):
     """照用户定的收尾收拾文件夹：归档的先打包、验过再移走，放弃的直接移走。只进废纸篓。返回一句话。"""
     import wrapup
@@ -1393,8 +1439,7 @@ def tidy(pid):
     try:
         gone = {"t": ts(), "from": str(d or ""), "size": 0}
         if d and d.is_dir():
-            keep = [(_("公司的账本"), ROOT), (_("这个 skill"), SCRIPT.parent)] + [(_("「{}」", x["name"]), x["dir"]) for x in s["projects"].values() if x["id"] != pid and x["dir"] and x.get("end") not in ("pack", "drop")]
-            if why := wrapup.unsafe(d, keep):
+            if why := wrapup.unsafe(d, neighbours(s, pid)):
                 raise wrapup.Bad(why)
             if how == "pack":
                 f = Path(p["pack"]["file"]) if p.get("pack") else ROOT / "archive" / f"{pid}-{now():%Y-%m-%d}.zip"
@@ -1473,14 +1518,21 @@ def cmd_dissolve(a):
 
 
 def cmd_project_close(a):
-    """已经解散的项目收尾：用户说了怎么办就照办；没收拾完的接着收拾。"""
+    """已经解散的项目收尾：用户说了怎么办就照办；没收拾完的接着收拾。--look 只看不动。"""
+    if a.look:
+        s = load()
+        p = proj(s, a.id)
+        by_closer(s, p, a.as_)
+        act_as(s, a.as_)
+        if p.get("gone"):
+            raise Stop(2, _("已经收完了"))
+        return print(close_look(s, p))
     if a.how:
         need_quote(a.quote, _("收尾"))
     with edit() as s:
         p = proj(s, a.id)
+        by_closer(s, p, a.as_)
         act_as(s, a.as_)
-        if a.as_ != p["dept"] and a.as_ not in ancestors(s, p["dept"]):
-            raise Stop(4, _("收尾由 {} 办", p["dept"]))
         if p["state"] != "archived":
             raise Stop(2, _("先解散：project dissolve"))
         if p.get("gone"):
@@ -1501,9 +1553,8 @@ def cmd_project_restore(a):
     if p["state"] != "archived":
         raise Stop(2, _("它没有解散，不用恢复"))
     to = Path(a.dir).expanduser() if a.dir else Path(p["gone"]["from"]) if (p.get("gone") or {}).get("from") else None
+    by_closer(load(), p, a.as_)
     act_as(load(), a.as_)
-    if a.as_ != p["dept"] and a.as_ not in ancestors(load(), p["dept"]):
-        raise Stop(4, _("收尾由 {} 办", p["dept"]))
     if to and not to.is_dir():
         if not p.get("pack"):
             raise Stop(2, _("{} 不在了，也没有打过包。它在废纸篓里的话，请用户先放回原处", to))
@@ -1557,7 +1608,7 @@ def installed(s):
             for f in sorted(d.glob("*/SKILL.md")):
                 with contextlib.suppress(OSError):
                     n, what = skill_head(f)
-                    if n != SKILL:
+                    if n != SKILL and n not in {f"crab-{x}" for x in FLOWS}:
                         out.setdefault(pre + n, (what, str(f)))
     return out
 
@@ -2071,6 +2122,12 @@ def only_boss(s, duty=True):
     me = session()
     mine = [n["level"] for n in s["org"].values() if me and n.get("session") == me and n["status"] != "left"]
     return all(x in BOSSES for x in mine) if mine else bool(duty and me and s["lease"] and s["lease"]["session"] == me)
+
+
+def only_partner(s):
+    """这个对话只当合伙人（临时值班的也算），没有兼部门。"""
+    me = session()
+    return only_boss(s) and not any(n.get("session") == me and n["status"] != "left" and n["level"] != "partner" for n in s["org"].values())
 
 
 def may_do(s, t):
@@ -3046,14 +3103,38 @@ def do_sync():
 
 # ---------- 总览 ----------
 
+def rules(s, name):
+    """一份规矩的全文，用账本选的语言，命令前缀换成这台电脑上的。"""
+    ref = SCRIPT.parents[1] / "references"
+    f = ref / s["config"]["lang"] / name
+    return (f if f.exists() else ref / "en" / name).read_text("utf-8").replace(f"python3 ~/.claude/skills/{SKILL}/scripts/co.py", ai.cli())
+
+
 def cmd_manual(a):
     """当前语言的手册。没建账本就先建，手册还用不上。"""
     s = load()
     if STATE.exists():
-        f = SCRIPT.parents[1] / "references" / s["config"]["lang"] / "manual.md"
-        print((f if f.exists() else SCRIPT.parents[1] / "references" / "en" / "manual.md").read_text("utf-8").replace(f"python3 ~/.claude/skills/{SKILL}/scripts/co.py", ai.cli()))
+        print(rules(s, "manual.md"))
         if boss_ai(s) != "claude":
-            print("\n---\n\n" + f.with_name("hosts.md").read_text("utf-8"))
+            print("\n---\n\n" + rules(s, "hosts.md"))
+
+
+# 常用的流程，各有一条能直接打的命令（/crab-close 这样）。内容从规矩里取第几节，不另写一份
+FLOWS = {"today": [("manual.md", 4)], "new": [("intake.md", 1), ("intake.md", 2), ("intake.md", 3)], "tell": [("autopilot.md", 4)],
+         "close": [("intake.md", 4)], "shift": [("autopilot.md", 2)]}
+
+
+def cmd_flow(a):
+    """直接进一个流程：现在的情况、必守的规矩、这个流程怎么走。"""
+    cmd_context(a)
+    if not STATE.exists():
+        return
+    s = load()
+    for f, n in [("manual.md", 1), ("manual.md", 3), *FLOWS[a.name]]:
+        print("\n" + re.split(r"(?m)^(?=## )", rules(s, f))[n].strip())
+    if boss_ai(s) != "claude":
+        print("\n" + _("规矩里的工具名是 Claude 的叫法，对照表在 {}", f"references/{s['config']['lang']}/hosts.md"))
+    print("\n" + _("别的命令和规矩看：{} manual", ai.cli()))
 
 
 def cmd_context(a):
@@ -3095,7 +3176,7 @@ def cmd_context(a):
     for x in heard_lines(s) + login_lines(s):
         print(x)
     for x in untidy(s):
-        print(_("「{}」用户已经定了{}，文件夹还没收拾完{}。跑 {} project close {} --as {}", x["name"], _("归档") if x["end"] == "pack" else _("放弃"), _("（{}）", x["stuck"]) if x.get("stuck") else "", ai.cli(), x["id"], x["dept"]))
+        print(_("「{}」用户已经定了{}，文件夹还没收拾完{}。请「{}」的领导跑 {} project close {} --as {}", x["name"], _("归档") if x["end"] == "pack" else _("放弃"), _("（{}）", x["stuck"]) if x.get("stuck") else "", s["org"][closer(s, x)]["name"], ai.cli(), x["id"], closer(s, x)))
     iss = [i for i in s["issues"].values() if i["state"] == "open" and i["to"] != "user"]
     if iss:
         print(_("没处理的上报：") + "".join(_("""
@@ -3180,6 +3261,7 @@ def build():
 
     c("context", cmd_context)
     c("manual", cmd_manual)
+    x = c("flow", cmd_flow); x.add_argument("name", choices=[*FLOWS])
     c("sync", cmd_sync)
     x = c("init", cmd_init); x.add_argument("--at", help=_("CrabProjects 建在哪个文件夹里")); x.add_argument("--from", dest="from_", help=_("把以前的账本文件夹抄进来")); x.add_argument("--name"); x.add_argument("--lang", choices=langs())
     x = c("find", cmd_find); x.add_argument("dir")
@@ -3246,7 +3328,7 @@ def build():
     ends = lambda x: (x.add_argument("--how", choices=ENDS[:3], help=_("pack 归档、drop 放弃、keep 移出公司")), x.add_argument("--quote", help=_("用户的原话")),
                       x.add_argument("--keep-file", action="append", help=_("归档时也要带上的大文件，写相对路径")), x.add_argument("--skip-file", action="append", help=_("归档时不带的文件或文件夹，写相对路径")))
     x = c("dissolve", cmd_dissolve, pr); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True); x.add_argument("--source"); ends(x)
-    x = c("close", cmd_project_close, pr); x.add_argument("id"); as_(x); ends(x)
+    x = c("close", cmd_project_close, pr); x.add_argument("id"); as_(x); ends(x); x.add_argument("--look", action="store_true", help=_("只看不动：文件夹多大，归档会带什么、不带什么"))
     x = c("restore", cmd_project_restore, pr); x.add_argument("id"); as_(x); x.add_argument("--quote", required=True); x.add_argument("--dir")
 
     sk = sub.add_parser("skill").add_subparsers(dest="sub", required=True)

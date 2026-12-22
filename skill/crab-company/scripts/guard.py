@@ -5,7 +5,7 @@
 1. 公司账本（账本文件夹里的 json、jsonl）只能经 co.py 写。
 2. 往网页或 App 里打字时：银行卡号、身份证号、社会安全号一律拦下，由本人填；
    手机号、邮箱要有一次性授权，而且先 grant use 报过网站；填一处扣一处。
-3. 合伙人和部门的对话不经手项目的活：不亲自派活、开工、交活、验收，不改项目的文件。它派出去的子代理不受这条管。
+3. 合伙人和部门的对话不经手项目的活：不亲自派活、开工、交活、验收，不改项目的文件；项目收尾由部门办，合伙人只指派。派出去的子代理不受这条管。
 姓名、地址没有固定格式，钩子也看不到页面网址，这两样靠 skill 里的规矩。这是护栏，不是沙箱。
 """
 import contextlib
@@ -29,6 +29,7 @@ TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude
 
 
 HANDS = re.compile(r"co\.py\s+(?:task\s+(?:add|set|start|submit|review|drop)|run\s+(?:claude|codex|gemini))\b")
+ENDING = re.compile(r"co\.py\s+project\s+(?:dissolve|close|restore)\b([^;&|\n]*)")
 SEEN = ".subagents-seen"  # 见过带编号的子代理，才知道这台电脑上分得清谁在动手
 
 
@@ -168,7 +169,12 @@ def hands_off(s, d, tool, cmd):
     if not mark.exists() or not co.only_boss(s):
         return
     how = _("合伙人和部门只管人事、看板和汇报。要它做什么，用 co.py project tell 交办，再照它打印的办法叫负责人")
-    if tool == "Bash" and HANDS.search(re.sub(r"'[^']*'|\"[^\"]*\"", " ", re.sub(r"[\"'][^\"'\n]*co\.py[\"']", "co.py", cmd))):
+    cmd = re.sub(r"'[^']*'|\"[^\"]*\"", " ", re.sub(r"[\"'][^\"'\n]*co\.py[\"']", "co.py", cmd)) if tool == "Bash" else ""
+    for x in ENDING.findall(cmd) if co.only_partner(s) else []:
+        p = next((s["projects"][w] for w in x.split() if w in s["projects"]), None)
+        if "--look" not in x and not (p and co.closer(s, p) == "partner"):
+            deny(_("收尾由部门的领导办，合伙人只指派。派一个子代理当{}的领导，把用户的原话原样给它，让它先跑 co.py project close <编号> --as <部门> --look", _("「{}」", s["org"][p["dept"]]["name"]) if p else _("那个部门")))
+    if HANDS.search(cmd):
         deny(_("派活、开工、交活、验收由项目组自己跑。") + how)
     for x in d["paths"] if tool in WRITERS else []:
         f = Path(os.path.expanduser(x))

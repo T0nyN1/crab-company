@@ -5,7 +5,7 @@
 set -euo pipefail
 NAME=crab-company
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { echo "✗ 需要 Python 3.9 以上 / Python 3.9+ is required"; exit 1; }
-SRC="$(cd "$(dirname "$0")" && pwd)/skill/$NAME"
+ALL="$(cd "$(dirname "$0")" && pwd)/skill"  # crab-company 本体，和 crab-close 这样直接进一个流程的命令
 has() { command -v "$1" >/dev/null 2>&1; }
 if [ $# -eq 0 ]; then
   if [ -d "$HOME/.claude" ] || has claude; then set -- "$@" claude; fi
@@ -22,16 +22,18 @@ for who in "$@"; do
     agents) dir="$HOME/.agents/skills"; how="其他支持 skill 的 AI / other AIs that support skills" ;;
     *) echo "✗ 不认识 / unknown: $who (claude, codex, gemini, agents)"; exit 1 ;;
   esac
-  dest="$dir/$NAME"
-  if [ -e "$dest" ] && [ ! -L "$dest" ]; then
-    echo "✗ $dest 已存在且不是链接，请先移走 / exists and is not a symlink; move it away first"; exit 1
-  fi
-  if [ -L "$dest" ] && [ "$(readlink "$dest")" != "$SRC" ]; then
-    echo "原来的链接指向 / was linked to: $(readlink "$dest")"
-  fi
   mkdir -p "$dir"
-  ln -sfn "$SRC" "$dest"
-  echo "✅ $dest"
+  for src in "$ALL"/*/; do
+    src="${src%/}"; dest="$dir/$(basename "$src")"
+    if [ -e "$dest" ] && [ ! -L "$dest" ]; then
+      echo "✗ $dest 已存在且不是链接，请先移走 / exists and is not a symlink; move it away first"; exit 1
+    fi
+    if [ -L "$dest" ] && [ "$(readlink "$dest")" != "$src" ]; then
+      echo "原来的链接指向 / was linked to: $(readlink "$dest")"
+    fi
+    ln -sfn "$src" "$dest"
+    echo "✅ $dest"
+  done
   done_="$done_   $how"$'\n'
 done
 echo "安装完成，这样打开 / Installed. Open it with:"

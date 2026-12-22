@@ -54,6 +54,18 @@ git clone https://github.com/T0nyN1/crab-company.git
 
 The installer detects which AIs are on your computer and installs for each of them. You can also name one, such as `./crab-company/install.sh codex`. On first use the company guides you through registering your existing projects, which then appear on the board.
 
+Besides `/crab-company`, the common flows have commands of their own (in Codex, type `$` instead of `/`):
+
+| Command | What it does |
+|---|---|
+| `/crab-today` | Shows what needs your attention today |
+| `/crab-new` | Starts a new project |
+| `/crab-tell` | Hands a request to a project group |
+| `/crab-close` | Wraps up a project: archive it, give it up or take it out of the company |
+| `/crab-shift` | Runs one round of automatic work now |
+
+After updating the code, run the installer again to get any new commands.
+
 **Try it without installing.** This command opens a fictional sample company. You can change anything, and the data is removed when you close it:
 
 ```bash
@@ -157,6 +169,7 @@ Most of these are rules written for the AI and depend on the AI following them. 
 Levels represent responsibilities, not permanently open chats. Departments start when needed, and staff are subagents that end with their task, so idle roles use no quota. Permissions, decision ownership and the number of parallel tasks are computed by `co.py` rather than left to the AI's memory. The project uses only the Python standard library.
 
 ```
+skill/crab-today, crab-new, crab-tell, crab-close, crab-shift    direct commands, built from the rules below
 skill/crab-company/
 ├── SKILL.md            entry point: reads the ledger, prints the manual in your language
 ├── references/         rules for each role, one set each in en/ and zh/

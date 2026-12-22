@@ -8,6 +8,8 @@
 
 ## 2. 要做什么，先读哪份
 
+用户写的参数正好是一个流程的，先跑 `co.py flow today|new|tell|close|shift`（今天、立项、交办、收尾、值班），照打印的办。用户也可以直接打 `/crab-today`、`/crab-new`、`/crab-tell`、`/crab-close`、`/crab-shift` 进去，内容是同一份。
+
 | 情况 | 先读 |
 |---|---|
 | 用户问进度、问今天要处理什么 | 本页第 4 节 |
@@ -71,7 +73,7 @@
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` | 上报，脚本算出归谁定 |
 | `issue <编号> --as --decision` | 处理上报 |
 | `project add\|check\|approve\|set` | 立项全程，见 intake.md |
-| `project dissolve\|close\|restore` | 停工、收尾（归档、放弃、移出公司）、恢复，见 intake.md 第 4 节 |
+| `project dissolve\|close\|restore` | 停工、收尾（归档、放弃、移出公司）、恢复，**只由部门的领导跑**；`close` 加 `--look` 只看不动。见 intake.md 第 4 节 |
 | `project tell <编号> --as <上级> --text` | 上级交办：只说要什么结果。负责人用同一条加 `--done <交办编号>` 回一声 |
 | `project brief <编号> [--task T001]` | 负责人上岗先看这个：交办、手上的活、组里的人、这一轮怎么走完 |
 | `project set <编号> --as --icon --cover` | 换看板上的图标、封面，见 intake.md |
