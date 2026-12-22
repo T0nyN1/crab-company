@@ -1346,9 +1346,9 @@ def end_options(p):
     return [("pack", _("归档：源码打包留着，原文件夹{}移到废纸篓", w)), ("drop", _("放弃：文件夹{}移到废纸篓，从看板上撤掉", w)), *out]
 
 
-def end(s, p, how, extra=()):
+def end(s, p, how, extra=(), skip=()):
     """用户定了怎么收尾：撤掉项目组，待办和对话一起了结。文件夹由 tidy 收拾。"""
-    p["end"], p["extra"] = how, list(extra)
+    p["end"], p["extra"], p["skip"] = how, list(extra or []), list(skip or [])
     for i in p.get("team") or subtree(s, p["id"]):
         n = s["org"][i]
         n["status"] = "left"
@@ -1399,7 +1399,7 @@ def tidy(pid):
             if how == "pack":
                 f = Path(p["pack"]["file"]) if p.get("pack") else ROOT / "archive" / f"{pid}-{now():%Y-%m-%d}.zip"
                 head = [p["name"], _("原来在：{}", d), _("归档时间：{}", ts()), _("结束的理由：{}", (p.get("archived") or {}).get("reason", "")), _("目标：{}", p["goal"])]
-                box = {**wrapup.pack(d, f, head, p.get("extra", [])), "t": ts()}
+                box = {**wrapup.pack(d, f, head, p.get("extra", []), p.get("skip", [])), "t": ts()}
                 with edit() as s:
                     s["projects"][pid]["pack"] = box
                 got = _("打包好了：{}（{}，{} 个文件）。", f, wrapup.human(box["size"]), box["n"])
@@ -1463,7 +1463,7 @@ def cmd_dissolve(a):
         log(s, a.as_, _("解散「{}」：{}", p['name'], a.reason), True)
         if a.quote:
             p["said_end"] = a.quote
-            end(s, p, a.how, a.keep_file or [])
+            end(s, p, a.how, a.keep_file, a.skip_file)
         else:
             k = make_ask(s, "choice", _("「{}」解散了：{}", p['name'], a.reason), a.source or p["dir"], "later", project=a.id, dissolve=True,
                          options=[x for _k, x in o], ends=[x for x, _t in o], best=dict(o).get(a.how, ""))
@@ -1487,7 +1487,7 @@ def cmd_project_close(a):
             raise Stop(2, _("已经收完了"))
         if a.how:
             p["said_end"] = a.quote
-            end(s, p, a.how, a.keep_file or [])
+            end(s, p, a.how, a.keep_file, a.skip_file)
         elif not p.get("end"):
             raise Stop(3, _("还没定怎么收尾，先问用户：归档、放弃，还是移出公司") + "\n" + "\n".join(f"  --how {k}  {x}" for k, x in end_options(p) if k != "stay"))
     print(tidy(a.id) or _("办好了"))
@@ -1513,7 +1513,7 @@ def cmd_project_restore(a):
             raise Stop(2, _("没解开：{}", e))
     with edit() as s:
         p = s["projects"][a.id]
-        for k in ("end", "extra", "gone", "said_end", "stuck"):
+        for k in ("end", "extra", "skip", "gone", "said_end", "stuck"):
             p.pop(k, None)
         p["dir"] = str(to) if to else p["dir"]
         revive(s, p)
@@ -3244,7 +3244,7 @@ def build():
     x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)
     x = c("move", cmd_project_move, pr); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--to", required=True, help=_("换到哪个部门"))
     ends = lambda x: (x.add_argument("--how", choices=ENDS[:3], help=_("pack 归档、drop 放弃、keep 移出公司")), x.add_argument("--quote", help=_("用户的原话")),
-                      x.add_argument("--keep-file", action="append", help=_("归档时也要带上的大文件，写相对路径")))
+                      x.add_argument("--keep-file", action="append", help=_("归档时也要带上的大文件，写相对路径")), x.add_argument("--skip-file", action="append", help=_("归档时不带的文件或文件夹，写相对路径")))
     x = c("dissolve", cmd_dissolve, pr); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True); x.add_argument("--source"); ends(x)
     x = c("close", cmd_project_close, pr); x.add_argument("id"); as_(x); ends(x)
     x = c("restore", cmd_project_restore, pr); x.add_argument("id"); as_(x); x.add_argument("--quote", required=True); x.add_argument("--dir")

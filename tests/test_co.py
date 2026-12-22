@@ -302,6 +302,14 @@ class WrapUp(Base):
             self.assertTrue("树 1/out/成片.mp4" in z.namelist() and not [x for x in z.namelist() if ".git/" in x]); self.assertIn("第一版", z.read("归档说明.txt").decode())
         self.assertNotIn("还没收拾完", self.run_("context"))
 
+    def test_pack_without_git_can_leave_things_out(self):
+        shutil.rmtree(self.dir / ".git"); (self.dir / "outer").mkdir(); (self.dir / "outer/b.txt").write_text("b")
+        self.close("pack", "--skip-file", "没有", code=2); self.assertTrue(self.dir.exists())
+        self.run_("project", "close", "p1", "--as", "game", "--how", "pack", "--quote", "成片不要", "--skip-file", "out/", "--skip-file", "说明.md")
+        with zipfile.ZipFile(self.p1()["pack"]["file"]) as z:
+            self.assertEqual({x.split("/", 1)[-1] for x in z.namelist()}, {"src/a.js", "outer/b.txt", "run.sh", "link", ".gitignore", "归档说明.txt"})                 # 名字开头一样的不会跟着漏掉
+            self.assertIn("out", z.read("归档说明.txt").decode())
+
     def test_drop_leaves_nothing_on_the_board(self):
         self.chat(); self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "不要了", "--how", "drop"); k = co.load()["asks"]["A001"]
         self.assertEqual((k["ends"], k["best"]), (["pack", "drop", "keep", "stay"], k["options"][1])); self.assertIn("树 1", k["options"][1]); self.assertTrue(self.dir.exists())

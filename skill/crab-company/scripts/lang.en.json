@@ -1105,7 +1105,6 @@
  "里面没有能打包的文件": "there is nothing to pack in it",
  "磁盘空间不够": "not enough disk space",
  "解压出来就是原来的文件夹 {}。": "Unzip this to get the original folder {} back.",
- "没有带上的（太大的产物、装得回来的依赖），一共 {}：": "Left out (big build results, dependencies that can be reinstalled), {} in total:",
  "提交历史太大没带，只留清单：": "The commit history was too big to include, here is the list:",
  "归档说明.txt": "ARCHIVE.txt",
  "打出来的包不完整": "the pack came out incomplete",
@@ -1121,5 +1120,7 @@
  "{}：登录着的那个对话没了。先看一眼自己这边登录着没有，再 login ok 或 login need": "{}: the chat that was signed in is gone. Look whether you are signed in on your side, then run login ok or login need",
  "{} 登录在的对话没了：{}": "The chat signed in to {} is gone: {}",
  "原来的对话没了，换到别处登录": "The chat it was in is gone, signing in elsewhere",
- "登录着的那个对话已经删了，由这里接手。先用 get_session 查过才能写": "the chat that was signed in has been deleted and this one takes over. Only after checking with get_session"
+ "登录着的那个对话已经删了，由这里接手。先用 get_session 查过才能写": "the chat that was signed in has been deleted and this one takes over. Only after checking with get_session",
+ "没有带上的（太大的产物、装得回来的依赖、点名不带的），一共 {}：": "Left out (big build results, dependencies that can be reinstalled, things named to be left out), {} in total:",
+ "归档时不带的文件或文件夹，写相对路径": "a file or folder to leave out of the pack, as a relative path"
 }

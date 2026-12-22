@@ -66,13 +66,14 @@ def unsafe(d, keep):
     return ""
 
 
-def files(d, extra=()):
+def files(d, extra=(), skip=()):
     """分成要带的和不带的：([(相对路径, 大小, 改动时间)], [(相对路径, 大小)])。
-    git 管着的全带；没管着的也带，只有太大的忽略文件、装得回来的依赖和太大的提交历史不带。"""
+    git 管着的全带；没管着的也带，只有太大的忽略文件、装得回来的依赖和太大的提交历史不带。extra 点名要带，skip 点名不带。"""
     flat = lambda x: unicodedata.normalize("NFC", x)
     names = lambda *a: {flat(x) for x in (git(d, "ls-files", "-z", *a) or "").split("\0") if x}
     ours, off, take, left = names(), names("-o", "-i", "--exclude-standard"), [], []
-    want = lambda rel: any(rel == x or rel.startswith(x + "/") for x in extra)
+    among = lambda rel, xs: any(rel == x or rel.startswith(x + "/") for x in xs)
+    want, drop = lambda rel: among(rel, extra), lambda rel: among(rel, skip)
     fail = lambda e: (_ for _ in ()).throw(e)  # 读不了的文件夹不能当它是空的
     for root, dirs, fs in os.walk(d, onerror=fail):
         at = lambda x: os.path.relpath(os.path.join(root, x), d)
@@ -81,6 +82,9 @@ def files(d, extra=()):
             if os.path.islink(full):
                 dirs.remove(x)
                 fs.append(x)
+            elif drop(rel):
+                dirs.remove(x)
+                left.append((rel, weigh(full)))
             elif rel == ".git" and not want(rel) and (n := weigh(full)) > HIST or x in JUNK and not want(rel) and not any(o.startswith(flat(rel) + "/") for o in ours):
                 dirs.remove(x)
                 left.append((rel, n if rel == ".git" else weigh(full)))
@@ -88,19 +92,19 @@ def files(d, extra=()):
             rel, st = at(x), os.lstat(os.path.join(root, x))
             if x == ".DS_Store" or not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)):
                 continue
-            if st.st_size > BIG and flat(rel) in off and not want(rel):
+            if drop(rel) or st.st_size > BIG and flat(rel) in off and not want(rel):
                 left.append((rel, st.st_size))
             else:
                 take.append((rel, st.st_size, st.st_mtime_ns))
     return take, sorted(left, key=lambda x: -x[1])
 
 
-def pack(d, out, head, extra=()):
+def pack(d, out, head, extra=(), skip=()):
     """打成一个 zip，读一遍确认没坏、没漏才算数。返回登记用的几个数。"""
-    extra = [os.path.normpath(x) for x in extra]
-    if miss := [x for x in extra if os.path.isabs(x) or x.startswith("..") or not (d / x).exists()]:
+    extra, skip = [os.path.normpath(x) for x in extra], [os.path.normpath(x) for x in skip]
+    if miss := [x for x in extra + skip if os.path.isabs(x) or x.startswith("..") or not (d / x).exists()]:
         raise Bad(_("项目文件夹里没有：{}", _("、").join(miss)))
-    take, left = files(d, extra)
+    take, left = files(d, extra, skip)
     if not take:
         raise Bad(_("里面没有能打包的文件"))
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -108,7 +112,7 @@ def pack(d, out, head, extra=()):
         raise Bad(_("磁盘空间不够"))
     note = [*head, "", _("解压出来就是原来的文件夹 {}。", d.name)]
     if left:
-        note += ["", _("没有带上的（太大的产物、装得回来的依赖），一共 {}：", human(sum(n for _r, n in left)))] + [f"  {human(n):>9}  {r}" for r, n in left]
+        note += ["", _("没有带上的（太大的产物、装得回来的依赖、点名不带的），一共 {}：", human(sum(n for _r, n in left)))] + [f"  {human(n):>9}  {r}" for r, n in left]
     if any(r == ".git" for r, _n in left):
         note += ["", _("提交历史太大没带，只留清单："), (git(d, "log", "--all", "--format=%h %cs %s") or "").strip()]
     tmp = out.with_name(out.name + ".part")
