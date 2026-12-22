@@ -209,6 +209,7 @@ Code comments are in Chinese.
 - Usage can be looked up automatically in Claude (desktop app) and ChatGPT. For other AIs you provide it.
 - The board app needs macOS and the Xcode command line tools. Otherwise, use the browser.
 - Hiring another AI needs its command line tool, signed in once by you. Hiring ChatGPT is verified; hiring Claude and Gemini is not yet. Without the Gemini command line tool, either allow the AI to control the computer or paste the brief manually.
+- Handing a whole project group to another AI: with ChatGPT in charge, this has been verified end to end in the sample company, from receiving a request to doing the work and independent review. Claude and Gemini in charge are not yet verified. Gemini cannot be started in the background, so its chat has to stay open.
 - The "intel desk" collects leads from mail and Slack through Duet. Its rules are complete, but it has not been verified with a live connection.
 
 ## Development
