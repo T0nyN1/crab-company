@@ -1,18 +1,19 @@
 # -*- coding: utf-8 -*-
 """looks.py: 每个项目的图标和封面，看板用它们让人一眼认出是哪个项目。
 
-项目自己指定的优先（project set --icon / --cover）；没指定就在项目文件夹里找现成的；都没有，图标用名字里的字，封面用一块颜色。
+项目自己指定的优先（project set --icon / --cover）；没指定就在项目文件夹里找现成的；都没有，图标用名字的首字，封面用一块颜色。
+任何两个项目的图标都不一样：首字相同的颜色一定不同，图片相同的只有一个用图。
 原图不动。大图缩小后放在看板旁边的 img/ 里，原图没变就不重做。
 """
 import colorsys
 import contextlib
 import hashlib
+import itertools
 import json
 import re
 import shutil
 import subprocess
 import time
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -23,6 +24,7 @@ KINDS = (".png", ".jpg", ".jpeg", ".webp", ".svg")
 WHERE = ("", "release", "public", "assets", "static", "build", "docs", "docs/images")
 NAMES = {"icon": r"(?<![a-z])(icon|logo|favicon|图标)(?![a-z])", "cover": r"(?<![a-z])(cover|banner|poster|封面|头图)(?![a-z])"}
 SIZE = {"icon": (192, 60_000), "cover": (800, 160_000)}  # 缩到多大；原图不到这么多字节就直接用
+PAINTS = ("#2f6be4", "#c2480a", "#0a7d5f", "#cb2a7b", "#5b3fd6", "#8a6300", "#0b7da0", "#84102c", "#55770a", "#a033cc", "#1b3670", "#6b4530", "#566270")  # 首字图标的颜色，两两分得开，白字看得清
 COLOR = r"#[0-9a-fA-F]{6}"
 
 
@@ -106,13 +108,15 @@ def pictures(ps):
         old = json.loads((box / "src.json").read_text("utf-8"))
     except (OSError, ValueError):
         old = {}
-    man = {}
+    man, ps = {}, list(ps)
     for p in ps:
         out[p["id"]] = {"icon": None, "cover": None}
         if p.get("dir") and co.fenced(home(p)):  # 这时候不能碰那个文件夹，用上次做好的
-            got = {k: old.get(f"{p['id']}/{k}") for k in NAMES}
-            man.update({f"{p['id']}/{k}": v for k, v in got.items() if v})
-            out[p["id"]] = {k: "img/" + v if v else p.get(k) if p.get(k) and not Path(p[k]).suffix and p[k] != "none" else None for k, v in got.items()}
+            for k in NAMES:
+                if had := old.get(f"{p['id']}/{k}"):
+                    man[f"{p['id']}/{k}"] = had
+                elif p.get(k) and not Path(p[k]).suffix and p[k] != "none":
+                    out[p["id"]][k] = p[k]
             continue
         for k, v in pick(p).items():
             if not isinstance(v, Path):
@@ -120,49 +124,64 @@ def pictures(ps):
                 continue
             with contextlib.suppress(OSError):
                 st = v.stat()
-                name = hashlib.md5(f"{v}|{st.st_mtime_ns}|{st.st_size}|{SIZE[k]}".encode()).hexdigest()[:12]
-                had = old.get(f"{p['id']}/{k}", "")
-                if had.startswith(name) and (box / had).exists():
+                sig = f"{v}|{st.st_mtime_ns}|{st.st_size}|{SIZE[k][0]}"
+                had = old.get(f"{p['id']}/{k}")
+                if isinstance(had, list) and had[0] == sig and (box / had[1]).exists():
                     man[f"{p['id']}/{k}"] = had
                 else:
-                    jobs[p["id"], k] = (v, name)
+                    jobs[p["id"], k] = (v, sig)
     if jobs:
         box.mkdir(parents=True, exist_ok=True)
 
         def do(job):
-            (i, k), (src, name) = job
+            (i, k), (src, sig) = job
             with contextlib.suppress(OSError):
-                return f"{i}/{k}", shrink(src, box, name, k)
+                name = hashlib.md5(src.read_bytes() + k.encode()).hexdigest()[:12]  # 名字跟着内容走，同一张图名字就一样
+                return f"{i}/{k}", [sig, next((f.name for f in box.glob(name + ".*")), "") or shrink(src, box, name, k)]
         with ThreadPoolExecutor(6) as pool:
             man.update(x for x in pool.map(do, jobs.items()) if x)
     if man != old:
         co.put(box / "src.json", json.dumps(man, ensure_ascii=False, indent=1))
         for f in box.iterdir():  # 换下来的小图留一小时，开着的页面还在用
             with contextlib.suppress(OSError):
-                if f.name != "src.json" and f.name not in man.values() and time.time() - f.stat().st_mtime > 3600:
+                if f.name != "src.json" and f.name not in {x[1] for x in man.values()} and time.time() - f.stat().st_mtime > 3600:
                     f.unlink()
-    for key, f in man.items():
+    mine = {p["id"]: bool(p.get("icon")) for p in ps}
+    seen = set()
+    for key, (_sig, f) in sorted(man.items(), key=lambda x: not mine[x[0].rsplit("/", 1)[0]]):  # 自己指定的先挑
         i, k = key.rsplit("/", 1)
-        out[i][k] = "img/" + f
+        if k == "cover" or f not in seen:
+            out[i][k] = "img/" + f
+            seen.add(f)
     return out
 
 
-def marks(ps):
-    """没有图标的项目用哪个字：拼写文字取前两个词的首字母，中文取头一个和别的项目不一样的字。"""
-    out, names = {}, [p["name"] for p in ps]
-    for p in ps:
+def same_icon(p, others):
+    """别的项目里谁已经在用同一张图做图标。"""
+    f = pick(p)["icon"]
+    if isinstance(f, Path):
+        for q in others:
+            g = pick(q)["icon"]
+            if q["id"] != p["id"] and isinstance(g, Path) and g.stat().st_size == f.stat().st_size and g.read_bytes() == f.read_bytes():
+                return q
+
+
+def letters(ps, own):
+    """没有图标时用什么：{项目: (字, 颜色)}。中文用名字的首字，拼写文字用前两个词的首字母，own 是项目自己写明的字或表情。
+    颜色按登记的先后轮着拿，字一样的一定拿到不同的颜色，新加项目不会让别人的变样。"""
+    out, used = {}, set()
+    for i, p in enumerate(ps):
         n = p["name"]
         w = re.findall(r"[A-Za-z0-9]+", n) if re.match(r"[A-Za-z]", n) else []
-        same = [x for x in names if x != n and x[:1] == n[:1]]
-        c = next((c for i, c in enumerate(n) if c.isalnum() and c != "的" and all(x[i:i + 1] != c for x in same)), "")
-        out[p["id"]] = ((w[0] if len(w) == 1 and w[0].isupper() and len(w[0]) < 4 else "".join(x[0] for x in w[:2]).upper()) if w
-                        else c or next((c for c in n if c.isalnum()), n[:1]))
+        m = own.get(p["id"]) or ((w[0] if len(w) == 1 and w[0].isupper() and len(w[0]) < 4 else "".join(x[0] for x in w[:2]).upper()) if w else next((c for c in n if c.isalnum()), n[:1]))
+        every = ((m + str(k or ""), PAINTS[(i + j) % len(PAINTS)]) for k in itertools.chain([0], itertools.count(2)) for j in range(len(PAINTS)))
+        out[p["id"]] = next(x for x in every if x not in used)
+        used.add(out[p["id"]])
     return out
 
 
-def paint(color, seed=""):
-    """一块渐变色。seed 让同一个部门的项目颜色也有差别。"""
+def paint(color):
+    """一块渐变色。"""
     h, _l, s = colorsys.rgb_to_hls(*(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)))
-    h += (zlib.crc32(seed.encode()) % 7 - 3) * 12 / 360 if seed else 0
     c = lambda h, l: "#" + "".join(f"{round(x * 255):02x}" for x in colorsys.hls_to_rgb(h % 1, l, min(s, .72)))
     return f"linear-gradient(125deg,{c(h, .4)},{c(h + .08, .26)})"

@@ -77,7 +77,7 @@ body[data-at=p] .win{grid-template-columns:var(--rc) 304px minmax(0,1fr)}body:no
 .bagw{position:fixed;z-index:6;right:32px;bottom:26px;width:min(400px,calc(100vw - 36px));animation:in .22s ease-out}.bagw.none{display:none}body:has(.bagw:not(.none)) .main{padding-bottom:124px}
 td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px 24px}.set h2{font-size:16px;margin:0 0 16px}.set .note{margin:10px 0 0}.set .note~.sw{margin:16px 22px 0 0}.set .btns{margin-top:16px}
 .bag b{display:block;line-height:1.35}.bag small{font-size:12px;display:block;line-height:1.4;overflow-wrap:anywhere}.bag div{flex:1;min-width:0}.bag button,.bag a{font-weight:700;color:#fff;text-decoration:none;white-space:nowrap;padding:6px 2px}
-.tile{width:42px;height:42px;border-radius:12px;background:#fff;color:#4a1fd6;display:grid;place-items:center;flex:none}.tile svg{width:22px;height:22px}.ask .ico{width:44px;height:44px}.ask .ico:not(.im){background:#fff;color:var(--h)}
+.tile{width:42px;height:42px;border-radius:12px;background:#fff;color:#4a1fd6;display:grid;place-items:center;flex:none}.tile svg{width:22px;height:22px}.ask .ico{width:44px;height:44px}.ask .ico:not(.im){box-shadow:0 0 0 2px #fff}
 .main{background:var(--main);padding:28px max(32px,(100% - 1360px)/2) 32px;overflow-y:auto;min-width:0}
 .head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}
 .boss{position:relative;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:6px 14px 6px 6px;text-decoration:none;font-weight:600;box-shadow:var(--sh);white-space:nowrap}
@@ -89,7 +89,7 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .depts button{flex:1 0 84px;background:var(--card);border-radius:18px;padding:16px 4px 14px;text-align:center;box-shadow:var(--sh);transition:transform .15s}
 .depts button:hover{transform:translateY(-2px)}.depts b{display:block;margin-top:9px;font-weight:600;white-space:nowrap}.depts small{display:block;font-size:12px;color:var(--sub);white-space:nowrap}.depts strong{display:block;font-size:12.5px;margin-top:5px;font-weight:600}
 .ico{width:38px;height:38px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;background:var(--h);font-weight:700;flex:none;overflow:hidden}.ico svg{width:21px;height:21px}
-.pi{border-radius:27%;letter-spacing:-.3px}.pi img{display:block;width:100%;height:100%;object-fit:cover}.pi.im{background:none}.pi.em{background:var(--pill);font-size:1.5em}
+.pi{border-radius:27%;letter-spacing:-.3px}.pi img{display:block;width:100%;height:100%;object-fit:cover}.pi.im{background:none}.pi.em{background:color-mix(in srgb,var(--h) 34%,#fff);font-size:1.5em}
 .main{container-type:inline-size}
 .feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 @container (max-width:760px){.feat{grid-template-columns:repeat(2,minmax(0,1fr))}.feat>:first-child:nth-last-child(odd){grid-column:1/-1}}
@@ -255,22 +255,25 @@ def ico(dept, name=""):
     return f'<span class="ico" style="--h:{HUE.get(dept, "#5b5a68")}">{I.get(dept) or E(name[:1])}</span>'
 
 
-LOOK, MARK = {}, {}  # 每次画页面时填：各项目的图，没有图时用的字
+LOOK, MARK = {}, {}  # 每次画页面时填：各项目的图，没有图时用的 (字, 颜色)
 src = lambda x: E(quote(x))
 emoji = lambda i: "" if not i or any(c.isalnum() for c in i) else " em"  # 表情本身有颜色，放大、不调淡
 
 
 def pico(p):
-    """项目图标：自己的图，或者名字里的字配部门的颜色。圆的是部门，方的是项目。"""
-    i = LOOK.get(p["id"], {}).get("icon") or ""
-    return (f'<span class="ico pi im"><img src="{src(i)}" alt=""></span>' if i.startswith("img/")
-            else f'<span class="ico pi{emoji(i)}" style="--h:{HUE.get(p["dept"], "#5b5a68")}">{E(i or MARK.get(p["id"], p["name"][:1]))}</span>')
+    """项目图标：自己的图，或者名字的首字配这个项目的颜色。圆的是部门，方的是项目。图载不出来时，页面脚本会换成首字。"""
+    i, (m, c) = LOOK.get(p["id"], {}).get("icon") or "", MARK.get(p["id"]) or (p["name"][:1], "#5b5a68")
+    return (f'<span class="ico pi im" style="--h:{c}" data-m="{E(m)}"><img src="{src(i)}" alt=""></span>' if i.startswith("img/")
+            else f'<span class="ico pi{emoji(m)}" style="--h:{c}">{E(m)}</span>')
 
 
 def cover(p):
+    """封面：自己的图；没有就用放大虚化的图标；再没有是这个项目的颜色和首字。首字一直垫在下面，图载不出来就露出来。"""
     c, i = LOOK.get(p["id"], {}).get("cover") or "", LOOK.get(p["id"], {}).get("icon") or ""
-    pic = f'<img src="{src(c)}" alt="" loading="lazy">' if c.startswith("img/") else f'<img class="bl" src="{src(i)}" alt="">{pico(p)}' if i.startswith("img/") and not c else (f'<i class="{emoji(i)}">{E(i)}</i>' if i and not i.startswith("img/") else f'<i>{E(MARK.get(p["id"], ""))}</i>')
-    return f'<div class="cv" aria-hidden="true" style="background:{looks.paint(c, "") if c.startswith("#") else looks.paint(HUE.get(p["dept"], "#5b5a68"), p["id"])}">{pic}</div>'
+    m, h = MARK.get(p["id"]) or (p["name"][:1], "#5b5a68")
+    blur = i.startswith("img/") and not c
+    pic = f'<img src="{src(c)}" alt="" loading="lazy">' if c.startswith("img/") else f'<img class="bl" src="{src(i)}" alt="">{pico(p)}' if blur else ""
+    return f'<div class="cv" aria-hidden="true" style="background:{looks.paint(c if c.startswith("#") else h)}">{"" if blur else f"""<i class="{emoji(m).strip()}">{E(m)}</i>"""}{pic}</div>'
 
 
 def face(s, k):
@@ -633,6 +636,9 @@ const $=(q,r=document)=>r.querySelector(q),$$=(q,r=document)=>[...r.querySelecto
 const mem={get(k){try{return JSON.parse(sessionStorage.getItem('co.'+k))}catch(e){return null}},set(k,v){try{sessionStorage.setItem('co.'+k,JSON.stringify(v))}catch(e){}}};
 const press=(b,v)=>b.setAttribute('aria-pressed',!!v),on=b=>b.getAttribute('aria-pressed')==='true';
 root.classList.add('js');
+// 图载不出来：图标换成首字，封面露出垫在下面的颜色和字
+const lost=i=>{const b=i.parentNode;if(b?.classList.contains('pi')){b.classList.remove('im');b.textContent=b.dataset.m}else i.remove()};
+document.addEventListener('error',e=>{if(e.target.tagName==='IMG')lost(e.target)},true);$$('img').forEach(i=>{if(i.complete&&!i.naturalWidth)lost(i)});
 // APP 有值：开在看板 app 里，能直接提交、实时更新。没有值：双击打开的单个文件，只能复制
 const APP=$('meta[name=app]').content,RE=mem.get('re')||{},keepers={};mem.set('re',null);if(RE.on){root.classList.add('calm');setTimeout(()=>root.classList.remove('calm'),300)}
 const post=async(u,d)=>{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-Co':APP},body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw Error(j.msg);return j};
@@ -805,8 +811,8 @@ else setInterval(()=>{if(!busy()&&cur!=='people'&&cur!=='p')again()},120000);
 
 def render(s, y, ev, plan):
     LOOK.clear(), MARK.clear()
-    MARK.update(looks.marks(s["projects"].values()))
     LOOK.update(looks.pictures(s["projects"].values()))
+    MARK.update(looks.letters(s["projects"].values(), {i: x["icon"] for i, x in LOOK.items() if x["icon"] and not x["icon"].startswith("img/")}))
     for i, n in enumerate(x for x in depts(s) if x["id"] not in HUE):
         HUE[n["id"]] = MORE[i % len(MORE)]
     me = s["org"]["user"]["name"]

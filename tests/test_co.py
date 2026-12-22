@@ -1387,19 +1387,34 @@ class Looks(Base):
         big.write_bytes(self.pic("other.png", side=300).read_bytes()); b = looks.pictures(ps()); self.assertNotEqual(a, b); self.assertTrue(f.exists())      # 开着的页面还在用旧的
         os.utime(f, (1, 1)); big.write_bytes(b"x"); looks.pictures(ps()); self.assertFalse(f.exists()); self.assertEqual(len(list(box.glob("*.png"))), 2)
 
-    def test_letters_tell_similar_names_apart(self):
-        m = looks.marks([{"id": n, "name": n} for n in ("小猫认字", "小猫钓鱼", "Night Bus Map", "AI 画册", "Lantern", "「纸」船", "…")])
-        self.assertEqual(list(m.values()), ["认", "钓", "NB", "AI", "L", "纸", "…"])
+    def test_no_two_icons_look_the_same(self):
+        P = lambda *ns: [{"id": f"{i}", "name": n} for i, n in enumerate(ns)]
+        m = looks.letters(P("小猫认字", "小猫钓鱼", "Night Bus Map", "AI 画册", "Lantern", "「纸」船", "…"), {"4": "🏮"})
+        self.assertEqual([x for x, _ in m.values()], ["小", "小", "NB", "AI", "🏮", "纸", "…"]); self.assertEqual(len({c for _, c in m.values()}), 7)
+        many = P(*["小猫"] * 60, *["像素"] * 40); a = looks.letters(many, {}); self.assertEqual(len(set(a.values())), 100)                       # 颜色用完了就加数字，还是不重
+        self.assertEqual({k: a[k] for k in list(a)[:70]}, looks.letters(many[:70], {}))                                                     # 后来的不影响先来的
+
+    def test_one_picture_serves_one_project(self):
+        self.run_("project", "set", "p2", "--as", "p2", "--dir", self.dir); f = self.pic("icon.png"); ps = lambda: list(co.load()["projects"].values()); icons = lambda: [bool(v["icon"]) for v in looks.pictures(ps()).values()]
+        self.assertEqual(icons(), [True, False]); twin = self.dir / "art/twin.png"; twin.parent.mkdir(); shutil.copy(f, twin)
+        self.assertIn("已经在用", self.run_("project", "set", "p2", "--as", "p2", "--icon", twin, code=2)); self.assertFalse(co.load()["projects"]["p2"].get("icon"))
+        self.run_("project", "set", "p2", "--as", "p2", "--icon", self.pic("art/own.png")); self.assertEqual(icons(), [True, True])
+        with co.edit() as s:
+            s["projects"]["p2"]["icon"] = "art/twin.png"
+        self.assertEqual(icons(), [False, True])                                                                                          # 自己指定的优先
 
     def test_same_icon_everywhere(self):
         self.pic("icon.png"); self.pic("cover.png"); self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "t", "--source", "f", "--project", "p1")
         self.run_("ask", "add", "--as", "game", "--kind", "self", "--title", "t", "--source", "f"); self.run_("project", "set", "p2", "--as", "p2", "--icon", "<b")
         s = co.load(); h = board.render(s, {}, [], co.usage_plan(s)); url = looks.pictures(s["projects"].values())["p1"]
-        part = lambda a, b: h[h.index(f'id="v-{a}"'):h.index(f'id="v-{b}"')]; tag = f'<span class="ico pi im"><img src="{url["icon"]}" alt=""></span>'
+        part = lambda a, b: h[h.index(f'id="v-{a}"'):h.index(f'id="v-{b}"')]; tag = f'<img src="{url["icon"]}" alt=""></span>'
         for a, b in (("home", "asks"), ("asks", "projects"), ("projects", "people")):
             self.assertIn(tag, part(a, b), a)
         self.assertIn(f'src="{url["cover"]}"', part("projects", "people")); self.assertIn("&lt;b", h); self.assertNotIn("><b<", h); self.assertIn(board.I["game"], part("asks", "projects"))      # 部门提的，用部门的图标
         self.assertEqual(part("projects", "people").count('<div class="cv"'), 2)
+        p = {"id": "x", "name": "小猫"}; board.MARK["x"] = ("小", "#2f6be4")
+        for look, letters in (({"icon": "img/a.png", "cover": None}, 0), ({"icon": "img/a.png", "cover": "img/b.png"}, 1), ({"icon": None, "cover": None}, 1)):       # 只有图标时封面放图标，不再垫首字
+            board.LOOK["x"] = look; self.assertEqual(board.cover(p).count("<i "), letters, look)
 
 
 class Flow(Base):

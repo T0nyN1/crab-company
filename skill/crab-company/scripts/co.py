@@ -1258,6 +1258,8 @@ def cmd_project_set(a):
             if getattr(a, k) is not None:
                 import looks
                 p[k] = looks.check(p, k, getattr(a, k))
+                if k == "icon" and p[k] and (q := looks.same_icon(p, s["projects"].values())):
+                    raise Stop(2, _("「{}」已经在用这张图了，换一张，免得分不清", q["name"]))
                 ch.append(f"{k}={p[k] or 'auto'}")
         for k in ("weight", "budget"):
             v = getattr(a, k)

@@ -985,5 +985,6 @@
  "图片要 png、jpg、webp 或 svg": "The picture has to be a png, jpg, webp or svg",
  "看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图": "icon on the board: a picture, one or two characters, or an emoji. auto looks for one, none uses no picture",
  "看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图": "cover on the board: a picture, or a colour such as #2f6be4. auto looks for one, none uses no picture",
- "没有这张图": "No such picture"
+ "没有这张图": "No such picture",
+ "「{}」已经在用这张图了，换一张，免得分不清": "\"{}\" already uses this picture. Choose another one, so the two can be told apart"
 }
