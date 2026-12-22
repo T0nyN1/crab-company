@@ -2084,7 +2084,22 @@ class App(Base):
         self.assertTrue(self.do({k: f"{k} 选 2：要改｜字太小，\n看不清", "S-p1": "p1 v1「验收」：要改｜颜色：太暗"})[k]["ok"])
         s = co.load()
         self.assertEqual(s["tasks"][t]["state"], "todo"); self.assertIn("字太小， 看不清", self.run_("task", "brief", t))
-        self.assertTrue(s["inbox"][0]["text"].endswith("：要改｜颜色，太暗"))
+        said = {m["key"]: m["text"] for m in s["inbox"]}; self.assertTrue(said["S-p1"].endswith("：要改｜颜色，太暗")); self.assertTrue(said[k].endswith("答了：要改｜字太小， 看不清"), said)
+
+    def test_answers_on_the_board_reach_the_partner(self):
+        say = lambda q, *a: self.run_("ask", "answer", *a, "--quote", "看板上点的：" + q); told = lambda: [m["text"] for m in co.load()["inbox"] if m["state"] == "open"]
+        ask = next(iter(co.load()["asks"])); add = lambda title: self.run_("ask", "add", "--as", "p1", "--kind", "choice", "--title", title, "--source", "f", "--project", "p1", "--option", "甲", "--option", "乙").split()[0]
+        a, b, c = add("一"), add("二"), add("三")
+        say(f"{a}：全部同时开工", a); self.assertEqual(co.load()["asks"][a]["state"], "open"); self.assertEqual(told(), [f"{a}「一」：全部同时开工"])             # 旧版看板直接记成答完的那种，也不当成答完
+        say(f"{b} 选 2：乙", b, "--pick", 2); self.assertEqual(co.load()["asks"][b]["state"], "done"); self.assertIn(f"{b}「二」答了：乙", told())
+        out = self.run_("context"); line = lambda x: next(y for y in out.splitlines() if f"{x}「" in y and "，p1）" in y); self.assertIn("没点选项", line(a)); self.assertNotIn("没点选项", line(b))
+        self.run_("ask", "answer", c, "--pick", 1, "--quote", "甲吧"); self.assertEqual(len(told()), 2)                                                     # 当面答的，那个对话自己知道
+        self.run_("heard", next(m["id"] for m in co.load()["inbox"] if m["key"] == b), "--to", "p1"); self.assertIn("答了：乙", self.run_("project", "brief", "p1")); self.assertEqual(len(told()), 1)
+        d = self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "四", "--source", "f", "--project", "p1").split()[0]
+        say(f"{d}：办好了｜密码也换了", d); self.assertEqual(co.load()["asks"][d]["state"], "done"); self.assertIn(f"{d}「四」答了：办好了｜密码也换了", told())      # 点了办好了又补一句的，算办好了
+        with co.edit() as s:
+            s["asks"][ask].update(autorun=True, project="p1")
+        say(f"{ask} 选 1：甲", ask, "--pick", 1); self.assertEqual(len(told()), 2); self.assertTrue(co.load()["projects"]["p1"]["auto"])                      # 脚本自己办完的不啰嗦
 
     def test_written_answer_waits_for_the_partner(self):
         self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "登录", "--source", "f", "--project", "p1"); n = len(co.todo_list(co.load()))
@@ -2103,7 +2118,7 @@ class App(Base):
         self.assertTrue(all(x["ok"] for x in r.values()), r)
         s = co.load()
         self.assertEqual((s["asks"][ask]["answer"], s["config"]["cap"], s["config"]["autopilot"], s["projects"]["p1"]["auto"]), ("乙", 60, True, True))
-        self.assertEqual([(m["project"], m["state"]) for m in s["inbox"]], [("p1", "open")])
+        self.assertEqual([(m["key"], m["state"]) for m in s["inbox"]], [(ask, "open"), ("S-p1", "open")])
         self.assertNotEqual(v, self.req("v")[1])
         self.assertFalse(self.do({ask: f"{ask} 选 1：甲"})[ask]["ok"])
 

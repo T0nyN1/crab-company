@@ -2671,6 +2671,12 @@ def cmd_ask_answer(a):
         if not k or k["state"] != "open":
             raise Stop(2, _("没有这条，或者已经处理过"))
         opt = k["options"]
+        head = _("看板上点的：{}", "")
+        board, said = not session() and a.quote.startswith(head), re.sub(r"^A\d+(：|: )", "", a.quote[len(head):])
+        if board and a.pick is None and said.partition("｜")[0] != _("办好了"):  # 没点选项、只写了字：不当成答完。看板没重开、还是旧代码的也走这里
+            put_in(s, k["id"], k["project"], _("{}「{}」：{}", k["id"], k["title"][:40], said))
+            print(_("记下了"))
+            return
         if a.pick is not None and not 1 <= a.pick <= len(opt):
             raise Stop(2, _("选项是 1–{}", len(opt)))
         if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("opens")):
@@ -2717,6 +2723,8 @@ def cmd_ask_answer(a):
         if k.get("issue"):
             s["issues"][k["issue"]].update(state="closed", decision=a.quote, closed=ts())
         more = a.quote.partition("｜")[2]
+        if board and (more or not (any(k.get(x) for x in ("autorun", "opens", "login", "resource", "dissolve", "idea")) or k.get("accept") and a.pick == 1)):  # 在看板上答的没有对话知道，交给合伙人转；脚本已经办完的不用
+            put_in(s, k["id"], k["project"], _("{}「{}」答了：{}", k["id"], k["title"][:40], (opt[a.pick - 1] if a.pick else _("办好了")) + (f"｜{more}" if more else "")), False)
         log(s, "user", _("你答复了「{}」：{}", k['title'][:40], ans) + (_("（{}）", more) if more else ""), True)
     print(_("记下了：{}", ans))
     if how in ("pack", "drop"):
@@ -2771,6 +2779,16 @@ def cmd_lead(a):
     print(i)
 
 
+def put_in(s, key, pid, text, note=True):
+    """放进「用户在看板上说的」，等合伙人转。"""
+    for m in s["inbox"]:
+        if m["key"] == key and m["state"] == "open":
+            m["state"] = "dropped"  # 改主意了，以后一次为准
+    s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": key, "project": pid, "text": text, "t": ts(), "state": "open"}])[-200:]
+    if note:
+        log(s, "user", _("你说：{}", text), True)
+
+
 def cmd_say(a):
     """用户在看板 app 上说的、要转给别的对话的话。"""
     if session():
@@ -2784,11 +2802,7 @@ def cmd_say(a):
             pid, text = k["project"], _("{}「{}」：{}", k["id"], k["title"][:40], a.text)
         else:
             proj(s, pid)
-        for m in s["inbox"]:
-            if m["key"] == a.key and m["state"] == "open":
-                m["state"] = "dropped"  # 改主意了，以后一次为准
-        s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": a.key, "project": pid, "text": text, "t": ts(), "state": "open"}])[-200:]
-        log(s, "user", _("你说：{}", text), True)
+        put_in(s, a.key, pid, text)
     print(_("记下了"))
 
 
@@ -2809,7 +2823,7 @@ def cmd_heard(a):
 def heard_lines(s):
     op = [m for m in s["inbox"] if m["state"] == "open"]
     return [_("用户在看板上说的 {} 条。归某个项目的用 heard <编号> --to <项目> 交办，别的办了用 heard <编号> 销掉：", len(op))] + [
-        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if m["key"] in s["asks"] else "") for m in op] if op else []
+        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if s["asks"].get(m["key"], {}).get("state") == "open" else "") for m in op] if op else []
 
 
 # ---------- 用量 ----------

@@ -1251,5 +1251,6 @@
  "那个部门": "that department",
  "它自己没跑起来，看日志；模型用不了就 config {}_model 换一个": "it did not start; see the log, and if the model is not available switch it with config {}_model",
  "没查到 {} 的额度，它开不了工。看它的额度页，再 usage --ai {} --used <百分比> --resets <重置时间>": "could not look up {}'s quota, so it cannot start work. Check its quota page, then usage --ai {} --used <percent> --resets <reset time>",
- "「{}」的对话正用着，它跑下一条公司的命令就会看到，不去打断": "the chat for \"{}\" is in use; it will see this the next time it runs a company command, so it is not interrupted"
+ "「{}」的对话正用着，它跑下一条公司的命令就会看到，不去打断": "the chat for \"{}\" is in use; it will see this the next time it runs a company command, so it is not interrupted",
+ "{}「{}」答了：{}": "{0} “{1}” answered: {2}"
 }
