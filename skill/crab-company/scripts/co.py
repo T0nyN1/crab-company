@@ -1725,16 +1725,16 @@ def cmd_project_brief(a):
 """, p["name"], a.id, node(s, p["dept"])["name"], P_STATES[p["state"]], SIZES[p["size"]], p["goal"], p["check"].get("stop") or _("立项时没写，照目标判断"), p["dir"] or _("没写"),
             "\n".join(_("- {}（{}，{}）{}", x["id"], _("用户") if x["from"] == "user" else node(s, x["from"])["name"], x["t"], x["text"]) for x in told(p)) or none,
             "\n".join(rows) or none, "\n".join(crew) or none, "\n".join(asks) or none, lore(s, {"owner": a.id}, "own"), skill_lines(s, a.id) or _("要用的 skill：没有")))
-    print(_("""这一轮在项目组里走完。项目的事你说了算，也全由你这边办：上级不拆活、不测试、不验收，别把这些交回去。下面写的 `co.py` 都是 `{4}`。
-0. 先读项目文件夹里的 AGENTS.md、CLAUDE.md（有的话），项目自己的规矩优先。发布、发消息、永久删除、下载安装，还有付款、登录、填个人信息，都不做，用第 4 步挂给用户。
+    print(_("""从现在到你最后回话算一轮，在项目组里走完。项目组就是你和你派的人，只有你一个也算。项目的事你说了算，也全由你这边办：上级不拆活、不测试、不验收，别把这些交回去。下面写的 `co.py` 都是 `{4}`。
+0. 先读项目文件夹里的 AGENTS.md、CLAUDE.md（有的话），项目自己的规矩优先。对外发布、替用户给别人发消息、永久删除、下载安装，还有付款、登录、填个人信息，都不做，用第 4 步挂给用户。
 1. 有交办的先拆成任务：`{0} task add --as {1} --project {1} --title … --brief … --done-when … --path …`，再回一声 `{0} project tell {1} --as {1} --done <编号> --text "登记了哪几件，或者为什么不做"`。
 2. 写着「这一轮做」的：`{0} task start <编号>{2}`，派子代理去做，让它自己跑 `{0} task brief <编号>`；回来后 `{0} task submit <编号> --summary … --source … --tokens <用量>`。能同时做的一起派。小活可以自己做。
-3. 验收：别人做的你来验；你自己做的，派另一个子代理当审查员来验。照「做成什么样算完」真的跑一遍、看一遍，再 `{0} task review <编号> --as <验的人> accept --evidence …`，没过就 `reject --reason …`。
+3. 验收：谁做的谁不验。组员做的由你验；你自己做的由审查员验，再派一个没参与的子代理来当。照「做成什么样算完」真的跑一遍、看一遍，再 `{0} task review <编号> --as <验的人> accept --evidence …`，没过就 `reject --reason …`。
    {3}
-4. 要用户定的 `{0} ask add --as {1} --project {1} …`；项目该不该停、要加预算、要跨项目的 `{0} route --from {1} --scope project --text … --source …`。
+4. 要用户定的 `{0} ask add --as {1} --project {1} …`；觉得项目该停了（到了停止条件，或者目标达不到）、要加预算、要跨项目的，你只上报，由上级定：`{0} route --from {1} --scope project --text … --source …`。
 5. 进度变了就 `{0} project set {1} --as {1} --note "现在到哪"`，看板上显示的就是这句。以后还用得上的 `{0} memory add --as {1} …`。
 6. 最后只回四行：做完了什么、停在哪、在等用户什么、要上级定什么。代码、测试过程和细节不往上带，写明来源就行。
-子代理不能再派子代理的，自己依次做，验收那一步请上面替你叫一个人：把「照 `{0} task brief <编号>` 验收，结果写回账本」原样交给它。""",
+你派不了子代理的话，活自己依次做，做完的先停在待验收，最后回话时多加一行请派你来的人代为叫一个审查员，写明要做什么：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。上面只负责叫人，验收还是审查员做。""",
             "co.py", a.id, " --manual" if manual else "", _("组里还没有别人：先{}", hire_checker(a.id)) if not crew else _("能验的人：{}", _("、").join([a.id] + [x["id"] for x in s["org"].values() if x["id"] != a.id and x["status"] != "left" and under(s, x["id"], a.id)])), co))
 
 
