@@ -248,6 +248,12 @@ def todo_list(s):
     return sorted(((*urgent(s, k), k) for k in op), key=lambda x: (-x[0], x[2]["t"], x[2]["id"]))
 
 
+def said(s, p, d):
+    """用户在看板 app 上对项目现在这一步说过的话（最近一次）。"""
+    hit = lambda m: d.get("ver", "") in m["text"] and f"{d.get('next', '')}" in m["text"]
+    return next((m for m in reversed(s["inbox"]) if m["project"] == p["id"] and m["state"] != "dropped" and (hit(m) if m["key"][0] == "S" else m["key"][0] == "L" and not d.get("flow"))), None)
+
+
 def cmd_today(a):
     """每日推荐：只按紧急程度排，告知类的不占位置。"""
     s = load()
@@ -264,7 +270,7 @@ def cmd_today(a):
         print(_("没有等你处理的事"))
     y = load_sync()
     held = [_("{}「{}」", p['name'], y[p['src']].get('next') or _("下一步")) for p in s["projects"].values()
-            if y.get(p["src"], {}).get("next_s") == "wait" and p["state"] not in ("done", "paused", "archived")]
+            if y.get(p["src"], {}).get("next_s") == "wait" and p["state"] not in ("done", "paused", "archived") and not said(s, p, y[p["src"]])]
     if held:
         print(_("另外 {} 个项目停在等你确认：", len(held)) + _("、").join(held) + _("。去看板的项目页点"))
 
@@ -1248,6 +1254,11 @@ def cmd_project_set(a):
                             t["state"] = "dropped"
                 p[k] = v
                 ch.append(f"{k}={v}")
+        for k in ("icon", "cover"):
+            if getattr(a, k) is not None:
+                import looks
+                p[k] = looks.check(p, k, getattr(a, k))
+                ch.append(f"{k}={p[k] or 'auto'}")
         for k in ("weight", "budget"):
             v = getattr(a, k)
             if v is not None:
@@ -2804,6 +2815,7 @@ def build():
     x.add_argument("--size", choices=SIZES); x.add_argument("--judge", choices=["machine", "reviewer", "user"]); x.add_argument("--state", choices=P_STATES)
     for f in ("note", "goal", "dir", "src", "reason", "quote"):
         x.add_argument("--" + f)
+    x.add_argument("--icon", help=_("看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图")); x.add_argument("--cover", help=_("看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图"))
     g = x.add_mutually_exclusive_group(); g.add_argument("--private", action="store_true", help=_("内容不许给外部 AI")); g.add_argument("--share", action="store_true", help=_("可以给，要 --quote"))
     x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)
     x = c("move", cmd_project_move, pr); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--to", required=True, help=_("换到哪个部门"))

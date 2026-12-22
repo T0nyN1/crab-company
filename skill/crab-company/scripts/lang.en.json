@@ -978,5 +978,12 @@
  "答好后一起复制给合伙人": "Then copy them all to the partner",
  "答好后点提交": "Then submit",
  "：": ": ",
- "你答复过的": "Already answered"
+ "你答复过的": "Already answered",
+ "找不到这张图：{}": "Cannot find this picture: {}",
+ "。封面也可以写颜色，像 #2f6be4": ". A cover can also be a colour, such as #2f6be4",
+ "。图标也可以写一两个字，或一个表情": ". An icon can also be one or two characters, or an emoji",
+ "图片要 png、jpg、webp 或 svg": "The picture has to be a png, jpg, webp or svg",
+ "看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图": "icon on the board: a picture, one or two characters, or an emoji. auto looks for one, none uses no picture",
+ "看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图": "cover on the board: a picture, or a colour such as #2f6be4. auto looks for one, none uses no picture",
+ "没有这张图": "No such picture"
 }

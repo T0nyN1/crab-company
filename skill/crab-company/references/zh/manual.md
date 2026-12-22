@@ -69,6 +69,7 @@
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` | 上报，脚本算出归谁定 |
 | `issue <编号> --as --decision` | 处理上报 |
 | `project add\|check\|approve\|set\|dissolve` | 立项全程，见 intake.md |
+| `project set <编号> --as --icon --cover` | 换看板上的图标、封面，见 intake.md |
 | `project move <编号…> --as <共同的上级> --to <部门>` | 给项目换部门，能一次写几个。团队、对话、任务都跟着走，部门的 skill 换成新部门的 |
 | `skill find\|list\|use\|stop\|swap\|on\|off` | 给公司、部门、项目挂 skill，见 skills.md |
 | `task add\|brief\|start\|submit\|review\|drop\|move` `next` | 派活到验收；现在该派哪几件，见 autopilot.md。用户当面派的，`start` 加 `--manual` |

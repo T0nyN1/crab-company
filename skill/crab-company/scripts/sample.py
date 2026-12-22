@@ -8,6 +8,7 @@ import datetime as dt
 import io
 import json
 import os
+from pathlib import Path
 
 import co
 from lang import _
@@ -27,6 +28,8 @@ PROJECTS = [  # 部门, 编号, 名字, 目标, 状态, 规模, 权重, 自动�
 SKILLS = {"game-studio": "做游戏的一整套：原型、打包、上架、收反馈", "web-testing": "改完页面用真浏览器从头点一遍", "brand-voice": "对外的文字用同一种口气",
           "recipe-video": "做菜视频的分镜和剪辑", "spreadsheet": "读写表格、画图"}
 DEPT = {p[1]: p[0] for p in PROJECTS}
+PICS = Path(__file__).with_name("pics")  # 几个项目配了图标和封面，剩下的看默认的样子；读书笔记和口袋农场用表情和颜色
+LOOKS = {"blog": ("📚", "#8a4fd0"), "farm": ("🌱", "#3f8f4a")}
 
 
 def do(*a):
@@ -64,6 +67,8 @@ def build(real, day, at, code):
     for dept, i, name, goal, state, size, weight, auto in (p[:8] for p in PROJECTS):
         do("project", "add", "--as", dept, "--id", i, "--name", _(name), "--goal", _(goal), "--state", state, *(["--private"] if dept == "life" else []))
         do("project", "set", i, "--as", dept, "--size", size, "--weight", weight)
+        if look := LOOKS.get(i) or [f for f in (PICS / f"{i}-icon.svg", PICS / f"{i}-cover.svg") if f.exists()]:
+            do("project", "set", i, "--as", dept, "--icon", look[0], "--cover", look[1])
         if auto:
             do("project", "set", i, "--as", dept, "--auto", "on", "--quote", _("示例"))
     do("skill", "use", "brand-voice", "--as", "partner")

@@ -7,12 +7,14 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import urllib.error
 import urllib.request
+import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -23,6 +25,7 @@ import ai  # noqa: E402
 import board  # noqa: E402
 import co  # noqa: E402
 import lang  # noqa: E402
+import looks  # noqa: E402
 import sample  # noqa: E402
 from sources import mishu  # noqa: E402
 
@@ -836,7 +839,7 @@ class Lang(Base):
     def test_every_sentence_has_english(self):
         """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
         seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
-        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "sources/mishu.py"):
+        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "looks.py", "sources/mishu.py"):
             t = ast.parse((SCRIPTS / f).read_text("utf-8"))
             for n in ast.walk(t):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):
@@ -1298,7 +1301,7 @@ class Board(Base):
         old = self.ask("local_b", "p2")
         with co.edit() as s:
             s["asks"][old].pop("by"); s["asks"][old].pop("chat"); s["asks"][old]["project"] = "p2"                    # 以前挂的，没记过是哪个对话
-        self.assertEqual(self.goes(old), ""); self.run_("bind", "--id", "partner", "--session", "local_boss"); self.assertEqual(self.goes(old), chat + "local_boss")      # 往上找最近的
+        self.assertEqual(self.goes(old), "#p/p2"); self.assertEqual(board.go_do(co.load(), co.load()["asks"][old], "p2"), ""); self.run_("bind", "--id", "partner", "--session", "local_boss"); self.assertEqual(self.goes(old), chat + "local_boss")      # 往上找最近的
         self.as_session("local_new"); self.run_("ask", "set", a, "--as", "p1", "--link", "here", "--urgency", "later"); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]
         self.assertEqual((co.load()["asks"][a]["link"], co.load()["asks"][a]["urgency"]), (chat + "local_new", "later"))
         for bad in ((a,), (a, "--link", "here"), (a, "--due", "明天"), ("A999", "--urgency", "now")):
@@ -1335,6 +1338,70 @@ class Board(Base):
         self.assertNotIn("p1", board.org_data(co.load(), {k: {"g": "off"} for k in co.load()["projects"]}))
 
 
+class Looks(Base):
+    """项目的图标和封面。"""
+    def setUp(self):
+        super().setUp(); self.firm(p1=1, p2=1); self.dir = Path(self.tmp.name, "proj")
+        self.run_("project", "set", "p1", "--as", "p1", "--dir", self.dir)
+
+    def pic(self, name, age=0, side=2):
+        """一张真的 PNG，内容随机，压不小。"""
+        f = self.dir / name; f.parent.mkdir(parents=True, exist_ok=True)
+        part = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+        f.write_bytes(b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">2I5B", side, side, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(b"".join(b"\0" + os.urandom(side * 3) for _ in range(side)))) + part(b"IEND", b""))
+        os.utime(f, (1e9 - age, 1e9 - age)); return f
+
+    def got(self, p="p1"):
+        f = looks.pick(co.load()["projects"][p]); return tuple(str(v.relative_to(self.dir)) if isinstance(v, Path) else v for v in (f["icon"], f["cover"]))
+
+    def set(self, *a, code=0, who="p1"):
+        return self.run_("project", "set", "p1", "--as", who, *a, code=code)
+
+    def test_finds_what_the_project_already_has(self):
+        self.assertEqual(self.got(), (None, None))                                              # 文件夹还没建
+        self.pic("public/favicon.png"); self.pic("shot.png"); self.pic("release/icons.png"); self.assertEqual(self.got(), ("public/favicon.png", None))
+        self.pic("logo.png", 5); self.assertEqual(self.got()[0], "logo.png"); self.pic("release/toy-icon.png", 9); self.pic("release/toy-icon-v2.png", 7); self.assertEqual(self.got()[0], "release/toy-icon-v2.png")      # icon 好过 logo，新的好过旧的
+        self.pic("release/video-cover-16x9.png"); self.assertEqual(self.got()[1], "release/video-cover-16x9.png")
+        self.pic("release/song-cover-16x9.png", 3); self.assertEqual(self.got()[1], "release/song-cover-16x9.png"); self.pic("release/toy-cover.png", 8); self.assertEqual(self.got()[1], "release/toy-cover.png")      # 和图标是一套的最优先
+
+    def test_project_can_choose_its_own(self):
+        self.pic("icon.png"); self.pic("cover.png"); mine = self.pic("art/me.png")
+        self.set("--icon", mine, "--cover", "art/me.png"); p = co.load()["projects"]["p1"]; self.assertEqual((p["icon"], p["cover"]), ("art/me.png",) * 2); self.assertEqual(self.got(), ("art/me.png",) * 2)
+        mine.unlink(); self.assertEqual(self.got(), ("icon.png", "cover.png"))                 # 图没了就回去自己找
+        self.set("--icon", "🐱", "--cover", "#2F6be4"); self.assertEqual(self.got(), ("🐱", "#2F6be4")); self.set("--icon", "none", "--cover", "none"); self.assertEqual(self.got(), (None, None))
+        self.set("--icon", "auto", "--cover", "auto"); self.assertEqual(self.got(), ("icon.png", "cover.png"))
+        (self.dir / "a.txt").write_text("x")
+        for bad in (("--icon", "没有.png"), ("--cover", "没有"), ("--cover", "red"), ("--icon", "a.txt"), ("--icon", "三个字")):
+            self.set(*bad, code=2)
+        self.set("--icon", "🐶", code=4, who="p2")
+
+    def test_board_keeps_small_copies(self):
+        big = self.pic("icon.png", side=300); ps = lambda: list(co.load()["projects"].values()); box = co.BOARD.parent / "img"
+        a = looks.pictures(ps()); f = co.BOARD.parent / a["p1"]["icon"]; self.assertRegex(a["p1"]["icon"], r"^img/[0-9a-f]{12}\.png$"); self.assertEqual(a["p2"], {"icon": None, "cover": None})
+        if any(map(shutil.which, ("sips", "magick", "convert"))):
+            self.assertLess(f.stat().st_size, big.stat().st_size)
+        with mock.patch.object(looks, "shrink", side_effect=AssertionError("没变就不该重做")):
+            self.assertEqual(looks.pictures(ps()), a)
+        with mock.patch.object(co, "fenced", return_value=True), mock.patch.object(looks, "find", side_effect=AssertionError("不该碰那个文件夹")):
+            self.assertEqual(looks.pictures(ps()), a)
+        big.write_bytes(self.pic("other.png", side=300).read_bytes()); b = looks.pictures(ps()); self.assertNotEqual(a, b); self.assertTrue(f.exists())      # 开着的页面还在用旧的
+        os.utime(f, (1, 1)); big.write_bytes(b"x"); looks.pictures(ps()); self.assertFalse(f.exists()); self.assertEqual(len(list(box.glob("*.png"))), 2)
+
+    def test_letters_tell_similar_names_apart(self):
+        m = looks.marks([{"id": n, "name": n} for n in ("小猫认字", "小猫钓鱼", "Night Bus Map", "AI 画册", "Lantern", "「纸」船", "…")])
+        self.assertEqual(list(m.values()), ["认", "钓", "NB", "AI", "L", "纸", "…"])
+
+    def test_same_icon_everywhere(self):
+        self.pic("icon.png"); self.pic("cover.png"); self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "t", "--source", "f", "--project", "p1")
+        self.run_("ask", "add", "--as", "game", "--kind", "self", "--title", "t", "--source", "f"); self.run_("project", "set", "p2", "--as", "p2", "--icon", "<b")
+        s = co.load(); h = board.render(s, {}, [], co.usage_plan(s)); url = looks.pictures(s["projects"].values())["p1"]
+        part = lambda a, b: h[h.index(f'id="v-{a}"'):h.index(f'id="v-{b}"')]; tag = f'<span class="ico pi im"><img src="{url["icon"]}" alt=""></span>'
+        for a, b in (("home", "asks"), ("asks", "projects"), ("projects", "people")):
+            self.assertIn(tag, part(a, b), a)
+        self.assertIn(f'src="{url["cover"]}"', part("projects", "people")); self.assertIn("&lt;b", h); self.assertNotIn("><b<", h); self.assertIn(board.I["game"], part("asks", "projects"))      # 部门提的，用部门的图标
+        self.assertEqual(part("projects", "people").count('<div class="cv"'), 2)
+
+
 class Flow(Base):
     def test_goal_file(self):
         f = Path(self.tmp.name, "G01-x.md")
@@ -1354,6 +1421,7 @@ class Today(Base):
             s["projects"]["p1"]["src"] = "x:p1"
         co.put(co.SYNC, json.dumps({"x:p1": {"next": "想法定稿", "next_s": "wait"}}))
         self.assertIn("另外 1 个项目停在等你确认", self.run_("today"))
+        self.run_("say", "--key", "S-p1", "--text", "p1「想法定稿」：可以，往下走"); self.assertNotIn("等你确认", self.run_("today"))      # 答复过的不再列
 
 
 class First(Base):
@@ -1459,6 +1527,13 @@ class App(Base):
         import app
         with mock.patch("socket.getfqdn", side_effect=AssertionError("不该反查")):
             app.Server(("127.0.0.1", 0), app.Handler).server_close()
+
+    def test_only_pictures_are_served(self):
+        name = "0123456789ab.svg"; co.put(co.BOARD.parent / "img" / name, "<svg/>"); co.put(co.BOARD.parent / "img/src.json", "{}")
+        with urllib.request.urlopen(self.url + "img/" + name, timeout=20) as r:
+            self.assertEqual((r.read(), r.headers["Content-Type"]), (b"<svg/>", "image/svg+xml")); self.assertIn("immutable", r.headers["Cache-Control"]); self.assertIn("script-src 'nonce-x'", r.headers["Content-Security-Policy"])
+        for bad in ("img/src.json", "img/../../state.json", "img/%2e%2e/index.html", "img/ffffffffffff.png", "img/"):
+            self.assertEqual(self.req(bad)[0], 404, bad)
 
     def test_reason_reaches_whoever_redoes_it(self):
         t = self.task(judge="user"); self.run_("task", "start", t); self.run_("task", "submit", t, "--summary", "s", "--source", "f")

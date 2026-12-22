@@ -106,7 +106,7 @@ class Site:
                 d = {}
             d.pop("_t", None)
             self.cache = (stamp(c.SYNC), hashlib.md5(json.dumps(d, sort_keys=True).encode()).hexdigest()[:10])
-        return "-".join(map(str, (dt.date.today(), stamp(c.STATE), self.cache[1], stamp(HERE / "board.py"), stamp(HERE / "co.py"))))
+        return "-".join(map(str, (dt.date.today(), stamp(c.STATE), self.cache[1], stamp(HERE / "board.py"), stamp(HERE / "co.py"), stamp(HERE / "looks.py"))))
 
     def keep_fresh(self):
         """有人开着看板时，每 5 分钟读一次各项目的进度（只读）。"""
@@ -133,10 +133,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, kind="application/json", nonce=""):
-        b = (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode()
+    def send(self, code, body, kind="application/json", nonce="", keep="no-store"):
+        b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode()
         self.send_response(code)
-        for k, v in {"Content-Type": kind + "; charset=utf-8", "Content-Length": len(b), "Cache-Control": "no-store", "X-Frame-Options": "DENY",
+        for k, v in {"Content-Type": kind if isinstance(body, bytes) else kind + "; charset=utf-8", "Content-Length": len(b), "Cache-Control": keep, "X-Frame-Options": "DENY",
                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
                      "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce or 'x'}'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
                                                 "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}.items():
@@ -159,6 +159,11 @@ class Handler(BaseHTTPRequestHandler):
         self.site.seen = time.time()
         if path == "/v":
             return self.send(200, {"v": self.site.version()})
+        if m := re.fullmatch(r"/(img/[0-9a-f]{12}\.(png|jpe?g|webp|svg))", path):  # 项目的图标和封面，名字跟着内容变，可以一直缓存
+            try:
+                return self.send(200, (self.site.co.BOARD.parent / m[1]).read_bytes(), "image/" + {"jpg": "jpeg", "svg": "svg+xml"}.get(m[2], m[2]), keep="private, max-age=31536000, immutable")
+            except OSError:
+                return self.send(404, {"msg": _("没有这张图")})
         if path != "/":
             return self.send(404, {"msg": _("没有这一页")})
         try:

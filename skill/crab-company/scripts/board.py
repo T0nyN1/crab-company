@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """board.py: 把账本画成一页总看板。只读，不改任何数据。
 
-风格：圆角卡片、渐变待办、走势图。左边是图标栏，按钮展开成带文字的，收起时指着图标会冒出名字；置顶的项目留在里面。项目页按情况分列。
+风格：圆角卡片、渐变待办、走势图。左边是图标栏，按钮展开成带文字的，收起时指着图标会冒出名字；置顶的项目留在里面。项目页按情况分组，一个项目一张横版卡片，上面是封面。
 每类一页，总览只放预览；只写用户用得上的：要做什么、哪里有问题、额度够不够。编号、内部状态、流水账不上页面。
 深色下字一律纯白。页面里点选项、拖停线只是攒一段答复让用户复制，账本仍由合伙人用 co.py 写。
 """
@@ -14,6 +14,7 @@ from urllib.parse import quote
 
 import ai
 import co
+import looks
 from lang import Words, _, langs
 import lang
 
@@ -47,7 +48,7 @@ a{color:inherit}button,input{font:inherit;color:inherit}button{border:0;backgrou
 .rp .cap{display:block;margin:0 calc(var(--in) + 10px) 6px;font-size:12px;color:var(--sub);white-space:nowrap;height:18px}#pins:empty+.hint{display:block}.hint{display:none;margin:0 calc(var(--in) + 10px);font-size:12px;color:var(--sub);line-height:1.6;width:180px}
 :root:not(.wide) body:not(.haspin) .rp::before{opacity:0}
 .ri.pin{padding:0 6px}.ri.pin a{display:flex;align-items:center;gap:14px;flex:1;min-width:0;height:100%;text-decoration:none}.ri.pin a::after{content:"";position:absolute;inset:0;border-radius:11px}
-.ch{position:relative;width:28px;height:28px;border-radius:8px;color:#fff;display:grid;place-items:center;font-size:12.5px;font-weight:700;letter-spacing:-.2px;flex:none}.ch .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border:2px solid var(--rail)}
+.ch{position:relative;flex:none}.ch .ico{display:grid;width:28px;height:28px;font-size:12.5px}.ch .dot{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border:2px solid var(--rail)}
 .un{position:relative;z-index:1;flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:7px;opacity:0}.un svg{width:14px;height:14px}.ri.pin:hover .un,.un:focus-visible{opacity:1}.un:hover{background:color-mix(in srgb,currentColor 18%,transparent)}
 .rq{margin:8px calc(var(--in) + 10px) 12px;white-space:nowrap;font-size:12px;height:28px;text-align:left}.rq i{display:block;position:relative;height:5px;margin-top:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 16%,transparent)}.rq i b{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--nav)}.rq i u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--red)}
 :root:not(.wide) .rq{visibility:hidden}
@@ -76,7 +77,7 @@ body[data-at=p] .win{grid-template-columns:var(--rc) 304px minmax(0,1fr)}body:no
 .bagw{position:fixed;z-index:6;right:32px;bottom:26px;width:min(400px,calc(100vw - 36px));animation:in .22s ease-out}.bagw.none{display:none}body:has(.bagw:not(.none)) .main{padding-bottom:124px}
 td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px 24px}.set h2{font-size:16px;margin:0 0 16px}.set .note{margin:10px 0 0}.set .note~.sw{margin:16px 22px 0 0}.set .btns{margin-top:16px}
 .bag b{display:block;line-height:1.35}.bag small{font-size:12px;display:block;line-height:1.4;overflow-wrap:anywhere}.bag div{flex:1;min-width:0}.bag button,.bag a{font-weight:700;color:#fff;text-decoration:none;white-space:nowrap;padding:6px 2px}
-.tile{width:42px;height:42px;border-radius:12px;background:#fff;color:#4a1fd6;display:grid;place-items:center;flex:none}.tile svg{width:22px;height:22px}
+.tile{width:42px;height:42px;border-radius:12px;background:#fff;color:#4a1fd6;display:grid;place-items:center;flex:none}.tile svg{width:22px;height:22px}.ask .ico{width:44px;height:44px}.ask .ico:not(.im){background:#fff;color:var(--h)}
 .main{background:var(--main);padding:28px max(32px,(100% - 1360px)/2) 32px;overflow-y:auto;min-width:0}
 .head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}
 .boss{position:relative;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:6px 14px 6px 6px;text-decoration:none;font-weight:600;box-shadow:var(--sh);white-space:nowrap}
@@ -87,7 +88,8 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .depts{display:flex;gap:11px;overflow-x:auto;padding:2px 2px 14px;margin:0 -2px -14px}
 .depts button{flex:1 0 84px;background:var(--card);border-radius:18px;padding:16px 4px 14px;text-align:center;box-shadow:var(--sh);transition:transform .15s}
 .depts button:hover{transform:translateY(-2px)}.depts b{display:block;margin-top:9px;font-weight:600;white-space:nowrap}.depts small{display:block;font-size:12px;color:var(--sub);white-space:nowrap}.depts strong{display:block;font-size:12.5px;margin-top:5px;font-weight:600}
-.ico{width:38px;height:38px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;font-weight:700;flex:none}.ico svg{width:21px;height:21px}
+.ico{width:38px;height:38px;border-radius:50%;display:inline-grid;place-items:center;color:#fff;background:var(--h);font-weight:700;flex:none;overflow:hidden}.ico svg{width:21px;height:21px}
+.pi{border-radius:27%;letter-spacing:-.3px}.pi img{display:block;width:100%;height:100%;object-fit:cover}.pi.im{background:none}.pi.em{background:var(--pill);font-size:1.5em}
 .main{container-type:inline-size}
 .feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 @container (max-width:760px){.feat{grid-template-columns:repeat(2,minmax(0,1fr))}.feat>:first-child:nth-last-child(odd){grid-column:1/-1}}
@@ -119,15 +121,18 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .btns{display:flex;flex-wrap:wrap;gap:8px}.btns a,.btns button,.btn{border-radius:999px;background:var(--chip);padding:6px 13px;font-size:13px;font-weight:500;text-decoration:none}.btns a:hover,.btn:hover{background:var(--track)}.btns [aria-pressed=true]{background:var(--ind);color:#fff}
 .li{margin-bottom:12px;flex-wrap:wrap}.li .m{flex:1 1 200px;min-width:0}.li b{font-weight:600}
 .card{background:var(--card);border-radius:18px;padding:14px 18px;box-shadow:var(--sh);min-width:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:14px}
-.p{display:flex;flex-direction:column;gap:8px}.p .h{display:flex;gap:11px;align-items:center}.p .h>div{flex:1;min-width:0}.p .h b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.p{display:flex;flex-direction:column;padding:0;overflow:hidden}.in{flex:1;display:flex;flex-direction:column;gap:8px;padding:12px 14px 13px}.p .h{display:flex;gap:11px;align-items:center}.p .h>div{flex:1;min-width:0}.p .h b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .small{font-size:12px;color:var(--sub)}
-.cols{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px;margin-right:-28px;padding-right:28px}.dp{flex:1 0 196px;min-width:0;max-width:400px;background:var(--lane);border-radius:20px;padding:0 9px 10px;overflow:hidden auto;scrollbar-width:thin}.dp .grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-.view .dp h3{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0;padding:14px 7px 11px;background:var(--lane)}.dp h3 span{font-weight:500;color:var(--sub)}.dp .p{padding:13px 13px 12px;border-radius:15px;box-shadow:0 2px 8px rgba(40,40,90,.05)}.dp .p .ico{width:32px;height:32px}.dp .p .ico svg{width:18px;height:18px}.dp .p .h{align-items:flex-start}.dp .p .h b{padding-right:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.35;margin-bottom:2px}.dp .st{align-items:flex-start}.dp .st .dot{margin-top:5px}
-.fold{display:flex;align-items:flex-start;width:100%;text-align:left}.fold h3{flex:1}.dp.shut{flex:0 0 46px;padding:0;overflow:hidden}.dp.shut .grid{display:none}.dp.shut .fold{height:100%}.dp.shut h3 span{text-combine-upright:all}.dp.shut h3{flex:none;writing-mode:vertical-rl;padding:16px 0;width:46px;justify-content:flex-start;white-space:nowrap;letter-spacing:.06em}.dp.shut:hover{background:var(--track)}.dp.shut:hover h3{background:var(--track)}
-.pinb{position:absolute;z-index:1;right:7px;top:7px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--sub);opacity:0;transition:opacity .12s}.pinb svg,#pinit svg{width:15px;height:15px}.pinb:hover{background:var(--chip);color:var(--ink)}.p:hover .pinb,.pinb:focus-visible,.pinb[aria-pressed=true]{opacity:1}.pinb[aria-pressed=true]{color:var(--nav)}.pinb[aria-pressed=true] svg path,#pinit[aria-pressed=true] svg path{fill:currentColor}@media(hover:none){.pinb{opacity:1}}
+.cols{display:grid;gap:28px}.dp{min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(236px,100%),1fr));gap:18px}
+.view .dp h3{display:flex;align-items:center;gap:8px;margin:0 0 13px;font-size:15px}.dp h3 span{font-weight:500;color:var(--sub)}.p .st .clip{-webkit-line-clamp:1}.p .next{-webkit-line-clamp:1;font-size:13px}
+.fold{display:flex;align-items:center;width:100%;text-align:left;border-radius:14px;background:var(--lane);padding:13px 16px}.view .fold h3{flex:1;margin:0}.fold::after{content:"";width:8px;height:8px;margin:0 4px 3px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.fold[aria-expanded=true]::after{transform:rotate(-135deg);margin-bottom:-3px}.fold:hover{background:var(--track)}.dp.shut .grid{display:none}.fold+.grid{margin-top:16px}
+#v-projects .seek{position:sticky;top:-28px;z-index:4;margin:-16px 0 12px;padding:16px 0 12px;background:var(--main)}#v-projects .pop{top:68px}
+/* 封面：自己的图；没有图，用放大虚化的图标，再没有就是一块颜色和一个字 */
+.cv{position:relative;flex:none;aspect-ratio:16/9;overflow:hidden;display:grid;place-items:center;color:#fff}.cv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 22%}.cv>img.bl{filter:blur(22px) saturate(1.25) brightness(.8);transform:scale(1.7)}
+.cv .ico{position:relative;width:64px;height:64px;box-shadow:0 8px 22px rgba(10,10,40,.34)}.cv>i{font:700 64px/1 "Avenir Next","PingFang SC",sans-serif;letter-spacing:-.03em;opacity:.3}.cv>i.em{opacity:1;filter:drop-shadow(0 6px 12px rgba(10,10,40,.3))}
+.side .cv{border-radius:16px;margin-bottom:14px}.ttl{display:flex;align-items:center;gap:14px;min-width:0}#tic:empty{display:none}#tic .ico{width:46px;height:46px;font-size:18px;display:grid}
+.pinb{position:absolute;z-index:1;right:9px;top:9px;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;background:rgba(14,13,26,.62);opacity:0;transition:opacity .12s}.pinb svg,#pinit svg{width:15px;height:15px}.pinb:hover{background:#0e0d1a}.p:hover .pinb,.pinb:focus-visible,.pinb[aria-pressed=true]{opacity:1}.pinb[aria-pressed=true]{background:var(--nav)}.pinb[aria-pressed=true] svg path,#pinit[aria-pressed=true] svg path{fill:currentColor}@media(hover:none){.pinb{opacity:1}}
 #pinit{display:flex;align-items:center;gap:7px}#pinit[aria-pressed=true]{background:var(--nav);color:#fff}
-@media(min-width:901px){body[data-at=projects] .main{display:flex;flex-direction:column;overflow:hidden;padding:28px 28px 18px}#v-projects.on{flex:1;min-height:0;display:flex;flex-direction:column}#v-projects .cols{flex:1;min-height:0}}
 .st{display:flex;align-items:center;gap:6px;font-size:12px}.p .foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;padding-top:4px}
 .p details{font-size:12px}.p summary,.off summary{cursor:pointer;color:var(--sub);font-size:12px}.p details p{margin:6px 0 0;overflow-wrap:anywhere}
 .dot{width:7px;height:7px;border-radius:50%;background:#9b9aa6;flex:none;display:inline-block}.dot.blue{background:#2f6be4}.dot.amber{background:#e8890c}.dot.green{background:#12a66a}.dot.red{background:var(--red)}
@@ -170,7 +175,8 @@ table{border-collapse:collapse;width:100%}td{padding:8px 10px 8px 0;vertical-ali
 .rn{display:contents}.ri,.wide .ri{margin:0;width:40px}.ri em,.wide .ri em{right:1px;top:1px}.rb,.rp,.rq,.ri.fix,.rail .tx{display:none}
 .side{border:0;padding:22px 18px;overflow:visible}.main{padding:24px 18px;overflow:visible}#side{padding-bottom:8px}}
 @media(max-width:900px){.tr,.tr.in{height:70dvh}.menu{display:flex;overflow-x:auto;scrollbar-width:none;margin:0}.menu a{white-space:nowrap;gap:6px;padding:8px 13px}
-.win{background:var(--main)}.pinb,#pinit{display:none}.view .dp h3{position:static;background:none}.cols{display:block;margin:0;padding:0}.dp,.dp.shut{max-width:none;margin-bottom:12px;overflow:visible}.dp.shut h3{writing-mode:initial;width:auto;padding:14px 16px}.side .menu~:not(.btns){display:none}.bagw{left:18px;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));width:auto}}
+.win{background:var(--main)}.pinb,#pinit{display:none}.side .menu~:not(.btns){display:none}.bagw{left:18px;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));width:auto}}
+@container (max-width:470px){.grid{gap:12px}.grid .p{flex-direction:row}.grid .cv{width:104px;aspect-ratio:auto}.grid .cv .ico{width:46px;height:46px}.grid .cv>i{font-size:40px}.in{min-width:0}#v-projects .seek{top:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 """.replace("@DARK@", DARK)
 
@@ -246,7 +252,33 @@ chat_url = co.chat_url
 
 
 def ico(dept, name=""):
-    return f'<span class="ico" style="background:{HUE.get(dept, "#5b5a68")}">{I.get(dept) or E(name[:1])}</span>'
+    return f'<span class="ico" style="--h:{HUE.get(dept, "#5b5a68")}">{I.get(dept) or E(name[:1])}</span>'
+
+
+LOOK, MARK = {}, {}  # 每次画页面时填：各项目的图，没有图时用的字
+src = lambda x: E(quote(x))
+emoji = lambda i: "" if not i or any(c.isalnum() for c in i) else " em"  # 表情本身有颜色，放大、不调淡
+
+
+def pico(p):
+    """项目图标：自己的图，或者名字里的字配部门的颜色。圆的是部门，方的是项目。"""
+    i = LOOK.get(p["id"], {}).get("icon") or ""
+    return (f'<span class="ico pi im"><img src="{src(i)}" alt=""></span>' if i.startswith("img/")
+            else f'<span class="ico pi{emoji(i)}" style="--h:{HUE.get(p["dept"], "#5b5a68")}">{E(i or MARK.get(p["id"], p["name"][:1]))}</span>')
+
+
+def cover(p):
+    c, i = LOOK.get(p["id"], {}).get("cover") or "", LOOK.get(p["id"], {}).get("icon") or ""
+    pic = f'<img src="{src(c)}" alt="" loading="lazy">' if c.startswith("img/") else f'<img class="bl" src="{src(i)}" alt="">{pico(p)}' if i.startswith("img/") and not c else (f'<i class="{emoji(i)}">{E(i)}</i>' if i and not i.startswith("img/") else f'<i>{E(MARK.get(p["id"], ""))}</i>')
+    return f'<div class="cv" aria-hidden="true" style="background:{looks.paint(c, "") if c.startswith("#") else looks.paint(HUE.get(p["dept"], "#5b5a68"), p["id"])}">{pic}</div>'
+
+
+def face(s, k):
+    """这件事是哪个项目的；不归哪个项目的，看是哪个部门、还是合伙人提的。"""
+    if p := s["projects"].get(k["project"]):
+        return pico(p)
+    d = next((n for n in (s["org"].get(i, {}) for i in ([k["by"], *co.ancestors(s, k["by"])] if k.get("by") in s["org"] else [])) if n.get("level") == "dept"), None)
+    return ico(d["id"], d["name"]) if d else f'<span class="ico" style="--h:#c8430f">{I["user"]}</span>'
 
 
 def depts(s):
@@ -258,10 +290,7 @@ def say(key, text, label, cls="", attr=""):
     return f'<button type="button" aria-pressed="false" class="{cls}" data-k="{E(key)}" data-say="{E(text)}"{attr}>{E(label)}</button>'
 
 
-def said(s, p, d):
-    """用户在看板 app 上对这一步说过的话（最近一次）。"""
-    hit = lambda m: d.get("ver", "") in m["text"] and f"{d.get('next', '')}" in m["text"]
-    return next((m for m in reversed(s["inbox"]) if m["project"] == p["id"] and m["state"] != "dropped" and (hit(m) if m["key"][0] == "S" else m["key"][0] == "L" and not d.get("flow"))), None)
+said = co.said
 
 
 def reply(m):
@@ -300,22 +329,22 @@ def view(s, y, p):
     return {"g": g, "why": why, "next": nxt or ("" if step else p["goal"]), "pct": pct, "p0": p0, "last": last, "idle": 999 if idle is None else idle}
 
 
-def card(icon, title, sub, key, head, opts, foot, go):
+def card(pic, title, sub, key, head, opts, foot, go):
     """等用户的事都是这一种卡片：要定什么，选项，一直在的输入框，急不急，去哪办。opts 是 [(说法, 按钮上的字, 样式)]。"""
     o = "".join(say(key, *x) for x in opts)
-    return (f'<article class="ask"><div class="t"><span class="tile">{I.get(icon, I["choice"])}</span><div><b>{E(title)}</b>' + (f"<small>{E(sub)}</small>" if sub else "") + "</div></div>"
+    return (f'<article class="ask"><div class="t">{pic}<div><b>{E(title)}</b>' + (f"<small>{E(sub)}</small>" if sub else "") + "</div></div>"
             + (f'<div class="opts">{o}</div>' if o else "") + f'<input class="why" data-w="{E(key)}" data-q="{E(head)}" maxlength="200" autocomplete="off">'
             f'<div class="f"><span>{E(up(foot))}</span>{go}</div></article>')
 
 
-def go_do(s, k):
-    """「去完成」去哪：写明的去处；要看的东西和外面来的线索，去那个东西；别的去办这件事的对话。"""
+def go_do(s, k, at=""):
+    """「去完成」去哪：写明的去处；要看的东西和外面来的线索，去那个东西；别的去办这件事的对话；都没有就去项目页。"""
     t, chat = _("去完成"), chat_url(co.ask_chat(s, k))
     return (link(k["link"], t) or (link(k["source"], t) if k["kind"] == "look" or k.get("lead") else "")
-            or (f'<a href="{chat}">{t}</a>' if chat else link(k["source"], t)))
+            or (f'<a href="{chat}">{t}</a>' if chat else link(k["source"], t) or (f'<a href="#p/{E(k["project"])}">{t}</a>' if k["project"] in s["projects"] and k["project"] != at else "")))
 
 
-def ask_card(s, row):
+def ask_card(s, row, at=""):
     score, why, k = row
     if k["options"]:
         opts = [(_("{} 选 {}：{}", k["id"], i, x), x + (_("（建议）") if x == k["best"] else ""), "best" if x == k["best"] else "") for i, x in enumerate(k["options"], 1)]
@@ -324,7 +353,7 @@ def ask_card(s, row):
     why = _("，").join(x for x in why.split(_("，")) if x and x != _("马上"))
     lab = "" if k["due"] else _("今天就要") if score >= 100 else _("这几天") if score >= 40 else _("不急")  # 有截止日期就只说日期
     sub = s["projects"].get(k["project"], {}).get("name", "") or (k["source"] if k.get("lead") and not link(k["source"]) else "")
-    return card(k["kind"], k["title"], sub, k["id"], k["id"], opts, _("，").join(x for x in (lab, why) if x), go_do(s, k))
+    return card(face(s, k), k["title"], sub, k["id"], k["id"], opts, _("，").join(x for x in (lab, why) if x), go_do(s, k, at))
 
 
 def step_head(p, d):
@@ -334,7 +363,7 @@ def step_head(p, d):
 def step_card(s, p, d):
     """项目走到一步等用户点头。答复过的也能再改。"""
     m = said(s, p, d)
-    return card("confirm", d.get("next", ""), f"{p['name']} {d.get('ver', '')}".strip(), "S-" + p["id"], step_head(p, d), [(step_head(p, d) + _("：") + x, x, "") for x in (_("可以，往下走"), _("要改"))],
+    return card(pico(p), d.get("next", ""), f"{p['name']} {d.get('ver', '')}".strip(), "S-" + p["id"], step_head(p, d), [(step_head(p, d) + _("：") + x, x, "") for x in (_("可以，往下走"), _("要改"))],
                 _("{} 答复过：{}。想改就再答一次", m["t"][5:], reply(m)) if m else _("等你点头"), f'<a href="#p/{E(p["id"])}/flow">{_("看详情")}</a>')
 
 
@@ -421,7 +450,7 @@ def home(s, V, act, wait, tip):
     rows = ""
     for p in look:
         v, sid = V[p["id"]], s["org"].get(p["id"], {}).get("session")
-        rows += (f'<div>{ico(p["dept"], p["name"])}<div class="m"><b title="{E(p["name"])}"><a href="#p/{E(p["id"])}">{E(p["name"])}</a></b><small title="{E(v["next"])}">{E(v["why"] if v["g"] == "bad" else v["next"])}</small></div>'
+        rows += (f'<div>{pico(p)}<div class="m"><b title="{E(p["name"])}"><a href="#p/{E(p["id"])}">{E(p["name"])}</a></b><small title="{E(v["next"])}">{E(v["why"] if v["g"] == "bad" else v["next"])}</small></div>'
                  + (f'<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>' if sid else "") + "</div>")
     boss = s["org"]["partner"].get("session")
     ppl = (f'<a href="{chat_url(boss)}">{_("合伙人")}</a>' if boss else "") + "".join(f'<a href="{chat_url(n["session"])}">{E(lead(s, n))}</a>' for n in s["org"].values() if n["level"] == "project" and n.get("session") and n["status"] != "left")
@@ -446,8 +475,8 @@ def asks(s, act, wait, info, sent=(), told=()):
         out += f"<h3>{_('不急的')}</h3>" + feat(ask_card(s, r) for r in cool)
     if sent or told:
         row = lambda icon, name, m: f'<div class="li">{icon}<div class="m"><b>{name}</b><div class="small">{E(reply(m))}{_("，")}{E(m["t"][5:])}</div></div></div>'
-        out += f"<h3>{_('你答复过的，等负责人接着做')}</h3>" + "".join(row(ico("", k["title"]), E(k["title"]), m) for k, m in told) + "".join(
-            row(ico(p["dept"], p["name"]), f'<a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a>', said(s, p, d)) for p, d in sent)
+        out += f"<h3>{_('你答复过的，等负责人接着做')}</h3>" + "".join(row(face(s, k), E(k["title"]), m) for k, m in told) + "".join(
+            row(pico(p), f'<a href="#p/{E(p["id"])}/flow">{E(p["name"])}</a>', said(s, p, d)) for p, d in sent)
     if info:
         out += f"<h3>{_('告诉你一声')}</h3>" + "".join(f'<div class="li"><div class="m">{E(k["title"])}</div>{link(k["source"])}</div>' for _, _, k in info)
     return out or f'<div class="card">{_("都处理完了，没有等你的事")}</div>'
@@ -461,10 +490,10 @@ def project(s, p, v):
                                        f'data-on="{_("「{}」打开自动运行", E(name))}" data-off="{_("「{}」关掉自动运行", E(name))}"><i></i>{_("自动跑")}</button>')
     return (f'<div class="card p" data-g="{v["g"]}" data-dept="{E(p["dept"])}" data-text="{E(" ".join((name, p["id"], v["next"], p["note"], p["goal"])).lower())}">'
             f'<button type="button" class="pinb" data-pin="{E(p["id"])}" aria-pressed="false" aria-label="{_("置顶 {}", E(name))}" title="{_("置顶")}">{I["pin"]}</button>'
-            f'<div class="h">{ico(p["dept"], name)}<div><b title="{E(name)}"><a href="#p/{E(p["id"])}">{E(name)}</a></b><span class="st"><i class="dot {GROUPS[v["g"]][1]}"></i><span class="clip">{E(v["why"])}</span></span></div></div>'
-            + (f'<div class="clip" title="{E(v["next"])}">{_("正在做：") + E(doing[0]) if doing else E(v["next"])}</div>' if doing or v["next"] not in ("", name) else "")
+            f'{cover(p)}<div class="in"><div class="h">{pico(p)}<div><b title="{E(name)}"><a href="#p/{E(p["id"])}">{E(name)}</a></b><span class="st"><i class="dot {GROUPS[v["g"]][1]}"></i><span class="clip">{E(v["why"])}</span></span></div></div>'
+            + (f'<div class="clip next" title="{E(v["next"])}">{_("正在做：") + E(doing[0]) if doing else E(v["next"])}</div>' if doing or v["next"] not in ("", name) else "")
             + (f'<div class="bar" role="img" aria-label="{_("进度 {:.0f}%", v["pct"])}" title="{_("进度 {:.0f}%", v["pct"])}"><i style="width:{v["pct"]:.0f}%"></i></div>' if v["pct"] is not None and v["g"] != "live" else "")
-            + f'<div class="foot">{auto or "<span></span>"}{f"""<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>""" if sid else ""}</div></div>')
+            + f'<div class="foot">{auto or "<span></span>"}{f"""<a class="btn" href="{chat_url(sid)}">{_("去对话")}</a>""" if sid else ""}</div></div></div>')
 
 
 def projects(s, V):
@@ -518,10 +547,10 @@ def project_data(s, y, V, act):
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         held = d.get("next_s") == "wait" and v["g"] != "off"
         step, done = step_card(s, p, d) if held else "", said(s, p, d)
-        cards = ("" if done else step) + "".join(ask_card(s, r) for r in act if r[2]["project"] == p["id"])
+        cards = ("" if done else step) + "".join(ask_card(s, r, p["id"]) for r in act if r[2]["project"] == p["id"])
         out[p["id"]] = {"n": p["name"], "d": p["dept"], "dn": name.get(p["dept"], ""), "g": v["g"], "gn": GROUPS[v["g"]][0], "why": v["why"], "next": v["next"], "pct": v["pct"],
                         "note": p["note"], "goal": p["goal"] if p["goal"] != p["name"] else "", "auto": p["auto"], "s": s["org"].get(p["id"], {}).get("session") or "",
-                        "asks": cards, "told": step if done else "", "skills": skill_box(s, p) if v["g"] != "off" else "", "ver": d.get("ver", ""), "wait": d.get("next", "") if held else "", "head": step_head(p, d) if held else "",
+                        "ic": pico(p), "cv": cover(p), "asks": cards, "told": step if done else "", "skills": skill_box(s, p) if v["g"] != "off" else "", "ver": d.get("ver", ""), "wait": d.get("next", "") if held else "", "head": step_head(p, d) if held else "",
                         "flow": flow, "fb": d.get("fb", []), "ops": d.get("ops", [])}
         if x := done:
             out[p["id"]]["said"] = [reply(x) if x["key"][0] == "S" else _("要一份分步计划"), x["t"][5:]]
@@ -611,16 +640,14 @@ const again=msg=>{const s={on:1,msg,y:$('.main').scrollTop,wy:scrollY};for(const
 try{const t=localStorage.getItem('co.theme');if(t)root.dataset.theme=t}catch(e){}
 const H=new Date().getHours();$('#hey').textContent=(H<5?'«晚上好»':H<11?'«早上好»':H<13?'«中午好»':H<18?'«下午好»':'«晚上好»')+(ME&&'«，»'+ME);const OLD=$('#hi').textContent;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),chatUrl=s=>!s||s.startsWith('gemini:')?'':s.startsWith('codex:')?'codex://threads/'+encodeURIComponent(s.slice(6)):'claude://claude.ai/epitaxy/'+encodeURIComponent(s),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const ico=(d,n)=>`<span class="ico" style="background:${HUE[d]||(d==='boss'?'linear-gradient(135deg,#ff9a2e,#f0561f)':'#5b5a68')}">${d==='boss'?ICON.user:ICON[d]||esc((n||'')[0])}</span>`;
+const ico=(d,n)=>`<span class="ico" style="--h:${HUE[d]||(d==='boss'?'linear-gradient(135deg,#ff9a2e,#f0561f)':'#5b5a68')}">${d==='boss'?ICON.user:ICON[d]||esc((n||'')[0])}</span>`;
 // 换页，每页有自己的网址
 let cur='home',at='';
 // 置顶的项目和侧边栏宽窄只记在这台电脑上
 const kept={get(k,d){try{return JSON.parse(localStorage.getItem('co.'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('co.'+k,JSON.stringify(v))}catch(e){}}};
 let pins=kept.get('pins',[]);
-// 小图标上的字：拼写文字取前两个词的首字母，中文取头一个和别人不一样的字
-const mark=k=>{if(/^\p{Script=Latin}/u.test(PROJ[k].n))return PROJ[k].n.match(/[\p{L}\p{N}]+/gu).slice(0,2).map(w=>w[0]).join('').toUpperCase();const a=[...PROJ[k].n],same=pins.filter(x=>x!==k&&[...PROJ[x].n][0]===a[0]).map(x=>[...PROJ[x].n]);return (same.length&&a.find((c,i)=>/[\p{L}\p{N}]/u.test(c)&&c!=='的'&&same.every(b=>b[i]!==c))||a.find(c=>/[\p{L}\p{N}]/u.test(c))||a[0]).toUpperCase()};
 function pinned(){pins=pins.filter(k=>PROJ[k]);document.body.classList.toggle('haspin',!!pins.length);
- $('#pins').innerHTML=pins.map(k=>{const p=PROJ[k],c={you:'amber',bad:'red'}[p.g];return `<div class="ri pin"><a href="#p/${encodeURIComponent(k)}" aria-current="${k===at}" aria-label="${esc(p.n)}${c?`«，»${esc(p.gn)}`:''}"><span class="ch" style="background:${HUE[p.d]||'#5b5a68'}">${esc(mark(k))}${c?`<i class="dot ${c}"></i>`:''}</span><span class="tx">${esc(p.n)}</span></a><button type="button" class="un" data-pin="${esc(k)}" aria-label="«取消置顶 ${esc(p.n)}»" title="«取消置顶»">${ICON.un}</button></div>`}).join('');
+ $('#pins').innerHTML=pins.map(k=>{const p=PROJ[k],c={you:'amber',bad:'red'}[p.g];return `<div class="ri pin"><a href="#p/${encodeURIComponent(k)}" aria-current="${k===at}" aria-label="${esc(p.n)}${c?`«，»${esc(p.gn)}`:''}"><span class="ch">${p.ic}${c?`<i class="dot ${c}"></i>`:''}</span><span class="tx">${esc(p.n)}</span></a><button type="button" class="un" data-pin="${esc(k)}" aria-label="«取消置顶 ${esc(p.n)}»" title="«取消置顶»">${ICON.un}</button></div>`}).join('');
  $$('.rail [data-go]').forEach(b=>b.setAttribute('aria-current',b.dataset.go===(cur==='p'?pins.includes(at)?'':'projects':cur)));
  $$('.pinb').forEach(b=>{const o=pins.includes(b.dataset.pin);press(b,o);b.title=o?'«取消置顶»':'«置顶»'});
  const b=$('#pinit'),o=pins.includes(at);b.hidden=!at;b.dataset.pin=at;press(b,o);$('span',b).textContent=o?'«已置顶»':'«置顶»'}
@@ -634,7 +661,7 @@ $('#fix').onclick=()=>{const v=!root.classList.contains('wide');kept.set('wide',
 function route(keep){const [a,id,tab]=(decodeURIComponent(location.hash.slice(1))||'home').split('/');cur=a==='p'&&PROJ[id]?'p':TITLES[a]?a:'home';
  $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+cur));at=cur==='p'?id:'';pinned();
  pop.hidden=true;
- if(cur==='p')project(id,tab||'home');else{$('#hi').textContent=OLD;$('#title').textContent=TITLES[cur]}
+ if(cur==='p')project(id,tab||'home');else{$('#hi').textContent=OLD;$('#title').textContent=TITLES[cur];$('#tic').innerHTML=''}
  document.body.dataset.at=cur;mem.set('at',location.hash);if(keep!==true){$('.main').scrollTop=0;if(innerWidth<900)scrollTo(0,0)}if(cur==='people'&&!$('#tree').firstChild)Tree($('#tree'),'partner');draw();show()}
 const go=v=>{location.hash=v};addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-say],.sw,[data-only]');if(!b)return;
@@ -651,7 +678,7 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
  function aim(ks,all){const W=box.clientWidth,H=box.clientHeight-(wh.offsetHeight+26),xs=ks.map(k=>tgt[k].x),ys=ks.map(k=>tgt[k].y),x0=Math.min(...xs),x1=Math.max(...xs)+NW,y0=Math.min(...ys),y1=Math.max(...ys)+NH,
   fit=Math.min(1.08,(W-48)/(x1-x0),(H-90)/(y1-y0)),k=all?Math.max(.2,fit):Math.max(.84,fit);let y=H/2+20-(y0+y1)/2*k;if((y1-y0)*k>H-60)y=62-y0*k;ct={k,x:W/2-(x0+x1)/2*k,y};if((x1-x0)*k>W-30)ct.x=W-20-x1*k;return fit}
  const focus=()=>{const c=open.has(sel)?kids[sel]||[]:[],p=ORG[sel].p;if(!(sel!==rootId&&tgt[p]&&aim([sel,...c,p])>=.84))aim([sel,...c])};
- function node(k){const n=ORG[k],c=(kids[k]||[]).length,b=document.createElement('button');b.type='button';b.className='nd';b.innerHTML=ico(n.l==='partner'?'boss':n.d,n.n)+`<span><b>${esc(n.n)}</b><small>${esc(n.r)}</small></span>`+(c?`<em>${c}</em>`:'');b.title=n.n;
+ function node(k){const n=ORG[k],c=(kids[k]||[]).length,b=document.createElement('button');b.type='button';b.className='nd';b.innerHTML=(PROJ[k]?.ic||ico(n.l==='partner'?'boss':n.d,n.n))+`<span><b>${esc(n.n)}</b><small>${esc(n.r)}</small></span>`+(c?`<em>${c}</em>`:'');b.title=n.n;
   b.onclick=()=>{if(drag>6)return;if(c){if(open.has(k)&&(sel===k||k===rootId&&sel===k)){(function shut(x){open.delete(x);(kids[x]||[]).forEach(shut)})(k)}else{(kids[n.p]||[]).forEach(function shut(x){if(x!==k){open.delete(x);(kids[x]||[]).forEach(shut)}});open.add(k)}}sel=k;paint(focus)};wd.append(b);return b}
  function paint(cam0){layout();
   for(const k in tgt)if(!els[k]){const p=ORG[k].p,s=els[p]?.c||tgt[p]||tgt[k];els[k]={b:node(k),c:{x:s.x,y:s.y,o:0},l:p&&k!==rootId?ln.appendChild(document.createElementNS('http://www.w3.org/2000/svg','path')):null}}
@@ -674,13 +701,13 @@ function Tree(box,rootId){const kids={},DX=262,DY=62,NW=206,NH=52;Object.entries
 const SN={todo:'«还没做»',doing:'«正在做»',wait:'«等你确认»',done:'«做完了»',skip:'«不用做»',block:'«卡住了»','?':'«待核实»'},DONE=x=>x.s==='done'||x.s==='skip';
 function project(id,tab){const p=PROJ[id],mates=Object.values(ORG).filter(n=>n.p===id).length,past=p.flow.flatMap(f=>f.steps).filter(x=>x.s==='done'&&x.t).sort((a,b)=>b.t.localeCompare(a.t)),
   tabs={home:'«总览»',flow:'«进度»',team:'«人事»',...(p.fb.length?{fb:'«反馈»'}:{}),...(past.length?{log:'«做过什么»'}:{})},h=t=>'#p/'+encodeURIComponent(id)+(t==='home'?'':'/'+t);if(!tabs[tab])tab='home';
- $('#hi').textContent=p.dn;$('#title').textContent=p.n;
- $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a><nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
+ $('#hi').textContent=p.dn;$('#title').textContent=p.n;$('#tic').innerHTML=p.ic;
+ $('#pm').innerHTML=`<a class="back" href="#projects">← «全部项目»</a>${p.cv}<nav class="menu">${Object.entries(tabs).map(([k,v])=>`<a href="${h(k)}" aria-current="${k===tab}">${v}${k==='fb'?`<span>${p.fb.length}</span>`:k==='team'&&mates?`<span>${mates}</span>`:''}</a>`).join('')}</nav><hr>`
   +(p.g==='off'?'':`<button type="button" class="sw" role="switch" data-now="${p.auto}" data-k="P-${esc(id)}" data-on="«「${esc(p.n)}」打开自动运行»" data-off="«「${esc(p.n)}」关掉自动运行»"><i></i>«自动跑»</button><div class="note">«打开后，公司有额度就接着做它，遇到要你定的才停»</div>`)
   +(chatUrl(p.s)?`<div class="btns" style="margin-top:16px"><a href="${chatUrl(p.s)}">«和负责人聊»</a></div>`:'');
  const v=$('#v-p'),pct=p.pct,strip=p.flow.length>1?`<div class="hd"><h2>«走到哪了»</h2><a class="small" href="${h('flow')}">«看每一步»</a></div><div class="strip">${p.flow.map((f,i)=>{const n=f.steps.filter(DONE).length;return`<a href="${h('flow')}" class="${i===curPhase(p)?'cur':''}"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small">${n===f.steps.length?'«做完了»':n+'/'+f.steps.length}</span><div class="bar"><i style="width:${n/f.steps.length*100}%"></i></div></a>`}).join('')}</div>`:'';
  const p0=p.fb.filter(b=>b.sev==='P0');
- if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><span class="tile">${ICON[p.d]||ICON.send}</span><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>«接下来：»${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">«这一版走了 ${Math.round(pct)}%»</small></div>`}</div>`
+ if(tab==='home')v.innerHTML=`<div class="hero ask g${{you:2,bad:2,go:0,live:0}[p.g]??1}"><div class="t"><div><h2>${esc(p.why)}</h2>${p.next&&p.next!==p.why?`<small>«接下来：»${esc(p.next)}</small>`:''}</div></div>${pct==null?'':`<div><div class="bar"><i style="width:${pct}%"></i></div><small style="display:block;margin-top:6px">«这一版走了 ${Math.round(pct)}%»</small></div>`}</div>`
    +(p.asks?`<div class="hd"><h2>«等你处理»</h2></div><div class="feat">${p.asks}</div>`:'')+(p.told?`<div class="hd"><h2>«你答复过的»</h2></div><div class="feat">${p.told}</div>`:'')+(p0.length?`<div class="hd"><h2>«要先修的»</h2><a class="small" href="${h('fb')}">«全部反馈»</a></div>${p0.map(fbRow).join('')}`:'')+strip
    +p.skills+(p.goal||p.note?`<div class="hd"><h2>«要记得的»</h2></div><div class="card">${[p.goal,p.note].filter(Boolean).map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:'');
  else if(tab==='flow'){v.innerHTML='<div></div>'+(p.ops.length?`<div class="hd"><h2>«上线以后一直要管的»</h2></div><div class="strip">${p.ops.map(o=>`<a href="${h(/bug|建议/.test(o[0])&&p.fb.length?'fb':'flow')}"><b>${esc(o[0])}</b><span class="st"><i class="dot ${o[1]==='bad'?'red':'amber'}"></i>${esc(o[2])}</span></a>`).join('')}</div>`:'');Flow(v.firstChild,id,p)}
@@ -777,6 +804,9 @@ else setInterval(()=>{if(!busy()&&cur!=='people'&&cur!=='p')again()},120000);
 
 
 def render(s, y, ev, plan):
+    LOOK.clear(), MARK.clear()
+    MARK.update(looks.marks(s["projects"].values()))
+    LOOK.update(looks.pictures(s["projects"].values()))
     for i, n in enumerate(x for x in depts(s) if x["id"] not in HUE):
         HUE[n["id"]] = MORE[i % len(MORE)]
     me = s["org"]["user"]["name"]
@@ -806,7 +836,7 @@ def render(s, y, ev, plan):
     return (f'<!doctype html><html lang="{"zh-CN" if lang.now == "zh" else lang.now}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<meta name="app" content=""><title>{_("螃蟹公司")}</title><style>{say_it(CSS)}</style></head><body><div class="win"><nav class="rail" aria-label="{_("换页")}">{rail}'
             f'</nav><aside class="side" id="pm"></aside>'
-            f'<main class="main"><div class="head"><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
+            f'<main class="main"><div class="head"><div class="ttl"><span id="tic"></span><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
             + "".join(f'<section class="view" id="v-{k}" aria-label="{VIEWS[k]}">{v}</section>' for k, v in body.items())
             + f'<section class="view" id="v-p" aria-label="{_("项目详情")}"></section>'
             + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, act))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")

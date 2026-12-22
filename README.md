@@ -24,7 +24,7 @@ Crab Company takes them on side by side: feasibility, planning, staffing, execut
 
 <p align="center"><b>Any AI can run the company.</b> Open it with the one you already use, and the others become contractors it can hire.</p>
 
-<p align="center"><img src="docs/images/en/demo.webp" alt="Board demo: answering two to-dos and submitting them, then viewing progress, people, skills and dark mode" width="92%"></p>
+<p align="center"><img src="docs/images/en/demo.webp" alt="Board demo: answering two to-dos and adding a note, browsing the project cards, then viewing progress, people, skills and dark mode" width="92%"></p>
 
 |  | Step | Example |
 |---|---|---|
@@ -93,14 +93,20 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 <td valign="top"><b>🤝 AIs that work together</b><br>Claude, ChatGPT and Gemini can each run the company or be hired by it. Projects marked private are never sent out.</td>
 <td valign="top"><b>🌏 English and Chinese</b><br>The board, rules and commands switch together. A new language needs one table and one set of rules.</td>
 </tr>
+<tr>
+<td valign="top"><b>🖼 Projects at a glance</b><br>The board uses the icon and cover already in each project folder. You can also choose a picture, an emoji or a colour.</td>
+<td valign="top"><b>✍️ Answer on the spot</b><br>Pick an option or write your own answer on any to-do. "Do it" opens the chat or web page where it gets done.</td>
+<td valign="top"><b>🗂 Reorganise at any time</b><br>Move a project to another department. Its team, chats and tasks move with it, and it follows the skills of the new department.</td>
+</tr>
 </table>
 
 ### One board for every project
 
-See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own progress, people and history.
+See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own icon and cover, progress, people and history.
 
+<p align="center"><img src="docs/images/en/projects.webp" alt="Projects page: one card with a cover and an icon for each project, grouped by whether they need you" width="92%"></p>
 <p align="center">
-  <img src="docs/images/en/projects.webp" alt="Projects page, grouped by whether they need you" width="49%">
+  <img src="docs/images/en/asks.webp" alt="To-do page: every item has options, an answer box and a Do it button" width="49%">
   <img src="docs/images/en/people.webp" alt="People page, an expandable organisation tree in dark mode" width="49%">
 </p>
 <p align="center"><img src="docs/images/en/flow.webp" alt="Project page showing the state of each step" width="92%"></p>
@@ -125,6 +131,8 @@ Skills you already have can become the company's working standards. Attach a pro
 | "Open the board" | Opens the board app (macOS) or the browser |
 | "Set the stop line to 60%" | Applies it immediately |
 | "Games should always use this skill" | Applies it to every current and future Games project |
+| "Move these projects to Content" | Moves their teams, chats and tasks along, and follows the rules of that department from then on |
+| "Use this picture as the project's cover" | Updates the board. The original picture is not changed |
 | "Stop this project" | Stops and archives it. No files are deleted, and it can be restored |
 
 Existing projects stay where they are; you only register the folder. Existing chats can be brought in too: active ones carry on, projects already split into teams move in as they are, and old ones become advisors. Once an old chat has written its handover and it has been checked, you are reminded to delete it and free the space. All follow one title format, "Project · Role", so they are easy to find. If progress is already tracked in another tool, about a dozen lines of Python connect it to the board, as described in [sources.md](skill/crab-company/references/en/sources.md). [Mishu](https://github.com/T0nyN1/Mishu-skill) is supported out of the box.
@@ -156,6 +164,7 @@ skill/crab-company/
     ├── co.py           the only way to write to the ledger
     ├── ai.py           what differs between AIs: detection, quota, hiring
     ├── board.py        generates the board
+    ├── looks.py        project icons and covers: finding, resizing, defaults
     ├── app.py          local board server, listens on 127.0.0.1 only
     ├── guard.py        guard script
     ├── lang.py         language switching
@@ -189,7 +198,7 @@ Code comments are in Chinese.
 
 ## Development
 
-Run all 120 tests, which takes about twenty seconds:
+Run all the tests, which takes about twenty seconds:
 
 ```bash
 python3 tests/run.py

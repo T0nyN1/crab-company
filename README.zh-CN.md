@@ -24,7 +24,7 @@
 
 <p align="center"><b>任何 AI 都能运行这家公司。</b>用你常用的那一家打开，其他几家就是可以调用的外包。</p>
 
-<p align="center"><img src="docs/images/zh/demo.webp" alt="看板演示：答复两件待办并提交，查看项目进度、人事和插件，最后切换到深色" width="92%"></p>
+<p align="center"><img src="docs/images/zh/demo.webp" alt="看板演示：答复两件待办并补充一句说明，浏览项目卡片，查看项目进度、人事和插件，最后切换到深色" width="92%"></p>
 
 |  | 步骤 | 示例 |
 |---|---|---|
@@ -93,14 +93,20 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 <td valign="top"><b>🤝 多家 AI 分工</b><br>Claude、ChatGPT、Gemini 都可以运行公司，也都可以承接外包。标记为私密的项目不会外发。</td>
 <td valign="top"><b>🌏 中英双语</b><br>看板、规则和命令同步切换。新增语言只需补充一份对照表和一套规则。</td>
 </tr>
+<tr>
+<td valign="top"><b>🖼 一眼认出每个项目</b><br>自动采用项目文件夹里已有的图标和封面，也可以自行指定图片、表情或颜色。</td>
+<td valign="top"><b>✍️ 待办即时答复</b><br>每件待办都可以点选选项或直接写下答复，「去完成」会带你到处理它的对话或网页。</td>
+<td valign="top"><b>🗂 随时调整归属</b><br>项目可以更换部门，团队、对话和任务随之转移，并自动采用新部门的 skill。</td>
+</tr>
 </table>
 
 ### 一个看板，掌握所有项目
 
-哪些事项等待你处理、哪些项目停滞、哪些存在严重问题，都可以在看板上直接看到。每个项目都有独立的进度、人事和历史记录。
+哪些事项等待你处理、哪些项目停滞、哪些存在严重问题，都可以在看板上直接看到。每个项目都有自己的图标和封面，以及独立的进度、人事和历史记录。
 
+<p align="center"><img src="docs/images/zh/projects.webp" alt="项目页：每个项目一张带封面和图标的卡片，按是否需要你处理分组" width="92%"></p>
 <p align="center">
-  <img src="docs/images/zh/projects.webp" alt="项目页，按是否需要你处理分组" width="49%">
+  <img src="docs/images/zh/asks.webp" alt="待办页：每件待办都有选项、输入框和「去完成」按钮" width="49%">
   <img src="docs/images/zh/people.webp" alt="人事页，可展开的组织树，深色" width="49%">
 </p>
 <p align="center"><img src="docs/images/zh/flow.webp" alt="项目详情页，显示每一步的状态" width="92%"></p>
@@ -125,6 +131,8 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --open
 | 「打开看板」 | 打开看板应用（macOS），或在浏览器中打开 |
 | 「把停线调到 60%」 | 立即生效 |
 | 「游戏部以后都使用这个 skill」 | 应用到游戏部现有和未来的所有项目 |
+| 「把这几个项目转到内容部」 | 团队、对话和任务一并转移，之后按内容部的规则执行 |
+| 「用这张图作为项目封面」 | 更新看板，原图保持不变 |
 | 「停止这个项目」 | 停止并归档，不删除任何文件，之后可以恢复 |
 
 现有项目不需要移动位置，登记所在文件夹即可。已有的对话也可以纳入管理：在用的继续使用，已按小组分工的项目整组进驻，旧对话转为顾问，自动写好交接并经过检查后，提醒你删除以释放空间。标题统一为「项目·岗位」，便于查找。如果进度已经记录在其他工具中，可以参考 [sources.md](skill/crab-company/references/zh/sources.md)，用十几行 Python 接入看板。[Mishu](https://github.com/T0nyN1/Mishu-skill) 已内置支持。
@@ -156,6 +164,7 @@ skill/crab-company/
     ├── co.py           账本的唯一写入口
     ├── ai.py           各家 AI 的差异：识别、额度、外包命令
     ├── board.py        生成看板页面
+    ├── looks.py        项目的图标和封面：查找、缩小、默认样式
     ├── app.py          看板的本机服务，只监听 127.0.0.1
     ├── guard.py        守卫脚本
     ├── lang.py         语言切换
@@ -187,7 +196,7 @@ CrabProjects/
 
 ## 参与开发
 
-运行全部 120 项测试，约需二十秒：
+运行全部测试，约需二十秒：
 
 ```bash
 python3 tests/run.py
