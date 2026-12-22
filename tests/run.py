@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import test_co  # noqa: E402
 
-NAMES = [k for k, v in vars(test_co).items() if isinstance(v, type) and issubclass(v, test_co.Base) and unittest.defaultTestLoader.getTestCaseNames(v)]
+NAMES = [k for k, v in vars(test_co).items() if isinstance(v, type) and issubclass(v, unittest.TestCase) and unittest.defaultTestLoader.getTestCaseNames(v)]
 
 
 def one(k):

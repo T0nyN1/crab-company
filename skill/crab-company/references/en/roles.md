@@ -48,6 +48,7 @@ In a turn started by a scheduled task or another chat's message, the app does no
 - Notes live in the ledger: `co.py memory add --as <self> --text --source`. One fact per note, under 600 characters, at most 30 per role. When full, merge or delete some (`memory drop`). Staff keep no notes; they put it in the hand-in and their manager notes it.
 - Each level only writes its own: project pitfalls with the project, shared methods with the department, staffing and rules with the company.
 - To read: `co.py memory show <role>` lists its notes and those of every level above. Briefs include the most recent ones automatically; outside AI only gets notes up to project level.
-- If a project has its own docs and memory (`CLAUDE.md`, `AGENTS.md`, `memory/`), details stay there. The ledger only holds what the next person must know first, with a source pointing there.
+- Notes in the ledger are also written to files for easy reading: project notes in `CrabProjects/projects/<id>/memory.md`, company and department notes in `CrabProjects/company/memory.md`. Read only: edits there are overwritten, so use the commands.
+- If a project has its own docs and memory (`CLAUDE.md`, `AGENTS.md`, `memory/`), they stay with the project itself. Do not move them into `CrabProjects` or copy them: two copies drift apart. The ledger only holds what the next person must know first, with a source pointing there.
 - If something is useful to the whole department, `route` it and let the department write it. Do not edit a higher level's notes.
 - Before staff leave, the team lead puts what is useful into the project notes. When a chat gets long, it is better to write a good handover and start fresh: the longer a chat is, the more every step has to reread.

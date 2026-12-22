@@ -4,6 +4,7 @@ Ask one thing at a time, and skip what you can work out. The user should see the
 
 ## 1. Create the ledger
 - Say what this is in one sentence: you manage people and projects, the user only says yes or no. The ledger exists only on this computer.
+- Everything the company keeps goes into one visible folder, `CrabProjects`, in the user's home folder by default. Ask once: keep it there, or put it where their projects live? For another place add `--at <that folder>`. Avoid folders that sync to the cloud.
 - Ask what to call them: `co.py init --lang en --name "Name"`. If they would rather not say, leave out `--name`. Then run `co.py manual` once; it holds the everyday rules.
 - To see what it looks like first: run `python3 <skill folder>/scripts/app.py --sample --lang en` in the background and open the address it prints. It is a made-up company that disappears when closed.
 
@@ -13,6 +14,7 @@ Ask one thing at a time, and skip what you can work out. The user should see the
 3. Write it into the ledger once the user agrees:
    - Departments: `co.py hire --as partner --id game --name Games --level dept --kind role --brief "what it covers"`. The IDs `game`, `software`, `research`, `media`, `life` and `tools` come with icons; other IDs use the first letter of the name.
    - Projects: `co.py project add --as game --id cat --name Name --goal "the goal in one sentence" --dir ~/projects/cat --state active`. For anything about money, résumés, school, health or family add `--private`, so its content never goes to outside AI. If you forget, add it later with `project set`.
+   - Projects that already have a folder **stay where they are**; point `--dir` at it. For a new project without a folder use `--here`, and it is created in `CrabProjects/projects/<id>/work/`.
 4. One or two departments and three to five projects are enough to start. No need to register everything at once.
 5. `co.py skill find` shows the skills installed on this computer. If one clearly fits a department, ask whether to attach it (`skills.md`).
 6. If these projects already have chats, ask whether to bring them in: active ones carry on, projects already split into teams move in as they are, and old ones become advisors until their handover is written and checked, then the user is asked to delete them ("Taking in the user's existing chats" in `chats.md`).
@@ -44,6 +46,10 @@ By default the guard works only in chats that loaded this skill. It blocks payme
 ## Outside AI and the intel desk
 Handing work to ChatGPT or Gemini: `workers.md`. Picking up leads from mail and Slack: `duet.md`. Neither is required.
 
-## New computer, backup, leaving
-- The ledger is one folder, `~/.crab-company/`. Copy it whole. It contains the user's projects and to-dos, so never commit it to a public repository. To keep it elsewhere, set the environment variable `CO_HOME`.
-- To stop using it: delete the link `~/.claude/skills/crab-company`, the board app on the desktop, and the hook and scheduled task added above. Whether to delete the ledger is up to the user.
+## New computer, backup, moving, stopping
+- Everything is in `CrabProjects`: `company/` holds the ledger, the board and the company's memory, `projects/<id>/` holds each project's description, memory and handovers. The location is stored in `~/.config/crab-company/home`.
+- Backup: copy the whole folder. Projects kept elsewhere are not in it and need their own backup. It contains the user's projects and to-dos, so never commit it to a public repository.
+- Moving or a new computer: move the whole folder first, then `co.py init --at <the folder that contains it>`. Old locations written in the ledger are updated too.
+- Earlier versions used `~/.crab-company`, which keeps working as it is. To move it, run `co.py init --at ~`: it is copied and the old one stays. To copy in a ledger from elsewhere, use `--from <ledger folder>`; this only works where there is no ledger yet.
+- The board app is in `CrabProjects` too. Drag it to the Dock if you use it often.
+- To stop using it: delete the link `~/.claude/skills/crab-company`, the board app, and the hook and scheduled task added above. Whether to delete `CrabProjects` is up to the user.

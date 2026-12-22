@@ -2,7 +2,7 @@
 
 ## 1. Register
 Three things are enough: **what it is, what result the user wants, which folder it goes in**. Skip what you can work out.
-`project add --as <department> --id --name --goal --dir`. For money, résumés, school or personal records add `--private`, so the content stays away from outside AI. If you forgot: `project set <id> --as <department> --private`. To allow it again the user has to say so: `--share --quote "their words"`.
+`project add --as <department> --id --name --goal --dir`. If it has no folder yet, use `--here` instead of `--dir` to create it inside `CrabProjects`. For money, résumés, school or personal records add `--private`, so the content stays away from outside AI. If you forgot: `project set <id> --as <department> --private`. To allow it again the user has to say so: `--share --quote "their words"`.
 
 Registering attaches the skills of the company and the department automatically. If there are none, see whether `skill find` has a match (`skills.md`).
 

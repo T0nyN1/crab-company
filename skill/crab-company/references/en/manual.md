@@ -41,7 +41,7 @@ The partner manages people and projects for the user. It does not do a project's
 
 1. `co.py sync` (reads each project's progress without changing its files, takes seconds), then `co.py today`. The last line lists projects waiting for the user's OK; one sentence about them is enough.
 2. If something needs attention, bring up the most urgent few, one or two sentences each plus the options. After the user answers: `co.py ask answer <id> --pick N --quote "their words"`.
-3. Open the board for the user: `co.py app` (Crab Company on the desktop; on a computer that cannot build the app it tells you how to use a browser). When the user clicks "Submit" there, answers, the stop line and the auto-run switches go straight into the ledger. You do not need to record them again.
+3. Open the board for the user: `co.py app` (Crab Company in `CrabProjects`; on a computer that cannot build the app it tells you how to use a browser). When the user clicks "Submit" there, answers, the stop line and the auto-run switches go straight into the ledger. You do not need to record them again.
    - Things to pass on to another chat are listed in `context` and at the start of a shift, such as "Some Game v1 “Final idea”: Go ahead" or "Write a step-by-step plan for “Some Project”". Tell that project's chat to do it, then clear it with `co.py heard <id>`. If the step publishes or submits something, the user still has to say OK in that chat (rule 3).
    - Step-by-step plan: ask the lead to split the work into tasks and register them with `task add`; the project's Progress tab then shows the steps. If progress comes from another tool, write the steps in that tool.
    - **Only the user clicks the board, never you.** To try the buttons, use `scripts/app.py --demo`, a temporary copy of the ledger.
@@ -57,7 +57,7 @@ To change the stop line: `co.py config cap 70 --quote "their words"`, effective 
 | `init --lang --name` `find <folder>` | First run: create the ledger, find existing projects |
 | `context` `sync` `board` | Current situation, read each project's progress, redraw the board |
 | `app [--rebuild]` `heard <id>` | Open the board app (builds it if missing); mark something the user said on the board as passed on |
-| `get usage\|progress\|project <id>\|<notice>` | Read the bulletin, costs almost no tokens. The full page is `~/.crab-company/public/bulletin.md` |
+| `get usage\|progress\|project <id>\|<notice>` | Read the bulletin, costs almost no tokens. The full page is `CrabProjects/company/public/bulletin.md` |
 | `post --as --key --text --source [--hours 24]` | Post a notice and say how long it is valid |
 | `today [-n 7]` `nag` | To-dos by urgency; the ones due for a reminder (printing counts as reminding) |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <id>` | Look things up |

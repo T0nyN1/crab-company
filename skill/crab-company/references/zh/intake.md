@@ -2,7 +2,7 @@
 
 ## 1. 登记
 跟用户问清三件事就够：**是什么、要什么结果、放哪个目录**。能推出来的不问。
-`project add --as <部门> --id --name --goal --dir`。涉及钱、简历、学业、个人资料的加 `--private`，内容不给外部 AI。漏了就 `project set <编号> --as <部门> --private`；要改回能给，得用户亲口说：`--share --quote "原话"`。
+`project add --as <部门> --id --name --goal --dir`。没有现成文件夹的，把 `--dir` 换成 `--here`，本体建在 `CrabProjects` 里。涉及钱、简历、学业、个人资料的加 `--private`，内容不给外部 AI。漏了就 `project set <编号> --as <部门> --private`；要改回能给，得用户亲口说：`--share --quote "原话"`。
 
 登记时会自动带上公司和部门挂着的 skill。没有能带的，用 `skill find` 看看有没有对得上的（`skills.md`）。
 

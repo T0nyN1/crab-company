@@ -6,10 +6,10 @@
 - **Mishu**（github.com/T0nyN1/Mishu-skill）：登记项目时写 `--src mishu:G01`。
 
 ## 自己加一个
-在 `~/.crab-company/sources/` 放一个 Python 文件，里面写一个 `read()`，**只读**，返回一个字典。`co.py sync` 会调用它，跑不起来会说是哪个文件、什么错，不影响别的来源。这个文件会在用户电脑上直接运行，只放自己写的或看过的。
+在 `CrabProjects/company/sources/` 放一个 Python 文件，里面写一个 `read()`，**只读**，返回一个字典。`co.py sync` 会调用它，跑不起来会说是哪个文件、什么错，不影响别的来源。这个文件会在用户电脑上直接运行，只放自己写的或看过的。
 
 ```python
-# ~/.crab-company/sources/todo.py
+# CrabProjects/company/sources/todo.py
 from pathlib import Path
 
 

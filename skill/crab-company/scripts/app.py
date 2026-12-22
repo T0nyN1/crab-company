@@ -220,7 +220,7 @@ def main():
         os.environ["CO_HOME"] = tmp
         import sample
         sample.fill(a.lang or "zh")
-        os.environ["CO_SKILLS"] = str(Path(tmp) / "skills")
+        os.environ["CO_SKILLS"] = str(sample.co.HOME / "skills")
         a.no_sync = True
     if a.demo:
         import co as real
@@ -231,6 +231,10 @@ def main():
         os.environ["CO_HOME"] = tmp
         del sys.modules["co"]
     import co
+    try:
+        co.lost()
+    except co.Stop as e:
+        raise SystemExit(str(e))
     port = a.port if a.port is not None else 4791 if a.demo else 4792 if a.sample else 4780
     if port and already(port, co.HOME):
         return print(f"READY http://127.0.0.1:{port}/", flush=True)

@@ -100,7 +100,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
 <rect x="978" y="584" width="266" height="96" rx="16" fill="#12251f" stroke="#5fe0b0" stroke-opacity="0.9" stroke-width="2"/>
 <g transform="translate(1000 607) scale(5)"><path fill="#5fe0b0" d="M1 0h8v1h-8zM0 1h2v1h-2zM8 1h2v1h-2zM0 2h2v1h-2zM3 2h4v1h-4zM8 2h2v1h-2zM0 3h2v1h-2zM8 3h2v1h-2zM0 4h2v1h-2zM3 4h4v1h-4zM8 4h2v1h-2zM0 5h2v1h-2zM8 5h2v1h-2zM0 6h2v1h-2zM3 6h2v1h-2zM8 6h2v1h-2zM0 7h2v1h-2zM8 7h2v1h-2zM0 8h10v1h-10zM1 9h8v1h-8z"/></g>
 <text class="t" x="1068" y="626" text-anchor="start" fill="#fff">账本</text>
-<text class="s" x="1068" y="657" text-anchor="start" fill="#fff">~/.crab-company/</text>
+<text class="s" x="1068" y="657" text-anchor="start" fill="#fff">CrabProjects/</text>
 <rect x="40" y="580" width="192" height="104" rx="16" fill="#1d1a2e" stroke="#8fb4ff" stroke-opacity="0.6" stroke-width="2"/>
 <text class="t" x="136" y="626" text-anchor="middle" fill="#fff">看板</text>
 <text class="s" x="136" y="658" text-anchor="middle" fill="#fff">汇总所有项目</text>

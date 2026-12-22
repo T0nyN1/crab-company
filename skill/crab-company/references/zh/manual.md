@@ -41,7 +41,7 @@
 
 1. `co.py sync`（读各项目的进度，不改它们的文件，几秒），再 `co.py today`。最后一行列着停在等用户确认的项目，用一句话带上就行。
 2. 有要处理的，挑最急的几件说，每件一两句加选项。用户回答后，`co.py ask answer <编号> --pick N --quote "原话"`。
-3. 打开看板给用户看：`co.py app`（桌面上的「螃蟹公司」；编不了 app 的电脑，它会告诉你怎么用浏览器开）。用户在 app 里点「提交」，待办答复、停线、自动运行开关会直接进账本，不用你再记。
+3. 打开看板给用户看：`co.py app`（`CrabProjects` 里的「螃蟹公司」；编不了 app 的电脑，它会告诉你怎么用浏览器开）。用户在 app 里点「提交」，待办答复、停线、自动运行开关会直接进账本，不用你再记。
    - 要转给别的对话的话，会列在 `context` 和值班开头「用户在看板上说的」里，像「某游戏 v1「想法定稿」：可以，往下走」「「某项目」列一份分步计划」。告诉那个项目的对话去办，办了就 `co.py heard <编号>` 销掉。这一步要是发布、投稿这类对外的事，用户还得在那个对话里亲口点头（铁律 3）。
    - 分步计划：让负责人拆成任务，用 `task add` 登记，详情页的「进度」就有步骤了。进度来自别的工具的项目，步骤写在那个工具里。
    - **看板只给用户点，AI 不替点。** 要试按钮，用 `scripts/app.py --demo`，那是账本的临时副本。
@@ -57,7 +57,7 @@
 | `init --lang --name` `find <文件夹>` | 第一次用：建账本、找现有的项目 |
 | `context` `sync` `board` | 情况、读各项目进度、重画看板 |
 | `app [--rebuild]` `heard <编号>` | 打开看板 app（没有就编一个）；用户在看板上说的话转到了 |
-| `get usage\|progress\|project <编号>\|<公告名>` | 读公告板，几乎不花 token。整页在 `~/.crab-company/public/bulletin.md` |
+| `get usage\|progress\|project <编号>\|<公告名>` | 读公告板，几乎不花 token。整页在 `CrabProjects/company/public/bulletin.md` |
 | `post --as --key --text --source [--hours 24]` | 贴一条公告，写明管多久 |
 | `today [-n 7]` `nag` | 按紧急程度列待办；该催的（打印即算催过） |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <编号>` | 查账 |

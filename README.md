@@ -104,7 +104,7 @@ Skills you already have can become the company's working standards. Attach a pro
 |---|---|
 | "What needs my attention today?" | Lists the most urgent items, each with options |
 | "I want to make a…" | Investigates first, then asks whether to go ahead |
-| "Open the board" | Opens the desktop board app (macOS) or the browser |
+| "Open the board" | Opens the board app (macOS) or the browser |
 | "Set the stop line to 60%" | Applies it immediately |
 | "Games should always use this skill" | Applies it to every current and future Games project |
 | "Stop this project" | Stops and archives it. No files are deleted, and it can be restored |
@@ -117,7 +117,7 @@ Existing projects stay where they are; you only register the folder. Existing ch
 - **Personal details need your permission every time**, and each permission expires after one use. "Always fill it in for me" still applies only once.
 - **Public actions need confirmation on the spot**: publishing, sending messages, permanent deletion and creating accounts, in the chat that performs them.
 - **Auto-run is off by default** and works only when both the main switch and the project's switch are on.
-- **Data stays on your computer.** The ledger is in `~/.crab-company/`, and the board listens on the local address only. When a task is assigned to ChatGPT or Gemini, its content is sent to that provider.
+- **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. When a task is assigned to ChatGPT or Gemini, its content is sent to that provider.
 
 Most of these are rules written for the AI and depend on the AI following them. A guard script adds protection: it blocks the AI from typing bank card and ID numbers into pages and apps, requires a one-time permission for phone numbers and email addresses, and prevents direct edits to the ledger.
 
@@ -145,13 +145,24 @@ skill/crab-company/
     └── mac/            macOS board window
 ```
 
+Your data is kept apart from the code, in one visible folder. It sits in your home folder by default, and you can choose another place on the first run:
+
+```
+CrabProjects/
+├── company/            Ledger, board, bulletin, company and department memory
+└── projects/<id>/      Description and staff, memory and handovers of each project
+    └── work/           The project itself, or leave it where it already is
+```
+
+To back up, copy the folder. To move it, move the folder and run `co.py init --at <new place>`.
+
 Code comments are in Chinese.
 
 ## Known limitations
 
 - Developed and tried on macOS. Linux has only passed the automated tests, and the board opens in the browser there. Windows is not supported.
 - Auto-run depends on scheduled tasks in the Claude desktop app, which requires the app to be open and the computer awake. Automatic usage checks also need the desktop app.
-- The desktop board app needs macOS and the Xcode command line tools. Otherwise, use the browser.
+- The board app needs macOS and the Xcode command line tools. Otherwise, use the browser.
 - Gemini cannot be called from the command line yet. Either allow the AI to control the computer or paste the brief manually.
 - The "intel desk" collects leads from mail and Slack through Duet. Its rules are complete, but it has not been verified with a live connection.
 

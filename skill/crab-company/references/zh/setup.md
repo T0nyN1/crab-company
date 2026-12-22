@@ -4,6 +4,7 @@
 
 ## 1. 建账本
 - 一句话讲清这是什么：你管人和项目，用户只管点头。账本只存在这台电脑上。
+- 公司的东西都放在一个看得见的文件夹 `CrabProjects` 里，默认建在用户主目录。问一句：就放这，还是放到平时放项目的地方？选了别处就加 `--at <那个文件夹>`，别选会同步到云端的。
 - 问怎么称呼：`co.py init --lang zh --name "称呼"`。不想说就不写 `--name`。建完跑一次 `co.py manual`，里面是平时要守的规矩。
 - 想先看看长什么样：`python3 <skill 目录>/scripts/app.py --sample`（后台跑），打开它给的网址。里面是编出来的示例公司，关掉就没了。
 
@@ -13,6 +14,7 @@
 3. 用户点头后再写进账本：
    - 部门：`co.py hire --as partner --id game --name 游戏部 --level dept --kind role --brief "管什么"`。编号用 `game`、`software`、`research`、`media`、`life`、`tools` 的自带图标，别的编号用名字第一个字当图标。
    - 项目：`co.py project add --as game --id cat --name 名字 --goal "一句话目标" --dir ~/projects/cat --state active`。涉及钱、简历、学业、病历、家人的加 `--private`，内容就不会发给外部 AI；漏了可以用 `project set` 补。
+   - 已经有文件夹的项目**原地不动**，`--dir` 指过去。新项目没有文件夹的，用 `--here`，本体就建在 `CrabProjects/projects/<编号>/work/`。
 4. 一两个部门、三五个项目就能开始，不用一次登记完。
 5. `co.py skill find` 看这台电脑上装着哪些 skill。有明显对得上某个部门的，问一句要不要挂上（`skills.md`）。
 6. 这些项目已经开过对话的，问一句要不要一起接进来：在用的接着用；本来就分好组的整组进驻；旧的当顾问，交接写完、验过以后再请用户删（`chats.md`「接管用户已有的对话」）。
@@ -44,6 +46,10 @@
 ## 外部 AI、情报组
 派活给 ChatGPT、Gemini：`workers.md`。从邮件、Slack 收线索：`duet.md`。都不是必须的。
 
-## 换电脑、备份、不用了
-- 账本是一个文件夹 `~/.crab-company/`，整个拷走就行。里面有用户的项目和待办，别提交到公开仓库。想放别处就设环境变量 `CO_HOME`。
-- 不用了：删掉 `~/.claude/skills/crab-company` 这个链接、桌面上的看板 app、上面加的钩子和定时任务。账本由用户自己决定删不删。
+## 换电脑、备份、搬家、不用了
+- 公司的东西都在 `CrabProjects` 里：`company/` 是账本、看板和公司的记忆，`projects/<编号>/` 是每个项目的说明、记忆和交接。位置记在 `~/.config/crab-company/home`。
+- 备份：整个文件夹拷走。放在别处的项目本体不在里面，要另外备份。里面有用户的项目和待办，别提交到公开仓库。
+- 搬家、换电脑：先把整个文件夹挪过去，再 `co.py init --at <放它的文件夹>`，账本里写着的旧位置会一起改。
+- 以前的版本放在 `~/.crab-company`：不搬也照常用。要搬就 `co.py init --at ~`，会抄一份过去，旧的不动。别处的账本用 `--from <账本文件夹>` 抄进来，只能抄进还没有账本的地方。
+- 看板 app 也放在 `CrabProjects` 里，常用就拖到程序坞。
+- 不用了：删掉 `~/.claude/skills/crab-company` 这个链接、看板 app、上面加的钩子和定时任务。`CrabProjects` 由用户自己决定删不删。

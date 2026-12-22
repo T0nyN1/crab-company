@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """co.py: 公司的唯一账本。组织、项目、任务、待办、用量、授权都只经这个脚本写。
 
-只用标准库。数据在 ~/.crab-company/（可用环境变量 CO_HOME 换地方，测试就是这么跑的）。
+只用标准库。数据在 CrabProjects 文件夹里，放哪由用户定（init --at），位置记在 ~/.config/crab-company/home；环境变量 CO_HOME 可以临时换地方，测试就是这么跑的。
+  CrabProjects/company/        公司：账本、看板、公告板、公司和部门的记忆
+  CrabProjects/projects/<编号>/  项目：说明、记忆、交接；本体可以放在里面的 work/，也可以在外面
 退出码：0 成功；2 参数或状态不对；3 要用户本人（没有原话、没授权、要本人做）；4 没有权限（越级、不是你的下属）；5 现在不该跑（用量、锁、自动运行没开）；6 公告板上这条过期了，轮到你刷新。
 """
 import argparse
@@ -28,10 +30,29 @@ from lang import Words, _, langs, room
 SCRIPT = Path(__file__).resolve()
 SKILL = "crab-company"
 CLI = f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
-HOME = Path(os.environ.get("CO_HOME") or f"~/.{SKILL}").expanduser()
-STATE, SYNC, EVENTS = HOME / "state.json", HOME / "sync.json", HOME / "events.jsonl"
-BOARD, RUNS = HOME / "board" / "index.html", HOME / "runs"
-BULLETIN = HOME / "public" / "bulletin.md"
+POINT, FOLDER = Path.home() / ".config" / SKILL / "home", "CrabProjects"
+
+
+def find_root():
+    """公司的文件夹在哪：环境变量 → 用户定的 → 旧版的 ~/.crab-company → 默认。"""
+    if v := os.environ.get("CO_HOME"):
+        return Path(v).expanduser()
+    with contextlib.suppress(OSError):
+        if v := POINT.read_text("utf-8").strip():
+            return Path(v)
+    old = Path.home() / f".{SKILL}"
+    return old if (old / "state.json").exists() else Path.home() / FOLDER
+
+
+def use_root(p):
+    global ROOT, HOME, STATE, SYNC, EVENTS, BOARD, RUNS, BULLETIN
+    ROOT = Path(p)
+    HOME = ROOT if (ROOT / "state.json").exists() else ROOT / "company"  # 旧版账本直接在最外层，照样认
+    STATE, SYNC, EVENTS = HOME / "state.json", HOME / "sync.json", HOME / "events.jsonl"
+    BOARD, RUNS, BULLETIN = HOME / "board" / "index.html", HOME / "runs", HOME / "public" / "bulletin.md"
+
+
+use_root(find_root())
 
 RANK = {"staff": 0, "team": 1, "project": 2, "dept": 3, "partner": 4, "user": 5}
 LEVEL_ZH = Words({"staff": "员工", "team": "团队", "project": "项目组", "dept": "部门", "partner": "合伙人", "user": "用户"})
@@ -103,6 +124,8 @@ def load():
                 s["config"].update(v)
             else:
                 s[k] = v
+    else:
+        lost()
     lang.use(s["config"]["lang"])
     s["org"]["partner"]["name"] = _("合伙人")
     if s["org"]["user"]["name"] in ("你", "You"):
@@ -112,9 +135,18 @@ def load():
     return s
 
 
+def lost():
+    """用户定的文件夹不见了：挪走了，或者硬盘没接上。不能当成第一次用，另建一本空账。"""
+    if not os.environ.get("CO_HOME") and POINT.exists() and not STATE.exists() and not ROOT.exists():
+        # 账本读不到，不知道用户说哪种话，两种都写
+        raise Stop(2, f"公司的文件夹应该在 {ROOT}，现在找不到。硬盘没接上就先接上；挪走了就跑 init --at 新位置\n"
+                      f"The company folder should be at {ROOT} but is not there. If the drive is not connected, connect it. If the folder was moved, run init --at <new place>")
+
+
 @contextlib.contextmanager
 def edit():
     """加锁读、改、原子写；写之前留一份 .bak；写完重画看板。"""
+    lost()
     HOME.mkdir(parents=True, exist_ok=True)
     with open(HOME / ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
@@ -219,8 +251,53 @@ def draw():
         s, y = load(), load_sync()
         put(BOARD, board.render(s, y, read_events(400), usage_plan(s)))
         put(BULLETIN, bulletin(s, y))
+        folders(s)
     except Exception as e:  # 看板画坏了不能连累账本
         print(_("（看板没画出来：{}）", e), file=sys.stderr)
+
+
+# ---------- CrabProjects：一个项目一个文件夹 ----------
+
+def place(s, i):
+    """这个岗位的东西放哪：项目里的放项目的文件夹，别的放公司的。"""
+    p = next((x for x in [i, *ancestors(s, i)] if x in s["projects"]), "")
+    return ROOT / "projects" / p if p else HOME
+
+
+def memo(s, ids):
+    out = []
+    for i in ids:
+        if m := s["memory"].get(i):
+            out += [f"\n## {s['org'][i]['name'] if i in s['org'] else i}\n", *("- " + _("{}（{}，{}）", x["text"], x["source"], x["t"][:10]) for x in m)]
+    return "\n".join(out) + "\n" if out else ""
+
+
+def folders(s):
+    """把账本里的内容写成看得懂的文件：每个项目的说明和记忆。只有内容变了才写；文件夹里别的东西不动。"""
+    def save(f, text):
+        if (f.read_text("utf-8") if f.exists() else None) != text:
+            put(f, text)
+    head = "> " + _("由 co.py 自动写，手改会被盖掉。这个文件夹里别的文件不会动。") + "\n"
+    top = [i for i, n in s["org"].items() if n["level"] in ("partner", "dept")]
+    save(HOME / "memory.md", f"# {_('公司和部门的记忆')}\n\n{head}" + (memo(s, top) or "\n" + _("还没有") + "\n"))
+    for p in s["projects"].values():
+        d, team = ROOT / "projects" / p["id"], [i for i in s["org"] if under(s, i, p["id"])]
+        if p["state"] == "archived" and not d.exists():
+            continue
+        rows = [f"# {p['name']}\n", head, _("- 目标：{}", p["goal"]), _("- 状态：{}", P_STATES[p["state"]]), _("- 本体：{}", p["dir"] or _("还没定")),
+                *([_("- 备注：{}", p["note"])] if p.get("note") else []), f"\n## {_('谁在做')}\n"]
+        for i in team:
+            n = s["org"][i]
+            if n["status"] != "left":
+                rows.append(f"- **{chat_title(s, i)}** `{i}`")
+                rows += [f"  - {n['brief']}"] if n.get("brief") and n["brief"] != p["goal"] else []
+                rows += ["  - " + _("只动这些文件：{}", _("、").join(n["scope"]))] if n.get("scope") and i != p["id"] else []
+                rows += ["  - " + _("对话：{}", f"`{n['session']}`")] if n.get("session") else []
+            rows += [f"  - {past_title(s, i, x)} `{x['session']}` {x['handover']}".rstrip() for x in n.get("past", [])]
+        if ks := skills_for(s, p["id"]):
+            rows += [f"\n## {_('要用的 skill')}\n", *(f"- **{k['id']}** {k['what']}" for k in ks)]
+        save(d / "project.md", "\n".join(rows) + "\n")
+        save(d / "memory.md", f"# {_('{}的记忆', p['name'])}\n\n{head}" + (memo(s, team) or "\n" + _("还没有") + "\n"))
 
 
 # ---------- 信息公告板：查一次，大家读 ----------
@@ -579,6 +656,7 @@ def cmd_chat_open(a):
     out += [_("管什么：{}", n["brief"])] if n.get("brief") else []
     out += [_("只动这些文件：{}", _("、").join(n["scope"]))] if n.get("scope") else []
     out += [_("项目目录：{}", p["dir"])] if p and p["dir"] else []
+    out += [_("公司给这个项目的文件夹：{}（说明、记忆、交接都在里面）", place(s, a.id))] if p else []
     out += [_("上级：「{}」（{}）。有事用 SendMessage 发到这个编号，别按标题发。", chat_title(s, boss["id"]), boss["session"])] if boss else []
     if last := now_ or (n.get("past") or [None])[-1]:
         hand = tk["handover"] or last.get("handover", "")
@@ -647,9 +725,9 @@ def hand_path(s, i, h):
     return p if p.is_absolute() else Path(d or ".").expanduser() / p
 
 
-def hand_text(n, sid, miss=""):
+def hand_text(s, n, sid, miss=""):
     """发给旧对话的话：请它写交接。"""
-    f, me = HOME / "handover" / f"{n['id']}-{sid[-8:]}.md", f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
+    f, me = place(s, n["id"]) / "handover" / f"{n['id']}-{sid[-8:]}.md", f"python3 ~/.claude/skills/{SKILL}/scripts/co.py"
     f.parent.mkdir(parents=True, exist_ok=True)
     return _("""公司要把这个对话转成顾问，以后的活由别人接。请你写一份交接，写完就不再给你派活了。
 写到 {}。读的人没看过这个对话，手上只有这一份，所以要写全：
@@ -712,7 +790,7 @@ def cmd_chat_handover(a):
         if not n.get("session"):
             raise Stop(2, _("这个岗位现在没有对话"))
         n["by"] = session()
-    print(_("用 SendMessage 发给 {}：", n["session"]) + "\n--------\n" + hand_text(n, n["session"]))
+    print(_("用 SendMessage 发给 {}：", n["session"]) + "\n--------\n" + hand_text(s, n, n["session"]))
 
 
 def cmd_chat_handed(a):
@@ -816,12 +894,12 @@ def cmd_chat_next(a):
                 elif x.get("tries", 0) >= 2:
                     x.update(asked=ts())
                     busy += 1
-                    out.append(_("{} 请了两次都没写。派一个子代理用 list_events 从头翻它的记录，照下面这段替它写，写完加 --session {} 交上来：", past_title(s, n["id"], x), x["session"]) + "\n--------\n" + hand_text(n, x["session"], x.get("miss", "")) + "\n--------")
+                    out.append(_("{} 请了两次都没写。派一个子代理用 list_events 从头翻它的记录，照下面这段替它写，写完加 --session {} 交上来：", past_title(s, n["id"], x), x["session"]) + "\n--------\n" + hand_text(s, n, x["session"], x.get("miss", "")) + "\n--------")
                 else:
                     x["state"] = ""
             for n, x in sorted(go(""), key=lambda y: -y[1].get("tries", 0))[:max(0, a.n - busy)]:
                 x.update(state="asked", asked=ts(), tries=x.get("tries", 0) + 1, by=session())
-                out.append(_("用 SendMessage 发给 {}（{}）；归档了的先 unarchive_session：", x["session"], past_title(s, n["id"], x)) + "\n--------\n" + hand_text(n, x["session"], x.pop("miss", "")) + "\n--------")
+                out.append(_("用 SendMessage 发给 {}（{}）；归档了的先 unarchive_session：", x["session"], past_title(s, n["id"], x)) + "\n--------\n" + hand_text(s, n, x["session"], x.pop("miss", "")) + "\n--------")
         elif not out:
             raise Stop(5, plan["why"])
         c = {k: len(go(k)) for k in ("", "asked", "handed", "ready")}
@@ -1003,6 +1081,10 @@ def cmd_project_add(a):
             raise Stop(2, _("编号 {} 已经有了，换一个", a.id))
         s["org"][a.id] = {"id": a.id, "name": a.lead or a.name + _("·负责人"), "level": "project", "parent": a.as_, "kind": "role",
                           "status": "on", "brief": a.goal, "scope": [a.dir] if a.dir else [], "session": "", "hired": ts()}
+        if a.here:
+            a.dir = str(ROOT / "projects" / a.id / "work")
+            Path(a.dir).mkdir(parents=True, exist_ok=True)
+            s["org"][a.id]["scope"] = [a.dir]
         s["projects"][a.id] = {"id": a.id, "name": a.name, "dept": a.as_, "dir": a.dir or "", "goal": a.goal, "state": a.state,
                                "size": "solo", "weight": 1, "auto": False, "share": not a.private, "judge": "", "budget": 0,
                                "src": a.src or "", "note": a.note or "", "check": {}, "created": ts()}
@@ -2218,14 +2300,67 @@ def cmd_find(a):
         print(f"{t or _('没有文件')}\t{d}")
 
 
+CLOUD = re.compile(r"/(Mobile Documents|CloudStorage|Dropbox|OneDrive[^/]*|Google Drive|iCloud[^/]*)(/|$)", re.I)
+
+
+def settle_at(at):
+    """定下 CrabProjects 放在哪。已经有的就认过去，没有的新建；旧账本抄过去，不删旧的。"""
+    root, was, old = at if at.name == FOLDER or (at / "company" / "state.json").exists() else at / FOLDER, ROOT, STATE.exists()
+    if os.environ.get("CO_HOME"):
+        raise Stop(2, _("设了环境变量 CO_HOME，位置由它定"))
+    if CLOUD.search(str(root)):
+        print(_("提醒：{} 会同步到云端。账本里有你的项目和待办，而且两台电脑同时写会乱，建议换个地方", root))
+    has = (root / "company" / "state.json").exists()
+    if old and not has and root != was:
+        if HOME != was:
+            raise Stop(2, _("请先把整个 {} 挪到 {}，再跑一次这条命令", was, root))
+        shutil.copytree(was, root / "company", ignore=shutil.ignore_patterns(".lock", "*.tmp"))
+        print(_("从 {} 抄来了。旧的没动，用几天没问题再自己删", was))
+    root.mkdir(parents=True, exist_ok=True)
+    put(POINT, str(root) + "\n")
+    use_root(root)
+    if has and root != was:  # 整个挪过来的：账本里写着的旧位置一起改
+        t = STATE.read_text("utf-8")
+        a, b = (json.dumps(str(x), ensure_ascii=False)[1:-1] for x in (was, root))
+        if a + "/" in t:
+            put(STATE, t.replace(a + "/", b + "/"))
+
+
 def cmd_init(a):
-    """第一次用：建账本，记下怎么称呼用户、说哪种话。再跑一次只改写了的那几样。"""
+    """第一次用：建文件夹和账本，记下怎么称呼用户、说哪种话。再跑一次只改写了的那几样。"""
+    if a.lang:
+        lang.use(a.lang)
+    if a.at:
+        settle_at(Path(a.at).expanduser().resolve())
+    if a.from_:
+        src = Path(a.from_).expanduser().resolve()
+        if not (src / "state.json").is_file():
+            raise Stop(2, _("{} 里没有账本", src))
+        if STATE.exists():
+            raise Stop(2, _("{} 已经有账本了，不盖掉它", HOME))
+        shutil.copytree(src, HOME, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".lock", "*.tmp"))
+        print(_("从 {} 抄来了。旧的没动，用几天没问题再自己删", src))
     with edit() as s:
         if a.lang:
             s["config"]["lang"] = a.lang
             lang.use(a.lang)
         if a.name is not None:
             s["org"]["user"]["name"] = a.name.strip()[:20] or _("你")
+    readme, ignore = ROOT / "README.md", ROOT / ".gitignore"
+    if HOME != ROOT and not readme.exists():
+        put(readme, _("""# CrabProjects
+
+螃蟹公司的文件夹，只存在这台电脑上。
+
+- `company/`：公司本身。账本、看板、公告板、公司和部门的记忆。`.json` 文件由 co.py 写，不要手改。
+- `projects/<编号>/`：一个项目一个文件夹。`project.md` 是说明和人员，`memory.md` 是记忆，`handover/` 是交接，这几样自动写。你自己的文件随便放，不会动。
+- `projects/<编号>/work/`：项目本体。也可以放在别处，`project.md` 里写着在哪。
+
+备份：整个文件夹拷走。换位置：整个文件夹挪过去，再跑 `co.py init --at 新位置`。
+里面有你的项目和待办，别放进公开仓库。
+"""))
+    if HOME != ROOT and not ignore.exists():
+        put(ignore, "*\n")  # 万一这个文件夹在别的仓库里面，也不会被提交；work/ 里自己的仓库不受影响
     print(_("账本在 {}，只存在这台电脑上", HOME))
 
 
@@ -2260,6 +2395,7 @@ def cmd_manual(a):
 
 
 def cmd_context(a):
+    lost()
     if not STATE.exists():
         print("还没有账本，这是第一次用。用户说中文就读 references/zh/setup.md，带用户把公司建起来")
         print("No ledger yet: this is the first run. If the user does not write Chinese, read references/en/setup.md and set the company up in English")
@@ -2302,7 +2438,7 @@ def cmd_app(a):
     import tempfile
     if sys.platform != "darwin" or not shutil.which("swiftc"):
         raise Stop(2, _("这台电脑编不了看板 app（要 macOS 和 Xcode 命令行工具）。改用浏览器：后台跑 python3 {} --open", shlex.quote(str(SCRIPT.parent / 'app.py'))))
-    desk = [Path.home() / "Desktop" / f"{n}.app" for n in (_(TITLE), TITLE, "Crab Company")]
+    desk = [d / f"{n}.app" for d in ([] if HOME == ROOT else [ROOT]) + [Path.home() / "Desktop"] for n in (_(TITLE), TITLE, "Crab Company")]
     app, src = Path(a.to).expanduser() if a.to else next((p for p in desk if p.exists()), desk[0]), SCRIPT.parent / "mac"  # 换过语言的，还用原来那个
     info = app / "Contents" / "Info.plist"
     if app.exists():
@@ -2371,7 +2507,7 @@ def build():
     c("context", cmd_context)
     c("manual", cmd_manual)
     c("sync", cmd_sync)
-    x = c("init", cmd_init); x.add_argument("--name"); x.add_argument("--lang", choices=langs())
+    x = c("init", cmd_init); x.add_argument("--at", help=_("CrabProjects 建在哪个文件夹里")); x.add_argument("--from", dest="from_", help=_("把以前的账本文件夹抄进来")); x.add_argument("--name"); x.add_argument("--lang", choices=langs())
     x = c("find", cmd_find); x.add_argument("dir")
     c("board", lambda a: (draw(), print(BOARD)))
     x = c("show", cmd_show); x.add_argument("id")
@@ -2416,6 +2552,7 @@ def build():
         x.add_argument("--" + f, required=True)
     for f in ("dir", "src", "note", "lead"):
         x.add_argument("--" + f)
+    x.add_argument("--here", action="store_true", help=_("本体也放在 CrabProjects 里，自动建 work 文件夹"))
     x.add_argument("--state", choices=P_STATES, default="idea"); x.add_argument("--private", action="store_true", help=_("内容不许给外部 AI"))
     x = c("check", cmd_project_check, pr); x.add_argument("id"); as_(x)
     for f in ("novelty", "resources", "stop", "need", "source"):
@@ -2505,7 +2642,7 @@ def build():
 
 
 def main(argv=None):
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError, ValueError, Stop):
         load()  # 先知道说哪种话，参数说明才跟着换
     a = build().parse_args(argv)
     if a.cmd == "usage" and (a.used is None) != (a.resets is None):

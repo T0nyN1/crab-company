@@ -32,7 +32,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         h = Path(self.tmp.name)
-        for k, v in {"HOME": h, "STATE": h / "state.json", "SYNC": h / "sync.json", "EVENTS": h / "events.jsonl",
+        for k, v in {"ROOT": h, "HOME": h, "STATE": h / "state.json", "SYNC": h / "sync.json", "EVENTS": h / "events.jsonl",
                      "BOARD": h / "board/index.html", "RUNS": h / "runs", "BULLETIN": h / "public/bulletin.md"}.items():
             p = mock.patch.object(co, k, v); p.start(); self.addCleanup(p.stop)
         env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
@@ -585,6 +585,74 @@ class Chats(Base):
         self.assertEqual([(x["session"], x["keep"]) for x in art["past"] + o["p1"]["past"]], [("local_s", True), ("local_x", True)])
         self.assertEqual([(k["name"], k["session"]) for k in co.kids(s, art["id"])], [("藤蔓", "local_y")])      # 这几天还在干活的，照常在岗
         self.assertIn("→ p1·美术组·树根（顾问）", out); self.assertIn("现在没有要做的", self.run_("chat", "next"))
+
+
+class Root(unittest.TestCase):
+    """CrabProjects 文件夹：放在哪、搬家、每个项目的文件。在一个假的主目录里真跑脚本。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name).resolve(); self.root = self.home / "CrabProjects"
+
+    def co(self, *a, code=0, script="co.py", stdin=None, **more):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CO_"))}
+        r = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, a)], capture_output=True, text=True, input=stdin, encoding="utf-8",
+                           env={**env, "HOME": str(self.home), "CO_NOW": NOW, "PYTHONIOENCODING": "utf-8", **more})
+        self.assertEqual(r.returncode, code, r.stdout + r.stderr)
+        return r.stdout + r.stderr
+
+    def firm(self, *more):
+        self.co("hire", "--as", "partner", "--id", "game", "--name", "游戏部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.co("project", "add", "--as", "game", "--id", "cat", "--name", "像素猫", "--goal", "抓鱼", *more)
+
+    def test_default_place_and_files(self):
+        self.assertIn(str(self.root / "company"), self.co("init", "--name", "小林")); self.firm("--here")
+        self.assertTrue((self.root / "company/state.json").exists() and (self.root / "company/board/index.html").exists() and (self.root / "projects/cat/work").is_dir())
+        self.assertEqual((self.root / ".gitignore").read_text("utf-8"), "*\n"); self.assertFalse((self.home / ".crab-company").exists())
+        mine, d = self.root / "projects/cat/笔记.md", self.root / "projects/cat"
+        mine.write_text("我自己写的", "utf-8"); self.co("memory", "add", "--as", "cat", "--text", "鱼要会躲", "--source", "用户")
+        self.assertIn("鱼要会躲（用户", (d / "memory.md").read_text("utf-8")); self.assertEqual(mine.read_text("utf-8"), "我自己写的")
+        t = (d / "project.md").read_text("utf-8"); self.assertIn("- 目标：抓鱼", t); self.assertIn(str(d / "work"), t)
+        old = (d / "project.md").stat().st_mtime_ns; self.co("board"); self.assertEqual((d / "project.md").stat().st_mtime_ns, old)      # 没变就不重写
+
+    def test_chosen_place_is_remembered(self):
+        (self.home / "Projects").mkdir(); self.co("init", "--at", self.home / "Projects", "--lang", "en"); self.firm("--dir", self.home)
+        r = self.home / "Projects/CrabProjects"
+        self.assertIn("- Goal: 抓鱼", (r / "projects/cat/project.md").read_text("utf-8")); self.assertFalse((r / "projects/cat/work").exists()); self.assertFalse(self.root.exists())
+        self.assertIn("先把整个", self.co("init", "--at", self.home / "Dropbox", "--lang", "zh", code=2))                                # 已经有一个了，要自己挪
+
+    def test_cloud_folder_gets_a_warning(self):
+        self.assertIn("同步到云端", self.co("init", "--at", self.home / "Dropbox")); self.assertTrue((self.home / "Dropbox/CrabProjects/company/state.json").exists())
+
+    def test_moving_the_folder(self):
+        self.co("init", "--at", self.home); self.firm("--here"); new = self.home / "disk/CrabProjects"
+        new.parent.mkdir(); self.root.rename(new)
+        self.assertIn("现在找不到", self.co("today", code=2)); self.co("project", "set", "cat", "--as", "game", "--note", "x", code=2)
+        self.assertFalse(self.root.exists())                                                                                             # 找不到时不另建一本空账
+        self.co("init", "--at", new.parent); s = json.loads((new / "company/state.json").read_text("utf-8"))
+        self.assertEqual(s["projects"]["cat"]["dir"], str(new / "projects/cat/work")); self.assertIn("像素猫", self.co("list", "projects"))
+
+    def test_older_ledger_still_works_and_moves_in(self):
+        old = self.home / ".crab-company"; self.co("init", "--name", "小林", CO_HOME=str(self.home / "x")); (self.home / "x/company").rename(old)
+        self.co("board"); self.assertFalse(self.root.exists())                                                                           # 升级后照旧用原来的
+        self.assertIn("旧的没动", self.co("init", "--at", self.home)); self.assertTrue((old / "state.json").exists())
+        self.assertEqual(json.loads((self.root / "company/state.json").read_text("utf-8"))["org"]["user"]["name"], "小林")
+        self.assertIn("不盖掉", self.co("init", "--from", old, code=2)); self.assertIn("没有账本", self.co("init", "--from", self.home, code=2))
+
+    def test_copy_in_another_ledger(self):
+        self.co("init", "--name", "小林", CO_HOME=str(self.home / "x")); (self.home / "x/company/sources").mkdir(); (self.home / "x/company/sources/a.py").write_text("def read():\n    return {}\n")
+        self.co("init", "--at", self.home, "--from", self.home / "x/company")
+        self.assertTrue((self.root / "company/sources/a.py").exists()); self.assertIn("小林", (self.root / "company/state.json").read_text("utf-8"))
+
+    def test_guard_knows_the_folder(self):
+        self.co("init"); c = self.root / "company"
+        run = lambda cmd, cwd, code: self.co(script="guard.py", code=code, stdin=json.dumps({"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(cwd)}))
+        for cmd, cwd in ((f"echo 1 > {c}/state.json", "/"), ("echo 1 > company/state.json", self.root), ("cd company && rm state.json", self.root), ("echo 1 > state.json", c),
+                         ("echo 1 > ../../company/state.json", self.root / "projects/cat"), (f"cp a.json {c}/state.json", "/"), (f"cp a.json {c}/state.json", c), (f"cp {c}/state.json $X", "/")):
+            run(cmd, cwd, 2)
+        for cmd, cwd in ((f"cp {c}/state.json {self.home}/look/", "/"), (f"mkdir -p {self.home}/look && cp {c}/state.json {self.home}/look/", "/"),
+                         ("echo 1 > state.json", self.root / "projects/cat/work"), ("echo 1 > company/state.json", self.home / "别的项目")):
+            run(cmd, cwd, 0)
 
 
 class Lang(Base):

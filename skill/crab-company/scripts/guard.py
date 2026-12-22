@@ -98,15 +98,24 @@ def typed(tool, ti):
     return out
 
 
+def only_reads(cmd, there, home):
+    """把账本抄到别处看，不算改。目的地说不准的（带变量、通配符）照拦。"""
+    m = re.fullmatch(r"\s*cp(?:\s+-[a-zA-Z]+)*\s+[^\s;|<>]+\s+([^\s;|<>$*?`]+)\s*", cmd)
+    if not m:
+        return False
+    to = (there / os.path.expanduser(m[1].strip("'\""))).resolve()
+    return home not in [to, *to.parents] and to not in home.parents
+
+
 def main():
     try:
         d = json.load(sys.stdin)
     except ValueError:
         return
     tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
-    with contextlib.suppress(OSError, ValueError, LookupError):
+    with contextlib.suppress(OSError, ValueError, LookupError, co.Stop):
         co.load()  # 拦下时说用户选的那种话
-    home = co.HOME.resolve()
+    home, root = co.HOME.resolve(), co.ROOT.resolve()
     if tool in WRITERS:
         p = Path(os.path.expanduser(ti.get("file_path") or ti.get("notebook_path") or "/"))
         p = (p if p.is_absolute() else Path(d.get("cwd") or ".") / p).resolve()
@@ -116,8 +125,9 @@ def main():
         # 用 cat 写别的文件时，正文不算命令，里面提到账本不拦
         cmd = re.sub(r"(^\s*cat\b[^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?\n\s*\3(?=\n|$)", r"\1", ti.get("command") or "", flags=re.S | re.M)
         there = Path(d.get("cwd") or "/").resolve()
-        if home == there or home in there.parents or any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", cmd) for n in {home.name, co.HOME.name}):
-            if any(LEDGER.search(x) and BASH_WRITE.search(x) for x in re.split(r"&&|\|\||;|\n", cmd)) or LEDGER.search(cmd) and PY_WRITE.search(cmd):
+        said = lambda *ps: any(re.search(rf"(?<![\w-]){re.escape(p.name)}(?![\w-])", cmd) for p in ps)
+        if home in [there, *there.parents] or said(home, co.HOME) and (root in [there, *there.parents] or said(root, co.ROOT)):
+            if any(LEDGER.search(x) and BASH_WRITE.search(x) and not only_reads(x, there, home) for x in re.split(r"&&|\|\||;|\n", cmd)) or LEDGER.search(cmd) and PY_WRITE.search(cmd):
                 deny(_("公司账本只能用 co.py 改"))
     elif TYPING.match(tool):
         out = typed(tool, ti)

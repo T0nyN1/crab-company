@@ -6,10 +6,10 @@ Projects work without a source: the board shows the tasks the company handed out
 - **Mishu** (github.com/T0nyN1/Mishu-skill): register the project with `--src mishu:G01`.
 
 ## Adding your own
-Put a Python file in `~/.crab-company/sources/` with a `read()` function that is **read-only** and returns a dictionary. `co.py sync` calls it. If it fails, it says which file and what error, and the other sources still work. The file runs directly on the user's computer, so only put in what you wrote or have read.
+Put a Python file in `CrabProjects/company/sources/` with a `read()` function that is **read-only** and returns a dictionary. `co.py sync` calls it. If it fails, it says which file and what error, and the other sources still work. The file runs directly on the user's computer, so only put in what you wrote or have read.
 
 ```python
-# ~/.crab-company/sources/todo.py
+# CrabProjects/company/sources/todo.py
 from pathlib import Path
 
 
