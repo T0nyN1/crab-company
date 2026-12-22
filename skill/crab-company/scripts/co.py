@@ -1351,6 +1351,11 @@ def end_options(p):
     return [("pack", _("归档：源码打包留着，原文件夹{}移到废纸篓", w)), ("drop", _("放弃：文件夹{}移到废纸篓，从看板上撤掉", w)), *out]
 
 
+def shelve(t):
+    """项目停了，活先撤下来，记着原来在哪一步。正在做的那一份已经断了，恢复时算待派。"""
+    t["held"], t["state"] = "todo" if t["state"] == "doing" else t["state"], "dropped"
+
+
 def end(s, p, how, extra=(), skip=()):
     """用户定了怎么收尾：撤掉项目组，待办和对话一起了结。文件夹由 tidy 收拾。"""
     p["end"], p["extra"], p["skip"] = how, list(extra or []), list(skip or [])
@@ -1366,7 +1371,10 @@ def end(s, p, how, extra=(), skip=()):
                 x["state"] = "ready"  # 项目都不要了，不用写交接
     for k in s["asks"].values():
         if k["state"] == "open" and k["project"] == p["id"]:
-            k.update(state="done", answer=_("项目结束了"), quote="", done=ts())
+            k.update(state="done", answer=_("项目结束了"), quote="", done=ts(), **({} if k.get("dissolve") else {"ended": True}))
+    for t in s["tasks"].values():
+        if t["project"] == p["id"] and t["state"] not in ("done", "dropped"):  # 解散时还在做、等验收的，到这里也了结
+            shelve(t)
     log(s, "user", {"pack": _("「{}」归档了", p["name"]), "drop": _("「{}」放弃了", p["name"]), "keep": _("「{}」移出公司，文件没动", p["name"])}[how], True)
 
 
@@ -1375,9 +1383,21 @@ def revive(s, p):
     p["auto"], p["replan"] = p.pop("was_auto", False), True  # 先想清楚这次换什么做法，再接着干
     for i in p.pop("team", [p["id"]]):
         s["org"][i]["status"] = "on"
+    for k in s["asks"].values():
+        if k["project"] == p["id"] and k.pop("ended", False):  # 收尾时一起关掉的待办，重新打开
+            k["state"] = "open"
+            for x in ("answer", "quote", "done"):
+                k.pop(x, None)
     for t in s["tasks"].values():
-        if t["project"] == p["id"] and t["state"] == "dropped" and "was" in t:
+        if t["project"] != p["id"] or t["state"] != "dropped":
+            continue
+        if "held" in t:
+            t["state"] = t.pop("held")
+        elif t.get("was") in ("todo", "blocked", "waiting"):  # 以前解散的，记在 was 里
             t["state"] = t.pop("was")
+        asked = any(k["state"] == "open" and (t["id"] in k["tasks"] or t.get("ask") == k["id"]) for k in s["asks"].values())
+        if not asked and (t["state"] == "waiting" or t["state"] == "review" and t["judge"] == "user"):  # 等用户，可是没有待办能答，会一直卡着
+            t["state"] = "todo"
 
 
 def untidy(s):
@@ -1506,7 +1526,7 @@ def cmd_dissolve(a):
             s["org"][i]["status"] = "left"
         for t in s["tasks"].values():
             if t["project"] == a.id and t["state"] in ("todo", "blocked", "waiting"):
-                t["was"], t["state"] = t["state"], "dropped"
+                shelve(t)
         for i in s["issues"].values():
             if i["state"] == "open" and under(s, i["from"], a.id):
                 i.update(state="closed", decision=_("项目解散了：{}", a.reason), closed=ts())

@@ -321,6 +321,34 @@ class WrapUp(Base):
             self.assertIn("游戏部", self.run_("project", c, "p1", "--as", "partner", *(["--how", "drop"] if c == "close" else []), "--quote", "收了吧", code=4))
         shutil.rmtree(self.dir / ".git"); self.assertIn("--skip-file", look("game")); self.run_("project", "close", "p1", "--as", "game", "--how", "drop", "--quote", "删"); look("game", 2)
 
+    def test_unfinished_work_stops_with_the_project_and_comes_back(self):
+        self.run_("project", "set", "p1", "--as", "game", "--dir", ""); q = self.qa(); T = {}
+        for n, kw in (("doing", {}), ("review", {}), ("look", {"judge": "user"}), ("waiting", {}), ("todo", {}), ("done", {}), ("dropped", {})):
+            T[n] = self.task(title=n, path=n, **kw)
+        for n in ("doing", "review", "look", "done"):
+            self.run_("task", "start", T[n])
+        for n in ("review", "look", "done"):
+            self.run_("task", "submit", T[n], "--summary", "s", "--source", "f")
+        self.run_("task", "review", T["done"], "--as", q, "accept", "--evidence", "e"); self.run_("task", "drop", T["dropped"], "--as", "p1", "--reason", "r")
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "confirm", "--title", "行吗", "--source", "x", "--task", T["waiting"])
+        with co.edit() as s:
+            s["tasks"][T["dropped"]]["was"] = "active"                                                              # 拆活的那种会记项目当时的状态，不能当成活的状态放回去
+        now = lambda: {n: co.load()["tasks"][i]["state"] for n, i in T.items()}; asks = lambda: [k["title"] for _, _, k in co.todo_list(co.load())]
+        old, seen = now(), asks(); self.assertEqual((old["doing"], old["review"], old["look"], old["waiting"], len(seen)), ("doing", "review", "review", "waiting", 2))
+        self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r"); self.assertEqual(now()["doing"], "doing")   # 只是停工，用户可能挽留
+        self.run_("project", "close", "p1", "--as", "game", "--how", "keep", "--quote", "移出去")
+        self.assertEqual(now(), {**dict.fromkeys(T, "dropped"), "done": "done"}); self.assertEqual(asks(), []); self.assertNotIn("件没做完", self.run_("context")); self.assertNotIn(T["doing"] + " p1", co.bulletin(co.load(), {}))
+        self.run_("project", "restore", "p1", "--as", "game", "--quote", "又要用了"); self.assertEqual((now(), asks()), ({**old, "doing": "todo"}, seen))
+        k = next(k for k, v in co.load()["asks"].items() if v["title"] == "行吗"); self.run_("ask", "answer", k, "--quote", "行"); self.assertEqual(now()["waiting"], "todo")
+
+    def test_nothing_waits_for_an_answer_that_cannot_come(self):
+        self.run_("project", "set", "p1", "--as", "game", "--dir", ""); a, b = self.task(title="a", path="a"), self.task(title="b", path="b")
+        self.close("keep")
+        with co.edit() as s:                                                                                        # 以前收过尾的：记在 was 里，待办已经关掉
+            for i, x in ((a, "waiting"), (b, "blocked")):
+                s["tasks"][i].pop("held"); s["tasks"][i]["was"] = x
+        self.run_("project", "restore", "p1", "--as", "game", "--quote", "又要用了"); self.assertEqual([co.load()["tasks"][i]["state"] for i in (a, b)], ["todo", "blocked"])
+
     def test_wrapping_up_falls_to_whoever_is_left(self):
         self.run_("project", "dissolve", "p1", "--as", "game", "--reason", "r")
         with co.edit() as s:
