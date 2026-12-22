@@ -214,6 +214,7 @@ def edit():
             ready_ask(s)
         if opening(s):
             open_ask(s)
+        file_ask(s)
         ev = s.pop("_ev")
         if STATE.exists():
             shutil.copy2(STATE, STATE.with_suffix(".json.bak"))
@@ -309,6 +310,10 @@ def cmd_today(a):
         print(_("{}（{}）{}", k['id'], ASK_KINDS[k['kind']], k['title']) + (f"  [{why}]" if why else ""))
         if k["options"]:
             print("    " + "  ".join(f"{i}. {o}" for i, o in enumerate(k["options"], 1)) + (_("  （建议：{}）", k['best']) if k["best"] else ""))
+        for n, x in advisors(s, "ready") if k.get("chats") else []:
+            print("    - " + past_title(s, n["id"], x))
+        for i in k.get("files") or []:
+            print("    - " + chat_title(s, i) + " → " + section_of(s, i))
         for i in k.get("opens") or []:
             print("    - " + chat_title(s, i, s["org"][i]["ticket"]["tag"]) + _("（{}）", work_dir(s, i) + (_("，在 {} 里开", ai.name(ai_of(s, i))) if ai_of(s, i) != main_ai(s) else "")))
         if k.get("opens"):
@@ -655,14 +660,15 @@ def cmd_bind(a):
         if n["level"] == "partner":
             s["main"] = k
         n.pop("ticket", None)  # 岗位有人了，没用上的提示词也作废
+        if ok:
+            to_file(s, a.id)
         log(s, a.id, _("「{}」绑到对话 {}", n['name'], sid))
         old = "" if not was else rename(s, a.id, was) + ("" if post(s, was["session"]) else _("。它现在是顾问，先别删"))
-        t, up = chat_title(s, a.id), next((s["org"][x] for x in ancestors(s, a.id) if s["org"][x].get("session")), None)
+        t, side = chat_title(s, a.id), file_note(s, a.id, ok)
     print(_("绑好了。这个对话的标题应该是「{}」，不是就用 set_session_title 改过来", t))
     if was:
         print(old)
-    if up:
-        print(_("侧边栏：和上级「{}」（{}）放进同一个分区", chat_title(s, up["id"]), up["session"]))
+    print("\n".join(side)) if side else None
 
 
 # ---------- 对话 ----------
@@ -862,6 +868,60 @@ def open_ask(s, *ids, by=""):
     return make_ask(s, "self", new.pop("title"), new.pop("source"), by=by, options=[_("剩下的先不开")], **new)
 
 
+# ---------- 侧边栏分区 ----------
+# 一个项目一个分区。还在调研的留在公司的分区，立了项、接了手才移；移动归用户，这里只把要移的并成一条待办。原班进驻的本来就在自己的分区，不用动。
+
+def to_file(s, i):
+    """这个对话该进项目自己的分区。员工的留在所属团队下面，不单独移。"""
+    n = s["org"][i]
+    if n["level"] in ("project", "team") and home_project(s, i) and n.get("session") and ai.maker(n["session"]) in ai.SIDEBAR:
+        n["file"] = n["session"]
+
+
+def unfiled(s):
+    return [n["id"] for n in s["org"].values() if n.get("file") and n["file"] == n.get("session") and n["status"] != "left" and (home_project(s, n["id"]) or {}).get("state") in STARTED]
+
+
+def old_place(s, p):
+    """这个项目以前的对话，还没删的。分区名没记下来时，靠它找到原来的分区。公司自己立的项没有原来的分区。"""
+    return "" if p.get("approved") else next((x.get("was") or past_title(s, i, x) for i in subtree(s, p["id"]) for x in reversed(s["org"][i].get("past", [])) if x.get("state") != "gone"), "")
+
+
+def section_of(s, i):
+    p = home_project(s, i)
+    if p.get("section"):
+        return _("分区「{}」", p["section"])
+    old = old_place(s, p)
+    return _("「{}」所在的分区", old) if old else _("这个项目原来的分区") if p.get("filed") else _("分区「{}」，没有就新建", p["name"])
+
+
+def file_ask(s):
+    """要移的对话并成一条待办，移完自己了结。"""
+    k, want = next((k for k in s["asks"].values() if k.get("files") and k["state"] == "open"), None), unfiled(s)
+    if not want:
+        if k:
+            k.update(state="done", answer=_("不用移了"), quote="", done=ts())
+        return
+    new = dict(title=_("在侧边栏把 {} 个对话移到项目自己的分区", len(want)), source=_("；").join(f"{chat_title(s, i)} → {section_of(s, i)}" for i in want), files=want)
+    if k:
+        k.update(new)
+    else:
+        make_ask(s, "self", new.pop("title"), new.pop("source"), "later", options=[_("移好了"), _("不移")], **new)
+
+
+def file_note(s, i, fresh):
+    """上岗时告诉这个对话：它在侧边栏该放哪。"""
+    n, p = s["org"][i], home_project(s, i)
+    if not fresh or not p or n["level"] == "staff" or ai.maker(n["session"]) not in ai.SIDEBAR:
+        return []
+    if p["state"] not in STARTED:
+        return [_("侧边栏：还在调研，先留在公司的分区。立项以后会挂待办，请用户移")]
+    out = [_("侧边栏：这个对话要进{}，已经挂在用户的待办里，由用户移。你先用 detach_session（session_id 填 self）移到顶层，和项目里别的团队平级；说不是从别的对话开出来的，就不用管", section_of(s, i))]
+    if not p.get("section") and old_place(s, p):
+        out.append(_("先用 list_sessions 查以前的对话在哪个分区，跑 {} 记下来，待办里就会写清楚", f"{ai.cli()} project set {p['id']} --as {p['id']} --section …"))
+    return out
+
+
 def cmd_chat_open(a):
     """给岗位开新对话：标题、短名、整段提示词都由这里出，待办先挂上。开成了待办自己销掉，开不了就留给用户。"""
     with edit() as s:
@@ -1000,6 +1060,11 @@ def check_text(s, n, x):
 对不上：{5} chat redo {1} --reason "缺什么" """, past_title(s, n["id"], x), x["session"], hand_path(s, n["id"], x["handover"]), f"{me} memory show {n['id']}", n["id"], me).rstrip()
 
 
+def keep_section(s, rs):
+    """要删的里面，有没有项目还在做的：它的分区新对话还要用。"""
+    return any((home_project(s, n["id"]) or {}).get("state") in STARTED for n, _x in rs)
+
+
 def ready_ask(s):
     """可以删的并成一条待办；都删了就自己销掉。"""
     rs, k = advisors(s, "ready"), next((k for k in s["asks"].values() if k.get("chats") and k["state"] == "open"), None)
@@ -1008,7 +1073,7 @@ def ready_ask(s):
             k.update(state="done", answer=_("都删了"), quote="", done=ts())
         return
     new = dict(title=_("{} 个旧对话用不着了，可以删，能腾出本机空间。在侧边栏搜「可删除」自己删；或者跟合伙人说一声，由它列好名单等你确认", len(rs)),
-               source=_("、").join(past_title(s, n["id"], x) for n, x in rs[:3]) + (_(" 等 {} 个", len(rs)) if len(rs) > 3 else ""))
+               source=_("、").join(past_title(s, n["id"], x) for n, x in rs[:3]) + (_(" 等 {} 个", len(rs)) if len(rs) > 3 else "") + (_("。{}", _("只删对话，分区留着给新对话用")) if keep_section(s, rs) else ""))
     if k:
         k.update(new)
     else:
@@ -1274,6 +1339,10 @@ def cmd_chat_scan(a):
                     new = "" if not who else " → " + (chat_title(s, who) if old is None else past_title(s, who, old["x"]))
                     print(f"  {kind}\t{x['sessionId']}\t{(x.get('lastActivityAt') or '')[:10]}\t{' '.join((x.get('title') or '').split())[:50]}{new}")
         if a.apply:
+            for p in s["projects"].values():
+                at = [g for x, i, *_x in got if i and (home_project(s, i) or {}).get("id") == p["id"] and (g := (x.get("group") or {}).get("name"))]
+                if at and not p.get("section"):
+                    p["section"] = max(at, key=at.count)
             log(s, "partner", _("接管了 {} 个旧对话", sum(bool(g[1]) for g in got)))
     print("\n" + (_("登记好了。照箭头后面的标题逐个改名，再跑 chat next 开始交接") if a.apply else _("上面是照标题和目录猜的。给用户看过、改对了，再加 --apply --quote 登记")))
 
@@ -1401,6 +1470,8 @@ def cmd_project_approve(a):
             raise Stop(3, _("资源还在等用户确认（{}）", k))
         p["state"] = "active"
         p["approved"] = ts()
+        for i in subtree(s, a.id):  # 调研时开的对话，立项了就该有自己的分区
+            to_file(s, i)
         if not p["auto"]:  # 开关就放在待办里问，不用用户去翻项目页和设置
             off = not s["config"]["autopilot"]
             make_ask(s, "choice", _("「{}」立项了，让公司自动往下做吗？", p['name']) + (_("会同时打开自动运行的总开关") if off else ""), p["dir"] or _("刚立项"), project=a.id,
@@ -1416,7 +1487,7 @@ def cmd_project_set(a):
         if not (a.as_ == a.id or a.as_ in ancestors(s, a.id)):
             raise Stop(4, _("只有项目负责人和它的上级能改"))
         ch = []
-        for k in ("size", "judge", "note", "goal", "dir", "src", "state"):
+        for k in ("size", "judge", "note", "goal", "dir", "src", "section", "state"):
             v = getattr(a, k)
             if v is not None:
                 if k == "state" and a.as_ == a.id:
@@ -2679,7 +2750,7 @@ def cmd_ask_answer(a):
             return
         if a.pick is not None and not 1 <= a.pick <= len(opt):
             raise Stop(2, _("选项是 1–{}", len(opt)))
-        if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("opens")):
+        if a.pick is None and (k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("opens") or k.get("files")):
             raise Stop(2, _("这条要明确选哪个：") + "  ".join(f"{i}. {o}" for i, o in enumerate(opt, 1)) + _("。听不出是哪个就再问一句，别猜"))
         ans = opt[a.pick - 1] if a.pick else a.quote
         if m := replied(s, k):
@@ -2709,6 +2780,11 @@ def cmd_ask_answer(a):
                     retire(s["org"][i])
         for i in k.get("opens") or []:  # 先不开了
             s["org"][i].pop("ticket", None)
+        for i in k.get("files") or []:  # 移好了，记住这个项目在哪个分区；说不移的，以后也不再提
+            if a.pick == 1 and (q := home_project(s, i)):
+                q["section"] = q.get("section") or ("" if old_place(s, q) else q["name"])
+                q["filed"] = True
+            s["org"][i].pop("file", None)
         if k.get("resource") and a.pick in (2, 3):
             p["state"] = "paused" if a.pick == 2 else "archived"
         if k.get("autorun") and a.pick == 1:
@@ -2723,7 +2799,7 @@ def cmd_ask_answer(a):
         if k.get("issue"):
             s["issues"][k["issue"]].update(state="closed", decision=a.quote, closed=ts())
         more = a.quote.partition("｜")[2]
-        if board and (more or not (any(k.get(x) for x in ("autorun", "opens", "login", "resource", "dissolve", "idea")) or k.get("accept") and a.pick == 1)):  # 在看板上答的没有对话知道，交给合伙人转；脚本已经办完的不用
+        if board and (more or not (any(k.get(x) for x in ("autorun", "opens", "files", "login", "resource", "dissolve", "idea")) or k.get("accept") and a.pick == 1)):  # 在看板上答的没有对话知道，交给合伙人转；脚本已经办完的不用
             put_in(s, k["id"], k["project"], _("{}「{}」答了：{}", k["id"], k["title"][:40], (opt[a.pick - 1] if a.pick else _("办好了")) + (f"｜{more}" if more else "")), False)
         log(s, "user", _("你答复了「{}」：{}", k['title'][:40], ans) + (_("（{}）", more) if more else ""), True)
     print(_("记下了：{}", ans))
@@ -3609,6 +3685,8 @@ def cmd_context(a):
     for n in s["org"].values():
         if me and n.get("session") == me and n["status"] != "left":
             print(_("这个对话的标题应该是：{}", chat_title(s, n["id"])))
+            if n["id"] in unfiled(s):
+                print("\n".join(file_note(s, n["id"], True)))
             if n["level"] != "partner" and (x := skill_lines(s, n["id"])):
                 print(x)
             for x in told_lines(s, n["id"]):
@@ -3769,6 +3847,7 @@ def build():
     x.add_argument("--size", choices=SIZES); x.add_argument("--judge", choices=["machine", "reviewer", "user"]); x.add_argument("--state", choices=P_STATES)
     for f in ("note", "goal", "dir", "src", "reason", "quote"):
         x.add_argument("--" + f)
+    x.add_argument("--section", help=_("这个项目的对话在侧边栏哪个分区"))
     x.add_argument("--icon", help=_("看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图")); x.add_argument("--cover", help=_("看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图"))
     g = x.add_mutually_exclusive_group(); g.add_argument("--private", action="store_true", help=_("内容不许给外部 AI")); g.add_argument("--share", action="store_true", help=_("可以给，要 --quote"))
     x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)

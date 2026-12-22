@@ -71,6 +71,9 @@ def session():
     return e("CLAUDE_CODE_HOST_SESSION_ID") or e("CLAUDE_CODE_SESSION_ID") or ""
 
 
+SIDEBAR = ("claude",)  # App 的侧边栏能分区的
+
+
 def maker(sid):
     """这个对话是哪家的。"""
     k = str(sid or "").split(":")[0]

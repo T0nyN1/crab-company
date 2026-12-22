@@ -42,6 +42,9 @@ REAL_ASK = ai.ask_codex
 
 
 class Base(unittest.TestCase):
+    def html(self):
+        return board.render(co.load(), {}, co.read_events(99), co.usage_plan(co.load()))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         h = Path(self.tmp.name)
@@ -276,9 +279,6 @@ class WrapUp(Base):
 
     def p1(self):
         return co.load()["projects"]["p1"]
-
-    def html(self):
-        return board.render(co.load(), {}, co.read_events(99), co.usage_plan(co.load()))
 
     def test_pack_keeps_the_source(self):
         self.chat(); out = self.close("pack"); p, f = self.p1(), co.ROOT / "archive/p1-2026-12-21.zip"
@@ -672,7 +672,7 @@ class Chats(Base):
         self.run_("bind", "--id", "art", "--replace", code=4)                                  # 上级有自己的对话，外人不能自己换
         self.run_("bind", "--id", "art", "--ticket", code, code=4)                             # 旧码不能用
         out = self.run_("bind", "--id", "art", "--ticket", code2)
-        self.assertIn(f"「{t}·v2」", out); self.assertIn(f"把对话 local_a2 的标题改成「{t}（顾问 2）」", out); self.assertIn("local_p1", out)
+        self.assertIn(f"「{t}·v2」", out); self.assertIn(f"把对话 local_a2 的标题改成「{t}（顾问 2）」", out); self.assertIn("所在的分区", out)
         self.as_session("local_x"); self.run_("bind", "--id", "art", "--ticket", code2, code=4)  # 用过一次作废
         self.as_session("local_a3"); self.assertIn(f"标题应该是：{t}·v2", self.run_("context"))
         self.assertEqual([x["session"] for x in co.load()["org"]["art"]["past"]], ["local_a1", "local_a2"])
@@ -687,6 +687,43 @@ class Chats(Base):
         with co.edit() as s:
             s["org"]["art"]["ticket"] = {"code": "old", "until": "2026-12-22 10:00", "tag": "", "handover": ""}     # 以前发的，写着期限
         self.run_("bind", "--id", "art", "--ticket", "old", code=4)
+
+    def side(self):
+        return next((k for k in co.load()["asks"].values() if k.get("files") and k["state"] == "open"), None)
+
+    def seat(self, i, sid, boss="game", *more):
+        code = self.code(i, boss); self.as_session(sid); out = self.run_("bind", "--id", i, "--ticket", code, *more); self.as_session(""); return out
+
+    def test_each_project_gets_its_own_section(self):
+        self.firm("teams", p1=1, p2=1); self.off(); self.run_("project", "add", "--as", "game", "--id", "new", "--name", "新游戏", "--goal", "g", "--dir", self.tmp.name, "--state", "check")
+        out = self.seat("new", "local_n1"); self.assertIn("先留在公司的分区", out); self.assertIsNone(self.side())                                              # 还在调研，不挂
+        self.run_("project", "check", "new", "--as", "game", *sum(([f"--{x}", "x"] for x in ("novelty", "resources", "stop")), []), "--judge", "user", "--size", "solo"); self.run_("project", "approve", "new", "--as", "game")
+        k = self.side(); self.assertEqual((k["files"], k["kind"]), (["new"], "self")); self.assertIn("分区「新游戏」，没有就新建", k["source"])                       # 立项了才挂
+        self.as_session("local_n1"); self.assertIn("detach_session", self.run_("context")); self.as_session("")
+        self.run_("chat", "past", "p1", "--as", "game", "--session", "local_old", "--was", "跑酷 v3"); out = self.seat("p1", "local_b1")
+        self.assertIn("「跑酷 v3」所在的分区", out); self.assertIn("--section", out); self.assertEqual(self.side()["id"], k["id"]); self.assertEqual(sorted(self.side()["files"]), ["new", "p1"])     # 接手的并进同一条
+        self.run_("project", "set", "p1", "--as", "game", "--section", "跑酷"); self.assertIn("分区「跑酷」", self.side()["source"])
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); self.run_("hire", "--as", "art", "--id", "a1", "--name", "树根", "--level", "staff", "--brief", "x")
+        self.seat("art", "local_c1", "p1"); self.assertNotIn("侧边栏", self.seat("a1", "local_c2", "art")); self.assertEqual(sorted(self.side()["files"]), ["art", "new", "p1"])            # 组和负责人平级，员工跟着组
+        self.assertNotIn("侧边栏", self.seat("p2", "codex:x1", "game", "--quote", "x")); self.assertNotIn("p2", self.side()["files"])                                    # 别家的 App 没有分区
+        self.assertIn("→ 分区「跑酷」", self.run_("today", "-n", 9)); self.run_("ask", "answer", k["id"], "--quote", "好了", code=2)
+        h = self.html(); self.assertIn("移 3 个对话到项目的分区", h); self.assertIn("local_c1", h)
+        self.run_("ask", "answer", k["id"], "--pick", 1, "--quote", "移好了"); self.assertIsNone(self.side()); self.assertEqual({i: p.get("section") for i, p in co.load()["projects"].items()}, {"p1": "跑酷", "p2": None, "new": "新游戏"})
+        self.run_("chat", "open", "new", "--as", "game"); self.seat("new", "local_n2"); self.assertEqual(self.side()["files"], ["new"])                              # 换了人，新对话也要放对地方
+        self.run_("ask", "answer", self.side()["id"], "--pick", 2, "--quote", "不移"); self.run_("project", "set", "new", "--as", "game", "--note", "x"); self.assertIsNone(self.side())    # 说了不移，不再提
+
+    def test_old_chats_to_delete_are_listed_and_the_section_stays(self):
+        self.firm(p1=1); self.off()
+        for i in range(5):
+            self.run_("chat", "past", "p1", "--as", "game", "--session", f"local_o{i}")
+        with co.edit() as s:
+            for x in s["org"]["p1"]["past"]:
+                x["state"] = "ready"
+            co.ready_ask(s)
+        k = next(k for k in co.load()["asks"].values() if k.get("chats")); self.assertIn("分区留着", k["source"]); h, out = self.html(), self.run_("today", "-n", 9)
+        for i in range(1, 6):
+            self.assertIn(f"（可删除 {i}）", h); self.assertIn(f"（可删除 {i}）", out)
+        self.assertIn("只删对话，分区留着", h)
 
     def off(self):
         with co.edit() as s:

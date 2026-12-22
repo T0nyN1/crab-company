@@ -386,10 +386,43 @@ def open_card(s, row, at=""):
             + "".join(f'<div class="opts">{say(k["id"], *x)}</div>' for x in opts) + "</div></article>")
 
 
+def side_card(s, row, at=""):
+    """侧边栏里要用户动手的：把对话移到分区，或者删掉用不着的。都是一个项目一行，写清是哪些对话。"""
+    k, rows = row[2], {}
+    if k.get("files"):
+        for i in k["files"]:
+            rows.setdefault(co.home_project(s, i)["id"], []).append((co.chat_title(s, i), co.section_of(s, i), s["org"][i]["session"]))
+    else:
+        for n, x in co.advisors(s, "ready"):
+            rows.setdefault((co.home_project(s, n["id"]) or {}).get("id", ""), []).append((co.past_title(s, n["id"], x), "", ""))
+    out, num = "", 0
+    for pid, xs in rows.items():
+        if at and pid != at:
+            continue
+        p, num = s["projects"].get(pid), num + len(xs)
+        names = _("、").join(x[0] for x in xs)
+        big, small = (names, _("移到{}", xs[0][1])) if xs[0][1] else (p["name"] if p else _("全公司"), names)
+        go = f'<a href="{chat_url(xs[0][2])}">{_("看对话")}</a>' if xs[0][2] else ""
+        out += f'<div class="nw">{pico(p) if p else ico("partner", _("公司"))}<div class="m"><b>{E(big)}</b><small>{E(small)}</small></div>{go}</div>'
+    if not out:
+        return ""
+    if k.get("files"):
+        title, sub = _("移 {} 个对话到项目的分区", num), _("在侧边栏里拖进去；缩在别的对话下面的，点它的菜单移")
+        foot, opts = _("不急"), [] if at else [(_("{} 选 {}：{}", k["id"], n, x), x, "") for n, x in enumerate(k["options"], 1)]
+    else:
+        title = _("删 {} 个旧对话", num)
+        sub = _("交接都验过了，删了能腾出空间。在侧边栏搜「可删除」，或者让合伙人列好名单、你确认后由它删")
+        foot, opts = _("只删对话，分区留着给新对话用") if co.keep_section(s, co.advisors(s, "ready")) else _("不急"), [] if at else [(_("{}：{}", k["id"], _("办好了")), _("办好了"), "")]
+    return (f'<article class="ask wide"><div class="t"><span class="ico" style="--h:#c8430f">{I["send"]}</span><div><b>{E(title)}</b><small>{E(sub)}</small></div></div>'
+            f'<div class="news">{out}</div><div class="f"><span>{E(up(foot))}</span><div class="opts">' + "".join(say(k["id"], *x) for x in opts) + "</div></div></article>")
+
+
 def ask_card(s, row, at=""):
     score, why, k = row
     if k.get("opens"):
         return open_card(s, row, at)
+    if k.get("files") or k.get("chats") and co.advisors(s, "ready"):
+        return side_card(s, row, at)
     if k["options"]:
         opts = [(_("{} 选 {}：{}", k["id"], i, x), x + (_("（建议）") if x == k["best"] else ""), "best" if x == k["best"] else "") for i, x in enumerate(k["options"], 1)]
     else:
@@ -615,7 +648,7 @@ def project_data(s, y, V, act):
                                                               "note": t.get("evidence") or t.get("summary", ""), "lane": None, "t": t.get("finished", "")} for t in ts]}] if ts else [])
         held = d.get("next_s") == "wait" and v["g"] != "off"
         step, done = step_card(s, p, d) if held else "", said(s, p, d)
-        cards = ("" if done else step) + "".join(ask_card(s, r, p["id"]) for r in act if r[2]["project"] == p["id"] or r[2].get("opens"))
+        cards = ("" if done else step) + "".join(ask_card(s, r, p["id"]) for r in act if r[2]["project"] == p["id"] or r[2].get("opens") or r[2].get("files") or r[2].get("chats"))
         out[p["id"]] = {"n": p["name"], "d": p["dept"], "dn": name.get(p["dept"], ""), "g": v["g"], "gn": GROUPS[v["g"]][0], "why": v["why"], "next": v["next"], "pct": v["pct"],
                         "note": p["note"], "goal": p["goal"] if p["goal"] != p["name"] else "", "auto": p["auto"], "s": s["org"].get(p["id"], {}).get("session") or "",
                         "ic": pico(p), "cv": cover(p), "asks": cards, "told": step if done else "", "skills": skill_box(s, p) if v["g"] != "off" else "", "ver": d.get("ver", ""), "wait": d.get("next", "") if held else "", "head": step_head(p, d) if held else "",

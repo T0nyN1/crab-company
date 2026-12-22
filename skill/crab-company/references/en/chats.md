@@ -28,6 +28,19 @@ When the user says "write me the prompt", "take over this project" or "take over
 4. If you cannot (refused or no permission), do not look for a way around: the to-do is already there, so tell the user to click it and move on to other work. In a turn started by a scheduled task or another chat's message, the app does not let you open a new chat; let subagents get on with the work meanwhile.
 5. The new chat sets its title and runs `bind --ticket`. It is then on duty, and its line on the to-do disappears. A ticket works once; to call it off, run `chat cancel <role…> --as`.
 
+## Sidebar sections
+
+One section per project. The company's section holds only the partner, the departments and projects still being researched. The user does the moving: the script gathers the chats to move into **one** to-do that says which chat goes into which section, so do not add another. Only Claude's app has sections; skip this part in other AIs.
+
+| The project | What to do about its section |
+|---|---|
+| Still being researched | Its chat stays in the company's section. No to-do |
+| Approved after research | To-do: create a section with the project's name and move the lead's chat into it |
+| Taken over from before | To-do: move the chat into the section that holds the old chats. Look up its name with `list_sessions` and record it with `project set <project> --as <role> --section name`. Once the old chats' handovers are checked, a separate to-do asks the user to delete them: **delete only the old chats and keep the section** |
+| Moved in with its whole team | It already has its own section. Nothing to do |
+
+The lead's chat and the chats of the project's teams are equals, all at the top level of the section. A staff member's chat stays under its team. A chat opened from another chat is nested under it, so when taking up the post, run `detach_session` as printed to move it to the top level.
+
 ## Finding a chat and passing messages
 
 - `co.py chat list <project, role or old title>` shows the current chat, the advisors, their ids and how far each handover is.
@@ -60,5 +73,5 @@ Every replaced chat becomes an advisor first. Keep running `co.py chat next`; ea
    - **Left out**: one chat per scheduled run, `btw` side chats. Nothing to hand over: look at two or three, and if their results are stored elsewhere, list them for the user to delete.
 2. Show the user the table. Fix wrong guesses with `--to chat=role`, `--now` for current, `--past` for advisor, `--skip` to leave out. Ask about the ones with no clear owner.
 3. Once the user agrees, run the same command with `--apply --quote "their words"` to register everything at once. Rename each chat to the title after the arrow (`set_session_title`; if the user set the title, the app asks them first). Old titles stay in the ledger and can still be searched.
-4. One sidebar section per project. If one is missing, ask the user before creating it.
+4. Registering also records which section each project was in. For what goes where, see "Sidebar sections".
 5. Run `chat next` until every advisor reaches "can be deleted". No need to ask the user in between.
