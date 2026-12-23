@@ -1420,5 +1420,6 @@
  "选项照上一版：{}。变了就带上 --option 再交一次；不用选了，写 --option \"\"": "Options kept from the last version: {}. If they changed, hand it in again with --option; if there is nothing to choose any more, use --option \"\"",
  "。{} 原来在等它，现在不等了；缺了它做不成的，也撤掉或者改一下要做什么": ". {} was waiting for it and no longer is; if it cannot be done without it, drop it too or change what it should do",
  "要靠上面这几条定的活，答了再排、再开工；不受影响的照做": "Work that depends on these answers is planned and started after the user answers; carry on with the rest",
- "{} 一起了结": "{} settled with it"
+ "{} 一起了结": "{} settled with it",
+ "  ← {}「{}」已经收到，归它办，不用再转": "  ← {}: \"{}\" already has this and is on it, no need to pass it on"
 }

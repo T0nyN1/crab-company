@@ -3293,7 +3293,7 @@ def cmd_listen(a):
                         with edit() as s:
                             got = news(s, a.as_)
                             for x, _say in got:
-                                x["got"] = ts()
+                                x.update(got=ts(), got_by=a.as_)
                                 told_(s, x.get("key"))
                             more = [_("上级有新的交办：{} {}", x["id"], x["text"]) for x in told_new(s, a.as_)]
                             for x in told_new(s, a.as_):
@@ -3539,7 +3539,8 @@ def cmd_heard(a):
 def heard_lines(s):
     op = [m for m in s["inbox"] if m["state"] == "open"]
     return [_("用户在看板上说的 {} 条。归某个项目的用 heard <编号> --to <项目> 交办，别的办了用 heard <编号> 销掉：", len(op))] + [
-        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if s["asks"].get(m["key"], {}).get("state") == "open" else "") for m in op] if op else []
+        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if s["asks"].get(m["key"], {}).get("state") == "open" else "")
+        + (_("  ← {}「{}」已经收到，归它办，不用再转", m["got"], s["org"][m["got_by"]]["name"]) if m.get("got_by", "partner") != "partner" and m["got_by"] in s["org"] else "") for m in op] if op else []
 
 
 # ---------- 用量 ----------

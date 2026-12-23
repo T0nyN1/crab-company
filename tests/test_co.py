@@ -1792,6 +1792,10 @@ class OneCard(Base):
             self.assertIn("没有新的", hear("partner"))
         self.assertIn("上级替它挂的", hear("p1"))
 
+    def test_partner_sees_who_already_got_it(self):
+        self.look(); self.run_("ask", "answer", "A001", "--quote", "看板上点的：A001：再等等"); self.assertNotIn("不用再转", "\n".join(co.heard_lines(co.load())))
+        self.assertIn("再等等", self.run_("listen", "--as", "p1", "--hours", "0.00001", "--every", "0.01")); self.assertIn("不用再转", "\n".join(co.heard_lines(co.load())))
+
     def test_listen_says_each_thing_once(self):
         self.look("--option", "甲", "--option", "乙"); hear = lambda i="p1": self.run_("listen", "--as", i, "--hours", "0.00001", "--every", "0.01"); boxed = lambda: next(m["id"] for m in reversed(co.load()["inbox"]) if m["state"] == "open")
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "看板上点的：A001 选 1：通过，甲｜快点发"); self.assertEqual(hear().count("快点发"), 1); self.run_("heard", boxed(), "--as", "p1"); self.assertIn("没有新的", hear())
