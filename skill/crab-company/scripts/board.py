@@ -104,7 +104,7 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .shots{display:grid;gap:10px;align-content:start}.shots.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.shots .w{grid-column:1/-1}.shots figure{margin:0;min-width:0;border-radius:14px;overflow:hidden;background:rgba(12,8,60,.34);display:flex;flex-direction:column}
 .shots img,.shots video{display:block;width:100%;height:100%;object-fit:contain;background:rgba(8,6,34,.5)}.shots .zoom,.shots video{aspect-ratio:16/9;width:100%;padding:0;cursor:zoom-in}.shots audio{width:calc(100% - 20px);margin:12px 10px 4px;height:36px}
 .shots figcaption{padding:8px 11px 9px;font-size:12px;display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;justify-content:space-between}.shots figcaption b{font-weight:600;overflow-wrap:anywhere}.shots figcaption span{display:flex;gap:10px;flex-wrap:wrap}.shots figcaption a,.shots figcaption button{color:#fff;font-size:12px;text-decoration:underline;text-underline-offset:2px;text-decoration-color:rgba(255,255,255,.5)}.shots figcaption a:hover,.shots figcaption button:hover{text-decoration-color:#fff}
-.shots .opts{padding:9px 10px 10px}.shots .opts button{flex:1;text-align:center;padding:7px 12px}.shots figure:has(.opts [aria-pressed=true]){box-shadow:0 0 0 3px #fff}
+.shots .opts{padding:9px 10px 10px;margin-top:auto}.shots .opts button{flex:1;text-align:center;padding:7px 4px;white-space:nowrap}.shots figure:has(.opts [aria-pressed=true]){box-shadow:0 0 0 3px #fff}
 .sayb{display:flex;gap:8px;align-items:center}.sayb .why{flex:1;min-width:0}.askb{flex:none;border-radius:12px;padding:8px 13px;font-size:13px;font-weight:600;background:rgba(255,255,255,.92);color:#17161f}.askb:hover{background:#fff}.askb[hidden]{display:none}
 .thr{display:grid;gap:7px;font-size:13px}.bub{max-width:92%;border-radius:14px 14px 14px 5px;background:rgba(12,8,60,.34);padding:8px 12px;overflow-wrap:anywhere;white-space:pre-line}.bub.me{justify-self:end;border-radius:14px 14px 5px 14px;background:rgba(255,255,255,.94);color:#17161f}.bub small{display:block;font-size:11px;margin-top:3px;opacity:.82}.bub.wt{animation:wt 1.6s ease-in-out infinite}.thr details summary{cursor:pointer;font-size:12px;list-style:none;text-decoration:underline;text-underline-offset:2px}.thr details[open]{display:grid;gap:7px}@keyframes wt{50%{opacity:.55}}
 #cols{display:none;background:var(--chip);border-radius:999px;padding:3px;gap:2px;flex:none}body[data-at=asks] #cols{display:flex}#cols button{width:36px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--sub)}#cols svg{width:17px;height:17px}#cols [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(20,20,60,.16)}
@@ -401,7 +401,7 @@ def shots(k, opts):
     out = [shot(f, t) for f, t in xs]
     for n, x in enumerate(opts, 1):
         if str(n) in pics:
-            out.append(shot(pics[str(n)], bare_opt(k["options"][n - 1]), f'<div class="opts">{say(k["id"], x[0], _("选这个") + (_("（建议）") if x[2] else ""), x[2])}</div>'))
+            out.append(shot(pics[str(n)], bare_opt(k["options"][n - 1]) + (_("（建议）") if x[2] else ""), f'<div class="opts">{say(k["id"], x[0], _("选这个"), x[2])}</div>'))  # 「建议」跟着名字，按钮窄，放不下
         else:
             rest.append(x)
     if len(xs) % 2 and len(out) > len(xs):                             # 要选的几张并排，前面单出来的一件占整行

@@ -1748,7 +1748,7 @@ class OneCard(Base):
         a, b, v = self.pic(), self.pic("图/b.png"), self.pic("片.mp4")
         t = self.look("--option", f"俯拍@{a}", "--option", "近景@图/b.png", "--best", "近景", "--show", f"成片@{v}"); k = self.ask("A001")
         self.assertEqual((k["options"], k["best"], k["pics"], k["show"]), (["通过，俯拍", "通过，近景", "要改"], "通过，近景", {"1": str(a), "2": str(b)}, [[str(v), "成片"]]))
-        h = self.html(); v_ = h[h.index('id="v-asks"'):h.index('id="v-projects"')]; self.assertEqual((v_.count("<video"), v_.count('class="zoom"'), v_.count("选这个")), (1, 2, 2)); self.assertIn("<b>俯拍</b>", h); self.assertIn(f'data-copy="{v}"', h); self.assertEqual(v_.count('class="w video"'), 1)      # 成片占整行，两张封面并排
+        h = self.html(); v_ = h[h.index('id="v-asks"'):h.index('id="v-projects"')]; self.assertEqual((v_.count("<video"), v_.count('class="zoom"'), v_.count("选这个")), (1, 2, 2)); self.assertIn("<b>俯拍</b>", h); self.assertIn("<b>近景（建议）</b>", h); self.assertEqual(v_.count(">选这个<"), 2); self.assertIn(f'data-copy="{v}"', h); self.assertEqual(v_.count('class="w video"'), 1)      # 成片占整行，两张封面并排
         self.hand(t, "--show", "没有.png", code=2); self.hand(t, "--show", str(Path(__file__).resolve()), code=2); self.hand(t, "--option", "甲@没有.png", code=2)
         self.assertEqual(co.named(co.load(), "p1", "发到 a@b.com"), ("发到 a@b.com", ""))                            # @ 后面不是文件，就是普通的字
         m = self.task(path="m"); self.run_("task", "start", m, "--manual"); self.hand(m, "--show", str(a), code=2)       # 不给用户看的不用附
