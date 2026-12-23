@@ -814,7 +814,7 @@
  "{} 的用量：{}": "{} usage: {}",
  "{} 那边正在值班，会自己看到": "{} is on shift there and will see it by itself",
  "。看全部：{} context": ". See everything: {} context",
- "「${esc(n.n)}」交给 ${v}": "Hand \"${esc(n.n)}\" to ${v}",
+ "「${esc(n.n)}」交给 ${v}": "Hand “${esc(n.n)}” to ${v}",
  "「{}」归 {} 负责（用户说的：{}）": "\"{}\" is now run by {} (user said: {})",
  "「{}」标了私密，不给别家看。要换，请用户亲口说，再 project set --share": "\"{}\" is private and not shown to other AIs. To move it, the user has to say so, then project set --share",
  "「{}」的活不在这边做。{}": "Work on \"{}\" is not done here. {}",

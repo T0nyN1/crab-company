@@ -1058,6 +1058,9 @@ class Shared(Base):
         h = board.render(s, {}, [], co.usage_plan(s)); self.assertIn("codex://threads/new?prompt=", h); self.assertIn("去 ChatGPT 开", h)
         for x in ("CO_HOST", "CLAUDE_CODE_HOST_SESSION_ID"):
             os.environ.pop(x, None)
+        say = lang.table("en")["「${esc(n.n)}」交给 ${v}"].replace("${esc(n.n)}", "Games")
+        self.assertTrue(app.do(co.load(), "H-game", say.replace("${v}", "Claude"))["ok"]); self.assertEqual(co.ai_of(co.load(), "p1"), "claude")
+        self.assertTrue(app.do(co.load(), "H-game", "「游戏部」交给 ChatGPT")["ok"])
         self.assertTrue(app.do(co.load(), "H-game", "「游戏部」交给 Claude")["ok"]); self.assertEqual(co.ai_of(co.load(), "p1"), "claude")
 
     def test_old_ledgers_keep_their_shift(self):
@@ -1271,6 +1274,8 @@ class Lang(Base):
         seen, en = {x for x in seen if self.HAN.search(x)}, lang.table("en")
         self.assertEqual((sorted(seen - set(en)), sorted(set(en) - seen - {"_name"})), ([], []))
         self.assertEqual([v for k, v in en.items() if self.HAN.search(v)], [])
+        page = re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8"))  # 这些字直接拼进网页的属性和脚本，直引号会把后面的截掉
+        self.assertEqual([en[k] for k in page if re.search("[\"'`<\\\\]", en.get(k, ""))], [])
         blanks = lambda x: [m or str(i) for i, m in enumerate(re.findall(r"\{(\d*)(?:[:|][^{}]*)?\}", x))]
         for k, v in en.items():  # 要填的空对得上。中文自己写了 {0} 的是两种语言故意用不同的数（万和千）
             if "{0" not in k:
