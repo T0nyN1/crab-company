@@ -1719,13 +1719,17 @@ class OneCard(Base):
 
     def test_versions_split_the_progress(self):
         at = lambda d: os.environ.update(CO_NOW=f"2026-12-{d}T09:00:00"); ver = lambda *a, code=0: self.run_("project", "set", "p1", "--as", "p1", *a, code=code)
-        at(10); ver("--ver", "v1", "--ver-title", "能玩"); a = self.task(path="a"); at(15); ver("--ver", "v2"); b = self.look(path="b"); c = self.task(path="c", replaces=b); ver("--ver", "v1", code=2); ver("--ver-title", "x", code=2)
+        at(10); ver("--ver", "v1", "--ver-title", "能玩"); a = self.task(path="a"); self.run_("task", "drop", a, "--as", "p1", "--reason", "不做了"); at(15); ver("--ver", "v2"); b = self.look(path="b"); c = self.task(path="c", replaces=b); ver("--ver", "v1", code=2); ver("--ver-title", "x", code=2)
         s = co.load(); d = board.versions(s, s["projects"]["p1"], {}, [t for t in s["tasks"].values() if t["project"] == "p1"])
         self.assertEqual([(x["v"], x["t"], x["e"][:10], [y["l"] for f in x["flow"] for y in f["steps"]]) for x in d], [("v1", "能玩", "2026-12-15", ["活"]), ("v2", "", "", ["活"])])      # 并掉的不单列
         self.assertIn("前面几版：活", d[1]["flow"][0]["steps"][0]["note"])
         src = {"ver": "v3", "flow": [{"name": "做", "steps": []}], "vers": [{"ver": "v2", "title": "二", "start": "2026-12-01 08:00", "end": "2026-12-08 08:00", "flow": [{"name": "旧", "steps": [{"l": "x", "s": "done"}]}]}, {"ver": "v3", "start": "2026-12-12 08:00"}]}
         d = board.versions(s, s["projects"]["p1"], src, [t for t in s["tasks"].values() if t["project"] == "p1"])
-        self.assertEqual([(x["v"], [f["name"] for f in x["flow"]]) for x in d], [("v2", ["旧", "公司派的活"]), ("v3", ["做", "公司派的活"])]); self.assertTrue(a and c)
+        names = lambda d: [(x["v"], [f["name"] for f in x["flow"]], len(x["flow"][-1]["steps"])) for x in d]
+        self.assertEqual(names(d), [("v2", ["旧"], 1), ("v3", ["做", "公司派的活"], 2)])                       # 两版中间登记的，算后一版
+        src["vers"][0]["end"] = "2026-12-11 08:00"; mine = [t for t in s["tasks"].values() if t["project"] == "p1"]
+        self.assertEqual(names(board.versions(s, s["projects"]["p1"], src, mine)), [("v2", ["旧", "公司派的活"], 1), ("v3", ["做", "公司派的活"], 1)])
+        s["tasks"][a]["state"] = "todo"; self.assertEqual(names(board.versions(s, s["projects"]["p1"], src, mine))[1][2], 2); self.assertTrue(c)      # 没做完的都在现在这一版
 
 
 class Heard(Base):

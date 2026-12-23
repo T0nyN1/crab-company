@@ -718,7 +718,7 @@ def own_steps(s, ts):
 
 def versions(s, p, d, ts):
     """这个项目的每一版，早的在前，最后一个是现在的：[{v, t: 叫什么, s: 哪天开始, e: 哪天做完, flow}]。
-    来源里有的照来源；没有来源的，用负责人记的版本号。公司派的活按登记时间归到当时那一版。"""
+    来源里有的照来源；没有来源的，用负责人记的版本号。公司派的活，做完的按登记时间归到当时那一版。"""
     src_ = [{"v": x.get("ver", ""), "t": x.get("title", ""), "s": x.get("start", ""), "e": x.get("end", ""), "flow": x.get("flow") or []} for x in d.get("vers") or []]
     if not src_:
         own = p.get("vers") or []
@@ -730,8 +730,9 @@ def versions(s, p, d, ts):
     now_["flow"], now_["e"] = d.get("flow") or now_["flow"], now_["e"] if d.get("vers") else ""
     dated = sorted((x for x in src_ if x["s"]), key=lambda x: x["s"])
     for t in ts:
-        x = next((x for x in reversed(dated) if x["s"] <= t["t"]), dated[0] if dated else now_)
-        x.setdefault("ts", []).append(t)
+        # 没做完的都算现在这一版；两版中间登记的，算后一版
+        at = now_ if t["state"] not in ("done", "dropped") else next((x for x in reversed(dated) if x["s"] <= t["t"] and (not x["e"] or t["t"] <= x["e"])), None) or next((x for x in dated if x["s"] > t["t"]), now_)
+        at.setdefault("ts", []).append(t)
     for x in src_:
         if st := own_steps(s, x.pop("ts", [])):
             x["flow"] = [*x["flow"], {"name": _("公司派的活"), "steps": st}]
