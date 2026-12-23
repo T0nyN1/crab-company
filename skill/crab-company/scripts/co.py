@@ -624,6 +624,36 @@ def cmd_dismiss(a):
     print("\n".join(gone)) if gone else None
 
 
+def cmd_org_set(a):
+    """在岗的改名字、改职责。编号不变，手下的人、项目、记忆、skill 都按编号挂着，不受影响。"""
+    with edit() as s:
+        act_as(s, a.as_)
+        n = node(s, a.id)
+        if n["parent"] != a.as_:
+            raise Stop(4, _("{} 的直接上级是 {}，只有它能改；你可以把意见转给它（route）", n['name'], n['parent']))
+        if n["level"] == "project":
+            raise Stop(2, _("这条改部门、团队和员工，项目用 project set"))
+        if n["status"] == "left":
+            raise Stop(2, _("{} 已经离岗", n['name']))
+        new = {k: v.strip() for k in ("name", "brief") if (v := getattr(a, k)) is not None}
+        if not all(new.values()):
+            raise Stop(2, _("名字和职责不能是空的"))
+        new = {k: v for k, v in new.items() if v != n[k]}
+        if not new:
+            raise Stop(2, _("没写要改什么"))
+        titles = lambda: {k: chat_title(s, k) for k, x in s["org"].items() if x.get("session") and x["status"] != "left"}
+        was, old = titles(), n["name"]
+        n.update(new)
+        ch = [_("名字改成「{}」", n["name"])] * ("name" in new) + [_("职责改成：{}", n["brief"])] * ("brief" in new)
+        log(s, a.as_, _("「{}」{}", old, _("，").join(ch)), n["level"] == "dept")
+        out = [_("把对话 {} 的标题改成「{}」", s["org"][k]["session"], t) for k, t in titles().items() if t != was[k]]
+        out += [rename(s, i, x) for i in subtree(s, a.id) for x in s["org"][i].get("past", []) if x.get("state") != "gone" and x.get("told") and x["told"] != past_title(s, i, x)]
+        if n.get("session"):
+            out.append(_("它有自己的对话（{}），告诉它重新看一遍 context", n["session"]))
+    print(_("「{}」（{}）{}。编号和手下都没动", old, a.id, _("，").join(ch)))
+    print("\n".join(out)) if out else None
+
+
 def cmd_bind(a):
     sid = a.session or session()
     if not sid:
@@ -3846,6 +3876,8 @@ def build():
     x.add_argument("--scope", action="append"); x.add_argument("--session")
     x = c("dismiss", cmd_dismiss); as_(x); x.add_argument("--id", required=True); x.add_argument("--reason", required=True)
     x.add_argument("--handover"); x.add_argument("--with-team", action="store_true")
+    og = sub.add_parser("org").add_subparsers(dest="sub", required=True)
+    x = c("set", cmd_org_set, og); x.add_argument("id"); as_(x); x.add_argument("--name", help=_("新名字")); x.add_argument("--brief", help=_("新职责，整段重写"))
     x = c("bind", cmd_bind); x.add_argument("--id", required=True); x.add_argument("--session", help=_("不写就是现在这个对话")); x.add_argument("--replace", action="store_true"); x.add_argument("--quote", default="")
     x.add_argument("--ticket", help=_("chat open 给的接岗码")); x.add_argument("--tag", help=_("标题最后加一节，比如 v7")); x.add_argument("--was", help=_("改名前的标题，留着以后好找"))
     ch = sub.add_parser("chat").add_subparsers(dest="sub", required=True)

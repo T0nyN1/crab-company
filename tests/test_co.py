@@ -121,6 +121,26 @@ class Org(Base):
         self.run_("hire", "--as", "a1", "--id", "z", "--name", "z", "--level", "staff", "--brief", "x", code=4)
         self.run_("dismiss", "--as", "art", "--id", "a1", "--reason", "r")
 
+    def test_rename_and_new_duties_keep_everything_else(self):
+        self.firm("teams"); self.run_("hire", "--as", "partner", "--id", "video", "--name", "视频部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "画图"); self.run_("hire", "--as", "art", "--id", "a1", "--name", "员工", "--level", "staff", "--brief", "x")
+        self.run_("memory", "add", "--as", "game", "--text", "记着", "--source", "s")
+        with co.edit() as s:
+            s["org"]["game"]["session"], s["org"]["art"]["session"], s["org"]["a1"]["session"] = "local_g", "local_art", "local_a1"
+        was = co.load(); out = self.run_("org", "set", "game", "--as", "partner", "--name", "游戏和视频部", "--brief", "做游戏，也做视频"); s = co.load()
+        self.assertTrue(all(x in out for x in ("local_g", "公司·游戏和视频部", "context")) and "local_art" not in out, out)                                                    # 只有名字真变了的对话要改标题
+        self.assertEqual((s["org"]["game"]["name"], s["org"]["game"]["brief"]), ("游戏和视频部", "做游戏，也做视频"))
+        for x in (was, s):
+            x["org"]["game"].update(name="", brief="")
+        self.assertEqual([s[k] for k in ("org", "projects", "tasks", "memory", "skills") if k in s], [was[k] for k in ("org", "projects", "tasks", "memory", "skills") if k in was])       # 别的都没动
+        self.assertIn("「游戏部」名字改成「游戏和视频部」，职责改成：做游戏，也做视频", [e["what"] for e in co.read_events(5)])
+        out = self.run_("org", "set", "art", "--as", "p1", "--name", "画面组"); self.assertTrue("local_art" in out and "local_a1" in out and "local_g" not in out, out)       # 手下的标题里带着组名，一起改
+        self.assertEqual(co.load()["org"]["art"]["brief"], "画图")
+        self.run_("org", "set", "art", "--as", "partner", "--name", "x", code=4); self.run_("org", "set", "game", "--as", "game", "--brief", "什么都管", code=4)             # 越级不行，也不能给自己加职责
+        for bad in (("p1", "--as", "game", "--name", "x"), ("art", "--as", "p1"), ("art", "--as", "p1", "--name", "画面组"), ("art", "--as", "p1", "--name", " ")):
+            self.run_("org", "set", *bad, code=2)
+        self.run_("dismiss", "--as", "partner", "--id", "video", "--reason", "r"); self.run_("org", "set", "video", "--as", "partner", "--name", "x", code=2)
+
     def test_size_limits_hiring(self):
         self.firm("solo"); self.qa()                                                                   # 一个人做的项目，只能再招一个来验收
         self.run_("hire", "--as", "p1", "--id", "s", "--name", "s", "--level", "staff", "--brief", "x", code=2)

@@ -76,6 +76,7 @@
 | `project brief <编号> [--task T001]` | 负责人上岗先看这个 |
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` `issue <编号> --as --decision` | 上报，脚本算出归谁定；处理上报 |
 | `hire --as 上级 --id --name --level --brief [--kind chat\|role\|subagent]` `dismiss --as 上级 --id --reason [--handover] [--with-team]` | 招、辞直系下属 |
+| `org set <编号> --as 上级 [--name] [--brief]` | 给在岗的部门、团队、员工改名字、改职责：编号、手下的人和项目、记忆、skill 都不动 |
 | `project move <编号…> --as <共同的上级> --to <部门>` | 给项目换部门：团队、对话、任务跟着走，skill 换成新部门的 |
 | `config <项> <值> --quote` | 改设置：cap、concurrency、max_attempts、autopilot、codex_model、lang 等 |
 

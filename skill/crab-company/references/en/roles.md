@@ -11,7 +11,7 @@ Levels are responsibilities. Not every level needs an open chat.
 | Staff | the one task at hand | nothing; issues get reported | decide, contact anyone outside, hire | nobody |
 
 - **Touching project work** means: splitting it, assigning it to people, writing code, editing project files, running tests, opening pages to see how it looks, reviewing, checking whether progress is real. Managers only say what result they want with `project tell`, and read how it is going from the lead's `--note` and reports. The script and the guard block the rest.
-- You can only hire and let go your own direct reports; anything else is blocked. To say something about someone else's people, `route` it to their manager.
+- You can only hire and let go your own direct reports; anything else is blocked. To change only a name or duties, use `org set` instead of letting them go and hiring again. To say something about someone else's people, `route` it to their manager.
 - If a department or project group is run by another AI, the duties stay the same and words go through the ledger. See `hosts.md`, "Handing a whole group to another AI".
 
 ## How a role is filled

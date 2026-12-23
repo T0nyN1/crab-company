@@ -1285,5 +1285,15 @@
  "这件事在「{}」（{}）手上，把用户的原话告诉它": "“{}” ({}) is handling this. Pass on the user's exact words",
  "你们挂着等用户的：{}。": "Waiting for the user on your behalf: {}. ",
  "先读交接：{}": "Read the handover first: {}",
- "看到什么说明办完了，或者为什么不用问了": "what you saw that shows it is done, or why it no longer needs asking"
+ "看到什么说明办完了，或者为什么不用问了": "what you saw that shows it is done, or why it no longer needs asking",
+ "{} 的直接上级是 {}，只有它能改；你可以把意见转给它（route）": "{0} reports to {1}, and only they can change this. You can send them your opinion (route)",
+ "这条改部门、团队和员工，项目用 project set": "This changes departments, teams and staff. For a project, use project set",
+ "名字和职责不能是空的": "A name or duties cannot be empty",
+ "名字改成「{}」": "renamed to \"{}\"",
+ "职责改成：{}": "now covers: {}",
+ "「{}」{}": "\"{0}\" {1}",
+ "它有自己的对话（{}），告诉它重新看一遍 context": "It has a chat of its own ({}); tell it to read context again",
+ "「{}」（{}）{}。编号和手下都没动": "\"{0}\" ({1}) {2}. The ID and everyone under it stay as they are",
+ "新名字": "new name",
+ "新职责，整段重写": "new duties, replacing the old text"
 }

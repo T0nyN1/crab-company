@@ -76,6 +76,7 @@ The everyday ones. If you forget the options, run `co.py <command> --help`.
 | `project brief <id> [--task T001]` | What a lead reads first |
 | `route --from <role> --scope task\|team\|project\|dept\|company --text --source` `issue <id> --as --decision` | Report something, the script works out who decides; settle a report |
 | `hire --as <boss> --id --name --level --brief [--kind chat\|role\|subagent]` `dismiss --as <boss> --id --reason [--handover] [--with-team]` | Hire a direct report, or let one go |
+| `org set <id> --as <boss> [--name] [--brief]` | Rename a department, team or staff member, or rewrite what they cover: the ID, people, projects, notes and skills stay as they are |
 | `project move <id…> --as <shared superior> --to <department>` | Move projects to another department: team, chats and tasks go along, and the skills become the new department's |
 | `config <key> <value> --quote` | Settings: cap, concurrency, max_attempts, autopilot, codex_model, lang and so on |
 
