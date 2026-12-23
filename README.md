@@ -24,7 +24,7 @@ Crab Company takes them on side by side: feasibility, planning, staffing, execut
 
 <p align="center"><b>Any AI can run the company.</b> Open it with the one you already use, and the others become contractors it can hire.</p>
 
-<p align="center"><img src="docs/images/en/demo.webp" alt="Board demo: answering two to-dos and adding a note, browsing the project cards, then viewing progress, people, skills and dark mode" width="92%"></p>
+<p align="center"><img src="docs/images/en/demo.webp" alt="Board demo: enlarging and choosing a cover, asking a question on a to-do, submitting the answers, browsing the project cards, viewing progress by version, then people, skills and dark mode" width="92%"></p>
 
 |  | Step | Example |
 |---|---|---|
@@ -97,7 +97,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 <td width="33%" valign="top"><b>👥 Teams that scale</b><br>A lead handles small projects alone. Larger ones get staff or teams, which are dissolved afterwards.</td>
 </tr>
 <tr>
-<td valign="top"><b>🔁 Continuous progress</b><br>Work continues while there is quota and something to do. A project waiting for you does not hold up the others.</td>
+<td valign="top"><b>🔁 Continuous progress</b><br>Every project keeps going by default and pauses only for your decisions or at the stop line. A project waiting for you does not hold up the others.</td>
 <td valign="top"><b>📊 Quota by project</b><br>You set a stop line, such as 80% per week. Below it, quota is shared by project weight. The rest stays with you.</td>
 <td valign="top"><b>🧾 Independent review</b><br>A different AI checks every task and records what it checked and found. After three failed reviews by default, it is escalated.</td>
 </tr>
@@ -108,21 +108,21 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 </tr>
 <tr>
 <td valign="top"><b>🖼 Projects at a glance</b><br>The board uses the icon and cover already in each project folder. You can also choose a picture, an emoji or a colour.</td>
-<td valign="top"><b>✍️ Answer on the spot</b><br>Pick an option or write your own answer on any to-do. "Do it" opens the chat or web page where it gets done.</td>
+<td valign="top"><b>✍️ Finish it on the card</b><br>Covers, screenshots and videos appear on the to-do itself. Choose, answer or ask a question there, and the reply appears on the same card.</td>
 <td valign="top"><b>🗂 Reorganise at any time</b><br>Move a project to another department. Its team, chats and tasks move with it, and it follows the skills of the new department.</td>
 </tr>
 </table>
 
 ### One board for every project
 
-See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own icon and cover, progress, people and history.
+See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own icon and cover, progress, people and history. A number in the corner of its card counts what is waiting for you, and progress can be viewed version by version with every finished step kept in the flow.
 
 <p align="center"><img src="docs/images/en/projects.webp" alt="Projects page: one card with a cover and an icon for each project, grouped by whether they need you" width="92%"></p>
 <p align="center">
-  <img src="docs/images/en/asks.webp" alt="To-do page: every item has options, an answer box and a Do it button" width="49%">
+  <img src="docs/images/en/asks.webp" alt="To-do page: two candidate covers shown on the card, ready to choose, answer or ask about" width="49%">
   <img src="docs/images/en/people.webp" alt="People page, an expandable organisation tree in dark mode" width="49%">
 </p>
-<p align="center"><img src="docs/images/en/flow.webp" alt="Project page showing the state of each step" width="92%"></p>
+<p align="center"><img src="docs/images/en/flow.webp" alt="Project page with a version picker, showing the state of each step" width="92%"></p>
 
 ### Bring your own skills
 
@@ -176,8 +176,9 @@ The company consists of management and project groups. Management handles staffi
 - **Payments, passwords, verification codes, bank cards and ID numbers are always entered by you.**
 - **Personal details need your permission every time**, and each permission expires after one use. "Always fill it in for me" still applies only once.
 - **Public actions need confirmation on the spot**: publishing, sending messages, permanent deletion and creating accounts, in the chat that performs them.
-- **Auto-run is off by default** and works only when both the main switch and the project's switch are on.
+- **Scheduled shifts are off by default.** A project keeps going while its lead's chat is open. Working on a schedule when no chat is running requires you to turn on the main auto-run switch. Each project can also be switched off on its own.
 - **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. Your conversation goes to the provider of the AI that runs the company. When a task is outsourced to another AI, its content is sent to that provider too.
+- **Chat records are read only to check to-dos.** To find to-dos you have already answered in a chat, the script reads the local records of the chats involved. It extracts only what you typed and keeps no copy.
 
 Most of these are rules written for the AI and depend on the AI following them. A guard script adds protection: it blocks the AI from typing bank card and ID numbers into pages and apps, requires a one-time permission for phone numbers and email addresses, and prevents direct edits to the ledger.
 
@@ -199,6 +200,7 @@ skill/crab-company/
     ├── co.py           the only way to write to the ledger
     ├── ai.py           what differs between AIs: detection, quota, hiring
     ├── board.py        generates the board
+    ├── words.py        reads what you typed in local chat records, to check to-dos
     ├── looks.py        project icons and covers: finding, resizing, defaults
     ├── wrapup.py       wrapping up a project: pack the source, move to the Trash, restore
     ├── app.py          local board server, listens on 127.0.0.1 only
