@@ -1664,6 +1664,7 @@ class OneCard(Base):
         self.assertIn("A003", self.hand(t)); a, b = self.ask("A001"), self.ask("A003")
         self.assertEqual((a["state"], a["into"], b["state"], b["urgency"], b["link"], b["tasks"]), ("done", "A003", "open", "now", "https://x.org/a", [w]))
         self.assertIn("换成 A003", self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "可以", code=2)); self.assertEqual(co.load()["tasks"][t]["state"], "review")      # 给旧版点的通过，不算到新版头上
+        self.assertIn("A001\t→A003\t", self.run_("list", "asks", "--all")); self.assertIn("A001 已经换成 A003", self.run_("show", "A001")); self.assertNotIn("换成", self.run_("show", "A003"))      # 只写 done 会被当成点过头了
         self.run_("ask", "answer", "A003", "--pick", 2, "--quote", "字太小"); s = co.load(); self.assertEqual((s["tasks"][t]["state"], s["tasks"][w]["state"]), ("todo", "waiting"))      # 要改，等着的继续等
         self.run_("task", "start", t, "--manual"); self.hand(t); self.assertEqual(self.ask("A004")["tasks"], [w])
         self.run_("ask", "answer", "A004", "--pick", 1, "--quote", "可以"); s = co.load(); self.assertEqual((s["tasks"][t]["state"], s["tasks"][w]["state"]), ("done", "todo"))

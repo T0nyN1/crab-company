@@ -4399,11 +4399,20 @@ def cmd_app(a):
         print(_("打开了看板"))
 
 
+def newest(box, i):
+    """换过几次的，顺着找到现在这条。"""
+    while box[i].get("into") in box:
+        i = box[i]["into"]
+    return i
+
+
 def cmd_show(a):
     s = load()
     for box in ("tasks", "asks", "issues", "grants", "projects", "org"):
         if a.id in s[box]:
             not_here(s, s[box][a.id].get("project") or a.id)
+            if (new := newest(s[box], a.id)) != a.id:  # done 是被接替了，不是用户点过头
+                print(_("{} 已经换成 {} 了，看新的那条", a.id, new), file=sys.stderr)
             print(json.dumps(s[box][a.id], ensure_ascii=False, indent=1))
             return
     raise Stop(2, _("没有这个编号"))
@@ -4416,7 +4425,7 @@ def cmd_list(a):
     for x in s.get(a.what, {}).values() if a.what != "org" else []:
         st = x.get("state", "")
         if a.all or st not in ("done", "dropped", "closed", "archived"):
-            print(f"{x['id']}\t{st}\t{x.get('project', x.get('dept', ''))}\t{x.get('title') or x.get('text') or x.get('name')}")
+            print(f"{x['id']}\t{'→' + newest(s[a.what], x['id']) if x.get('into') else st}\t{x.get('project', x.get('dept', ''))}\t{x.get('title') or x.get('text') or x.get('name')}")
 
 
 def build():
