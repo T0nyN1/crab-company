@@ -1685,6 +1685,11 @@ class OneCard(Base):
         self.run_("task", "drop", m, "--as", "p1", "--reason", "不要了"); self.assertEqual((st(n), st(a), co.load()["tasks"][z]["deps"]), ("todo", "dropped", [n]))      # 一层一层还回去
         self.run_("task", "drop", n, "--as", "p1", "--reason", "不要了"); k = look(a); self.assertEqual((st(a), k["state"], k["tasks"], k["options"], co.load()["tasks"][z]["deps"], st(w)), ("review", "open", [w], ["通过，甲", "通过，乙", "要改"], [a], "waiting"))
         self.run_("ask", "answer", k["id"], "--pick", 2, "--quote", "乙"); self.assertEqual((st(a), st(w)), ("done", "todo"))
+        a, w = self.asked_for("e"); n = self.task(path="en", replaces=w); self.hand(a); self.run_("ask", "answer", look(a)["id"], "--pick", 3, "--quote", "再改改")      # 等着的那件被接替，卡片换过，又说要改
+        self.run_("task", "drop", n, "--as", "p1", "--reason", "不要了"); self.assertEqual(st(w), "waiting"); self.run_("task", "start", a, "--manual"); self.hand(a); self.assertEqual(look(a)["tasks"], [w]); self.run_("ask", "answer", look(a)["id"], "--pick", 1, "--quote", "甲"); self.assertEqual(st(w), "todo")
+        a, w = self.asked_for("h"); n = self.task(path="hn", replaces=a); m = self.task(path="hm", replaces=n); self.run_("task", "merge", w, "--into", m, "--as", "p1")      # 等的和被等的并进同一件，再一件件撤
+        self.run_("task", "drop", m, "--as", "p1", "--reason", "不要了"); self.run_("task", "drop", n, "--as", "p1", "--reason", "不要了"); self.assertEqual((st(a), st(w), look(a)["tasks"]), ("review", "waiting", [w]))
+        g = self.task(path="g"); u = self.task(path="u", dep=g); self.assertIn(f"{u} 原来在等它", self.run_("task", "drop", g, "--as", "p1", "--reason", "不做")); self.assertEqual(co.load()["tasks"][u]["deps"], [])
         x = self.task(path="x"); q = self.choice("--task", x).split()[0]; y = self.task(path="y", replaces=x); self.assertEqual(self.ask(q)["tasks"], [y])      # 在等用户的那件被接替，又还回来
         self.run_("task", "drop", y, "--as", "p1", "--reason", "不要了"); self.assertEqual((self.ask(q)["tasks"], st(x)), ([x], "waiting")); self.run_("ask", "answer", q, "--pick", 1, "--quote", "甲"); self.assertEqual(st(x), "todo")
 
@@ -1701,6 +1706,10 @@ class OneCard(Base):
         t = self.look("--show", str(self.pic())); self.choice("--task", t, "--best", "乙"); out = self.hand(t); k = self.ask("A002")
         self.assertEqual((k["options"], k["best"]), (["通过，甲", "通过，乙", "要改"], "通过，乙")); self.assertIn("选项照上一版", out); self.assertIn("上一版附了 1 个文件", out)
         self.assertNotIn("选项照上一版", self.hand(t, "--option", "丙", "--option", "丁")); self.assertEqual(self.ask("A003")["options"], ["通过，丙", "通过，丁", "要改"])
+        self.hand(t, "--option", ""); self.assertEqual(len(self.ask("A004")["options"]), 2)                       # 不用选了
+        self.choice("--task", t); self.run_("ask", "set", "A004", "--as", "p1", "--due", "2026-12-30", "--link", "https://x.org/a"); self.run_("ask", "answer", "A004", "--pick", 3, "--quote", "字小"); self.run_("task", "start", t, "--manual")
+        self.assertIn("选项照上一版", self.hand(t)); k = self.ask("A005"); self.assertEqual((k["options"], k["due"], k["link"]), (["通过，甲", "通过，乙", "要改"], "2026-12-30", "https://x.org/a")); self.assertIn("另外请选：用哪个封面", k["title"])      # 要改以后题还在
+        b = self.task(path="b", judge="user"); self.run_("task", "start", b, "--manual"); self.assertIn("选项照上一版", self.hand(b, "--replaces", t)); self.assertEqual(self.ask("A006")["options"][0], "通过，甲")
 
     def test_merge_refuses_what_it_should(self):
         a, d, x = self.look(), self.task(path="d"), self.task("p2"); self.qa()
@@ -1765,11 +1774,17 @@ class OneCard(Base):
         with co.ear("p1"):
             self.assertIn("没有新的", hear("game"))                                                             # 离事情最近的那个收
         self.assertIn("部门也在听", hear("game"))
+        self.run_("ask", "add", "--as", "partner", "--project", "p1", "--kind", "choice", "--title", "合伙人挂的", "--source", "f", "--option", "甲", "--option", "乙"); self.run_("say", "--key", "Q-A003", "--text", "上级替它挂的")
+        with co.ear("p1"):
+            self.assertIn("没有新的", hear("partner"))
+        self.assertIn("上级替它挂的", hear("p1"))
 
     def test_listen_says_each_thing_once(self):
         self.look("--option", "甲", "--option", "乙"); hear = lambda i="p1": self.run_("listen", "--as", i, "--hours", "0.00001", "--every", "0.01"); boxed = lambda: next(m["id"] for m in reversed(co.load()["inbox"]) if m["state"] == "open")
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "看板上点的：A001 选 1：通过，甲｜快点发"); self.assertEqual(hear().count("快点发"), 1); self.run_("heard", boxed(), "--as", "p1"); self.assertIn("没有新的", hear())
         self.look("--option", "甲", "--option", "乙", path="b"); self.run_("ask", "answer", "A002", "--pick", 2, "--quote", "看板上点的：A002 选 2：通过，乙｜好"); self.run_("heard", boxed(), "--as", "p1"); self.assertIn("没有新的", hear())      # 开始听之前就办完的不再说
+        self.look(path="c"); self.run_("ask", "answer", "A003", "--quote", "看板上点的：A003：先等等"); self.assertIn("先等等", hear()); self.run_("heard", boxed(), "--as", "p1")      # 先写了句话，后来才点的，照样听得到
+        self.run_("ask", "answer", "A003", "--pick", 1, "--quote", "看板上点的：A003 选 1：通过"); self.assertIn("通过", hear()); self.assertIn("没有新的", hear())
         n = iter([[({}, "x")]]); real = co.news
         with mock.patch.object(co, "news", side_effect=lambda s, i: next(n, [])):                                # 刚看到，就被别人收走了：接着听，不空着叫醒
             self.assertIn("没有新的", hear())
@@ -2396,6 +2411,8 @@ class App(Base):
         s, head, body = get(u[1:]); self.assertEqual((s, head["Content-Type"], len(body)), (200, "video/mp4", 2048)); self.assertIn("default-src 'none'", head["Content-Security-Policy"])
         s, head, body = get(u[1:], Range="bytes=250-259"); self.assertEqual((s, head["Content-Range"], body), (206, "bytes 250-259/2048", bytes([250, 251, 252, 253, 254, 255, 0, 1, 2, 3])))
         self.assertEqual((get(u[1:], Range="bytes=-4")[2], get(u[1:], Range="bytes=9999-")[0]), (bytes([252, 253, 254, 255]), 416))
+        w = Path(self.tmp.name, "换.png"); w.write_bytes(b"\x89PNG"); self.run_("ask", "set", "A001", "--as", "partner", "--show", str(w)); u2 = re.search(r"/see/[0-9a-f]{24}\.png", self.req("")[1])[0]; self.assertEqual(get(u2[1:])[0], 200)
+        w.unlink(); w.symlink_to(co.STATE); self.assertEqual(get(u2[1:])[0], 404)                                # 页面画好以后换成别的文件，也不给
         self.assertEqual([get(x)[0] for x in ("see/x.mp4", "see/..%2Fstate.json", "see/")], [404] * 3); self.assertEqual(get(u[1:], Host="evil.example")[0], 403)
         r = self.do({"Q-A001": "为什么是甲？"})["Q-A001"]; self.assertTrue(r["ok"], r); self.assertEqual((r["ear"], co.load()["asks"]["A001"]["qa"][0]["text"], co.load()["asks"]["A001"]["state"]), ("", "为什么是甲？", "open"))
         with co.ear("partner"):

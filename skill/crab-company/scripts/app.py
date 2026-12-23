@@ -236,7 +236,9 @@ class Handler(BaseHTTPRequestHandler):
     def see(self, path):
         """卡片上附的图和视频。视频要能跳着放，浏览器会一段一段地要。"""
         try:
-            f = open(path or "", "rb")
+            if not self.site.co.viewable(path or ""):  # 页面画好以后换过的，也不给
+                raise FileNotFoundError
+            f = open(path, "rb")
         except OSError:
             return self.send(404, {"msg": _("没有这个文件：{}", path or "")})
         with f:

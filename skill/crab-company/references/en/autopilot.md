@@ -72,7 +72,7 @@ Look something up once and everyone reads it:
 - **Put what they must look at on the card**: covers, screenshots, finished videos and recordings go in with `--show <file>`, repeated for each; `caption@file` adds a caption. For web pages and documents, which a card cannot show, use `--link`.
 - **When they pick one of several, give each option its picture**: hand in with `task submit … --option "Close-up@covers/b.png" --option "From above@covers/a.png" --best Close-up`. Any pick counts as accepted, and the script adds "Needs changes" itself.
 - **One piece of work, one to-do**:
-  - When the user asks for changes, fix it and run `task submit` again. The to-do is replaced, and the old version can no longer be clicked.
+  - When the user asks for changes, fix it and run `task submit` again. The to-do is replaced, and the old version can no longer be clicked. A choice on the last version is carried over; write `--option` again if it changed, or `--option ""` if there is nothing to choose any more.
   - If it was done as a separate task, put `--replaces <old id>` on the new one, or run `task merge <old> --into <new> --as <role>`. The old one is recorded as merged, neither accepted nor abandoned.
   - If the same work also has a choice open: `ask merge <choice> --into <review item> --as <role>`.
 - **A question on the card**: find out first, then `ask reply <id> --as <role> --text "…"`, within 1,000 characters, with `--show` if it helps. The to-do stays open until the user chooses.

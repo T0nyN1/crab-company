@@ -2484,9 +2484,17 @@ def cmd_task_drop(a):
         was = sorted((o for o in s["tasks"].values() if o.get("into") == t["id"]), key=lambda o: -took.index(o["id"]) if o["id"] in took else 1)      # 后并进来的先还
         for o in was:  # 接替它的不做了，它得回到用户面前，不能悄悄没了
             restore(s, o, t)
+        for o in was:  # 都还完了再看：等的那条已经答了的，可以做了
+            if o["state"] == "waiting" and not any(o["id"] in k["tasks"] and (k["state"] == "open" or any(i in x.get("prev", []) for x in s["tasks"].values())) for i, k in s["asks"].items()):
+                o["state"] = "todo"
+        loose = [x for x in s["tasks"].values() if t["id"] in x["deps"]]
+        for x in loose:
+            x["deps"].remove(t["id"])
+            x["notes"].append(_("{} {} 不做了，不用再等", ts(), a.id))
         kept = {i for o in was for x in [*o.get("prev", []), o.get("ask")] if x in s["asks"] for i in s["asks"][x]["tasks"]}
         free(s, [i for x in held for i in s["asks"][x]["tasks"] if i not in kept], _("{} {} 不做了，不用再等", ts(), a.id))
-    print(_("撤掉了") + (_("。它接替的 {} 恢复了", _("、").join(o["id"] for o in was)) if was else ""))
+    print(_("撤掉了") + (_("。它接替的 {} 恢复了", _("、").join(o["id"] for o in was)) if was else "")
+          + (_("。{} 原来在等它，现在不等了；缺了它做不成的，也撤掉或者改一下要做什么", _("、").join(x["id"] for x in loose if x["state"] != "dropped")) if any(x["state"] != "dropped" for x in loose) else ""))
 
 
 def cmd_task_move(a):
@@ -2631,6 +2639,11 @@ def open_look(s, t):
     return next((k for k in s["asks"].values() if k.get("accept") == t["id"] and k["state"] == "open"), None)
 
 
+def last_look(s, t):
+    """用户说要改的那一版，或者接替来的那件的卡片。"""
+    return next((s["asks"][i] for i in reversed(t.get("prev", []))), None)
+
+
 def take_over(new, old):
     """新的一条接过旧的：等着它的活、没答的提问都带过来。"""
     new["tasks"] = [*dict.fromkeys(new["tasks"] + old["tasks"])]
@@ -2650,13 +2663,14 @@ def look_ask(s, t, options=(), best="", show=(), like=None):
     """请用户看这一版。每一版都是新编号：页面上给旧版点的「通过」，不会算到新版头上。
     上一版带着题、这一版没写的，题照旧。like 是照哪一条的样子再挂一次。"""
     was = open_look(s, t)
-    opts, pics = with_pics(s, t["project"], options)
-    same = like or was
-    same = same if same and not opts and (like or len(same["options"]) > 2) else None
+    base = like or was or last_look(s, t)
+    opts, pics = with_pics(s, t["project"], [x for x in options if x.strip()])
+    same = base if base and not options and (like or len(base["options"]) > 2) else None
     k = make_ask(s, "look", _("{}：{}", t["title"], t["summary"]), t["source"], options=[*(_("通过，{}", x) for x in opts), _("要改")] if opts else [_("通过"), _("要改")],
-                 best=_("通过，{}", best) if best and opts else "", project=t["project"], accept=t["id"], show=files_to_show(s, t["project"], show), pics=pics, **({x: was[x] for x in ("urgency", "due", "link")} if was else {}))
+                 best=_("通过，{}", best) if best and opts else "", project=t["project"], accept=t["id"], show=files_to_show(s, t["project"], show), pics=pics, **({x: base[x] for x in ("urgency", "due", "link")} if base else {}))
     if same:
-        s["asks"][k].update(options=same["options"], best=same["best"], pics=same.get("pics", {}), **({"title": like["title"], "show": like.get("show", [])} if like else {}))
+        q = same.get("q", "")
+        s["asks"][k].update(options=same["options"], best=same["best"], pics=same.get("pics", {}), q=q, **({"title": like["title"], "show": like.get("show", [])} if like else {"title": s["asks"][k]["title"].rstrip(_("。")) + _("。另外请选：{}", q)} if q else {}))
     for old in [s["asks"][i] for i in t.pop("prev", [])] + [was] * bool(was):
         take_over(s["asks"][k], old)
         if "into" in old:  # 先并过来、这会儿才有新卡片的
@@ -2717,14 +2731,13 @@ def restore(s, old, new):
     for i, had in lent.get("deps", {}).items():
         s["tasks"][i]["deps"] = swap(s["tasks"][i]["deps"], had)
     for i, had in lent.get("asks", {}).items():
-        if s["asks"][i]["state"] == "open":
+        while i in s["asks"]:  # 那条可能又换过新的，顺着找到现在这条
             s["asks"][i]["tasks"] = swap(s["asks"][i]["tasks"], had)
+            i = s["asks"][i].get("into")
     if looks_ := lent.get("looks"):
         old["prev"] = list(looks_)
     if old["state"] == "review" and old["judge"] == "user":
         look_ask(s, old, like=s["asks"].get(old.get("ask") or ""))
-    elif old["state"] == "waiting" and not any(k["state"] == "open" and old["id"] in k["tasks"] for k in s["asks"].values()):  # 等的那条已经答了
-        old["state"] = "todo"
 
 
 def needs(s, t, i):
@@ -2766,11 +2779,11 @@ def cmd_task_submit(a):
         t = get_task(s, a.id)
         may_do(s, t)
         again = t["state"] == "review" and not t.get("plan")  # 等着看的时候又改了一版：再交一次，待办换成新的
-        last = open_look(s, t)
         if t["state"] != "doing" and not again:
             raise Stop(2, _("{} 不在做", a.id))
         for i in a.replaces or []:
             absorb(s, get_task(s, i), t, t["owner"])
+        last = open_look(s, t) or last_look(s, t)
         submit(s, t, a.summary, a.source, a.tokens, a.option or [], a.best or "", a.show or [])
         msg = settle_plan(s, t) if t.get("plan") else (_("换成新的一版了，等验收") if again else _("交了，等验收")) + (_("（用户看，{}）", t["ask"]) if t["judge"] == "user" else "")
         more = [bare(s, s["asks"][t["ask"]]), same_thing(s, s["asks"][t["ask"]]), left_out(s, last, s["asks"][t["ask"]], a.option)] if t["judge"] == "user" and not t.get("plan") else []
@@ -2781,7 +2794,7 @@ def left_out(s, last, k, options):
     """上一版卡片上有、这一版没写的，说一声。"""
     out = []
     if last and not options and len(last["options"]) > 2:
-        out.append(_("选项照上一版：{}。变了就带上 --option 再交一次", "  ".join(last["options"])))
+        out.append(_("选项照上一版：{}。变了就带上 --option 再交一次；不用选了，写 --option \"\"", "  ".join(last["options"])))
     if last and last.get("show") and not k.get("show") and not found_media(s, k):
         out.append(_("上一版附了 {} 个文件，这一版没附。要看的用 {} ask set {} --as <岗位> --show <文件> 补上", len(last["show"]), ai.cli(), k["id"]))
     return "\n".join(out)
@@ -2998,7 +3011,7 @@ def fold(k, title, options, best, source, pics=(), show=(), tasks=()):
     if len(k["options"]) != 2:
         raise Stop(2, _("{} 已经带着一道题了，这道另挂", k["id"]))
     k.update(title=k["title"].rstrip(_("。")) + _("。另外请选：{}", title), options=[*(_("通过，{}", x) for x in options), _("要改")], best=_("通过，{}", best) if best else "",
-             source="；".join(dict.fromkeys(x for x in (k["source"], source) if x)), pics=dict(pics), show=k.get("show", []) + list(show), tasks=[*dict.fromkeys(k["tasks"] + list(tasks))])
+             q=title, source="；".join(dict.fromkeys(x for x in (k["source"], source) if x)), pics=dict(pics), show=k.get("show", []) + list(show), tasks=[*dict.fromkeys(k["tasks"] + list(tasks))])
 
 
 def cmd_ask_merge(a):
@@ -3194,6 +3207,12 @@ def news(s, who):
     return out
 
 
+def told_(s, key):
+    """写在看板上的答复送到了，它那条待办就不再报一次。还开着的不算，用户之后还会答。"""
+    if (k := s["asks"].get(key)) and k["state"] != "open":
+        k["got"] = ts()
+
+
 EARS = ".ears"
 
 
@@ -3223,8 +3242,9 @@ def on_ear(i):
 
 def chain(s, pid, by=""):
     """一件事归谁管，近的在前：挂它的岗位、项目组、部门，最后是合伙人。"""
-    start_ = by if by in s["org"] else pid
-    return [i for i in [start_, *ancestors(s, start_)] if i != "user"] if start_ in s["org"] else ["partner"]
+    up = lambda i: [x for x in [i, *ancestors(s, i)] if x != "user"] if i in s["org"] else []
+    a, b = up(by), up(pid)
+    return (a if pid in a else [*dict.fromkeys(b + a)]) or ["partner"]  # 上级替项目挂的，先归项目组
 
 
 def ear_of(s, pid, by=""):
@@ -3264,8 +3284,7 @@ def cmd_listen(a):
                             got = news(s, a.as_)
                             for x, _say in got:
                                 x["got"] = ts()
-                                if x.get("key") in s["asks"]:  # 写在看板上的话和它那条待办是一回事，只报一次
-                                    s["asks"][x["key"]]["got"] = ts()
+                                told_(s, x.get("key"))
                             more = [_("上级有新的交办：{} {}", x["id"], x["text"]) for x in told_new(s, a.as_)]
                             for x in told_new(s, a.as_):
                                 x["seen"] = ts()
@@ -3499,8 +3518,7 @@ def cmd_heard(a):
         if a.as_ != "partner" and not (m["project"] in s["projects"] and (under(s, m["project"], a.as_) or under(s, a.as_, m["project"]))):
             raise Stop(4, _("{} 不是你们项目的，由合伙人转", a.id))
         m["state"] = "done"
-        if m["key"] in s["asks"]:
-            s["asks"][m["key"]]["got"] = ts()
+        told_(s, m["key"])
         if a.to:
             how = tell(s, a.to, "user", m["text"][:room(400)]) + "\n" + reach(s, a.to)
         log(s, a.as_, _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))

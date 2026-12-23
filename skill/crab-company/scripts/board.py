@@ -873,7 +873,7 @@ $('#fix').onclick=()=>{const v=!root.classList.contains('wide');kept.set('wide',
 function route(keep){const [a,id,tab]=(decodeURIComponent(location.hash.slice(1))||'home').split('/');cur=a==='p'&&PROJ[id]?'p':TITLES[a]?a:'home';
  $$('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+cur));at=cur==='p'?id:'';pinned();
  pop.hidden=true;
- if(cur==='p')project(id,tab||'home');else{$('#hi').textContent=OLD;$('#title').textContent=TITLES[cur];$('#tic').innerHTML=''}
+ if(cur==='p'){project(id,tab||'home');requestAnimationFrame(()=>packs())}else{$('#hi').textContent=OLD;$('#title').textContent=TITLES[cur];$('#tic').innerHTML=''}
  document.body.dataset.at=cur;mem.set('at',location.hash);if(keep!==true){$('.main').scrollTop=0;if(innerWidth<900)scrollTo(0,0)}if(cur==='people'&&!$('#tree').firstChild)Tree($('#tree'),'partner');draw();show()}
 const go=v=>{location.hash=v};addEventListener('hashchange',route);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go],[data-say],.sw,[data-only]');if(!b)return;
