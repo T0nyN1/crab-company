@@ -545,6 +545,19 @@ class Plan(Base):
         self.assertIn(f"要验收 {t}", self.tick()); self.run_("task", "review", t, "--as", self.qa(), "accept", "--evidence", "跑了")
         self.assertIn("想下一步", self.tick())                                             # 做完了接着想
 
+    def test_does_not_go_around_an_open_question(self):
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "还做不做", "--source", "f", "--option", "收窄后继续", "--option", "不做了")
+        self.assertNotIn("想下一步", self.tick()); self.assertIn("答了再排", self.run_("project", "brief", "p1")); t = self.task(); self.assertIn("「活」", self.tick())      # 没答不另找活；手上登记好的照做
+        self.run_("task", "drop", t, "--as", "p1", "--reason", "不要了"); self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "收窄吧"); self.assertIn("想下一步", self.tick()); self.assertNotIn("答了再排", self.run_("project", "brief", "p1"))
+
+    def test_turning_it_on_settles_the_old_question(self):
+        for i, on in (("A001", True), ("A002", False)):
+            self.run_("ask", "add", "--as", "game", "--project", "p1", "--kind", "choice", "--title", "自动往下做吗", "--source", "f", "--option", "自动往下做", "--option", "先不用")
+            with co.edit() as s:
+                s["asks"][i].update(autorun=True)
+            self.assertIn(i, self.run_("project", "set", "p1", "--as", "game", "--auto", "on" if on else "off", "--quote", "都这样")); k = co.load()["asks"][i]
+            self.assertEqual((k["state"], k["answer"], k["quote"]), ("done", "自动往下做" if on else "先不用", "都这样"))
+
     def test_waits_for_user_boss_or_rest(self):
         self.tick(); self.run_("task", "start", "T001")
         self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "选", "--source", "f", "--option", "a", "--option", "b")

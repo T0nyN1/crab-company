@@ -1566,6 +1566,9 @@ def cmd_project_set(a):
             p.pop("rest", None)
             p["auto"] = a.auto == "on"
             p["auto_off"] = not p["auto"]
+            for k in [k for k in s["asks"].values() if k["state"] == "open" and k.get("autorun") and k["project"] == p["id"]]:  # 问的就是这件事，不留着再问一遍
+                k.update(state="done", answer=k["options"][0 if p["auto"] else 1], quote=a.quote, done=ts())
+                ch.append(_("{} 一起了结", k["id"]))
             ch.append(_("自动运行{}（用户：{}）", _("开") if p['auto'] else _("关"), a.quote))
         if a.ver:  # 看板按版本看进度：从现在起登记的活都算这一版
             vs = p.setdefault("vers", [])
@@ -2114,7 +2117,12 @@ def need_plan(s, p):
         return False
     if any(s["asks"][k]["state"] == "open" for t in plans for k in t.get("asks", [])):
         return False
-    return bool(p.get("replan")) or not open_tasks(s, p["id"])
+    return bool(p.get("replan")) or not open_tasks(s, p["id"]) and not unsettled(s, p["id"])
+
+
+def unsettled(s, pid):
+    """挂给用户、还没答的事：往哪走、做不做、要不要。答了才知道下一步，不绕过去先干。"""
+    return [k for k in s["asks"].values() if k["state"] == "open" and k["project"] == pid and k["kind"] != "info" and not k.get("accept") and not by_code(k)]
 
 
 def need_answer(s, p):
@@ -2381,6 +2389,8 @@ def cmd_project_brief(a):
     asks = [f"- {k['id']} {k['title']}" + "".join(_("\n  用户在卡片上问（{}）：{}  → ask reply {}", x["t"], x["text"], k["id"]) for x in asked(k)) for k in s["asks"].values() if k["state"] == "open" and k["project"] == a.id]
     if late := list(dict.fromkeys(k["id"] for _sid, ks, _xs in maybe(s, a.id) for k in ks)):
         asks.append(_("⚠️ {}：挂出去以后，用户又在对话里说过话，可能已经答了。先跑 {} ask check --as {}，对着原话核对", _("、").join(late), co, a.id))
+    if unsettled(s, a.id):
+        asks.append(_("要靠上面这几条定的活，答了再排、再开工；不受影响的照做"))
     none = _("- 无")
     print(_("""【你是「{}」的负责人】岗位编号 {}，归「{}」管。项目现在是「{}」，规模是「{}」。
 目标：{}
@@ -3074,7 +3084,7 @@ def cmd_ask_set(a):
                 raise Stop(2, _("这条由脚本管，改不了"))
             if len(a.title) > room(120):
                 raise Stop(2, _("给用户的话压到 120 字以内，细节放 --source"))
-            k.update(title=a.title, heard=ts())  # 换了说法，之前说过的话不算答这一条
+            k.update(title=a.title, heard=sec())  # 换了说法，之前说过的话不算答这一条
             ch.append(_("标题"))
         if a.show:
             k["show"] = files_to_show(s, k["project"], a.show)

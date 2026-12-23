@@ -37,7 +37,7 @@ If they tell the partner, the partner hands it over with `project tell` and call
 ## Out of work
 When a project is on auto-run and has no open tasks, `tick begin` gives its lead a task to work out the next step and split it up. Projects that are still ideas go to the department for a feasibility check. A handover without an answer also brings up this task: split it first, then answer each one.
 - It counts as done only if tasks are registered, a to-do is posted, a report is sent, a rest is set (`project set --rest <days> --reason`), or the project is approved or closed. "I thought about it" is sent back. The script reviews it itself, no reviewer needed, and new tasks appear in the next round.
-- Projects already waiting for the user or a manager are not asked again. Resting ones are looked at when the time is up.
+- Projects already waiting for the user or a manager are not asked again. An open to-do that asks the user which way to go, or whether to go on, counts as waiting. Resting ones are looked at when the time is up.
 - If the lead has its own chat, do not plan for it. Send it a message asking it to, once a day at most.
 - Do not invent work. If the goal is met, report it so the department can wrap it up. If there is nothing to do, rest.
 
