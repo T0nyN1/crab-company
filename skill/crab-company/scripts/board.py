@@ -8,6 +8,7 @@
 import datetime as dt
 import html
 import json
+import os
 import re
 from pathlib import Path
 from urllib.parse import quote
@@ -100,7 +101,7 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .g2,.feat>.ask:nth-child(3n){background:linear-gradient(115deg,#d01c9c,#cf4a12);box-shadow:0 14px 28px rgba(220,60,90,.26)}
 .ask .t{display:flex;gap:13px}.ask .t b{display:block;font-weight:600;line-height:1.42;overflow-wrap:anywhere}.ask .t small{font-size:12.5px;display:block;margin-top:3px}
 .opts{display:flex;flex-wrap:wrap;gap:7px}
-.shots{display:grid;gap:10px;align-content:start}.shots.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.shots figure{margin:0;min-width:0;border-radius:14px;overflow:hidden;background:rgba(12,8,60,.34);display:flex;flex-direction:column}
+.shots{display:grid;gap:10px;align-content:start}.shots.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.shots .w{grid-column:1/-1}.shots figure{margin:0;min-width:0;border-radius:14px;overflow:hidden;background:rgba(12,8,60,.34);display:flex;flex-direction:column}
 .shots img,.shots video{display:block;width:100%;height:100%;object-fit:contain;background:rgba(8,6,34,.5)}.shots .zoom,.shots video{aspect-ratio:16/9;width:100%;padding:0;cursor:zoom-in}.shots audio{width:calc(100% - 20px);margin:12px 10px 4px;height:36px}
 .shots figcaption{padding:8px 11px 9px;font-size:12px;display:flex;flex-wrap:wrap;gap:3px 10px;align-items:center;justify-content:space-between}.shots figcaption b{font-weight:600;overflow-wrap:anywhere}.shots figcaption span{display:flex;gap:10px;flex-wrap:wrap}.shots figcaption a,.shots figcaption button{color:#fff;font-size:12px;text-decoration:underline;text-underline-offset:2px;text-decoration-color:rgba(255,255,255,.5)}.shots figcaption a:hover,.shots figcaption button:hover{text-decoration-color:#fff}
 .shots .opts{padding:9px 10px 10px}.shots .opts button{flex:1;text-align:center;padding:7px 12px}.shots figure:has(.opts [aria-pressed=true]){box-shadow:0 0 0 3px #fff}
@@ -376,13 +377,14 @@ def shot(path, name, below=""):
     """一张图、一段视频或声音：能直接看，也写着在哪。"""
     p, kind = Path(path), co.MEDIA.get(Path(path).suffix.lower(), "img")
     url, name = "file://" + quote(path), name or p.stem
+    see = f"{os.environ['CO_SEE']}:{quote(path)}" if os.environ.get("CO_SEE") else url
     if co.fenced(p):  # 「文稿」「桌面」里的一读就弹权限询问，只给路径
         show = ""
-    elif not p.is_file():
+    elif not co.viewable(p):
         name, show = _("{}（文件不在了）", name), ""
     else:
-        show = {"img": f'<button type="button" class="zoom" data-zoom="{url}" data-name="{E(name)}" aria-label="{E(_("放大看：{}", name))}"><img loading="lazy" src="{url}" alt="{E(name)}"></button>',
-                "video": f'<video controls playsinline preload="metadata" src="{url}#t=0.1" aria-label="{E(name)}"></video>', "audio": f'<audio controls preload="metadata" src="{url}" aria-label="{E(name)}"></audio>'}[kind]
+        show = {"img": f'<button type="button" class="zoom" data-zoom="{see}" data-name="{E(name)}" aria-label="{E(_("放大看：{}", name))}"><img loading="lazy" src="{see}" alt="{E(name)}"></button>',
+                "video": f'<video controls playsinline preload="metadata" src="{see}#t=0.1" aria-label="{E(name)}"></video>', "audio": f'<audio controls preload="metadata" src="{see}" aria-label="{E(name)}"></audio>'}[kind]
     ways = (f'<a href="{url}">{_("打开文件")}</a>' if show else "") + f'<button type="button" data-copy="{E(path)}" title="{E(path)}">{_("复制路径")}</button>'
     return f'<figure class="{kind}">{show}<figcaption><b>{E(name)}</b><span>{ways}</span></figcaption>{below}</figure>'
 
@@ -402,6 +404,8 @@ def shots(k, opts):
             out.append(shot(pics[str(n)], bare_opt(k["options"][n - 1]), f'<div class="opts">{say(k["id"], x[0], _("选这个") + (_("（建议）") if x[2] else ""), x[2])}</div>'))
         else:
             rest.append(x)
+    if len(xs) % 2 and len(out) > len(xs):                             # 要选的几张并排，前面单出来的一件占整行
+        out[len(xs) - 1] = out[len(xs) - 1].replace('<figure class="', '<figure class="w ', 1)
     return f'<div class="shots{" n2" if len(out) > 1 else ""}">{"".join(out)}</div>' if out else "", rest
 
 

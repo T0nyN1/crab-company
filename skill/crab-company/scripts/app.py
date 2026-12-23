@@ -41,10 +41,10 @@ BUNDLE = re.compile(r"\.[A-Za-z][A-Za-z0-9]*")  # 名字像「某某.app」的�
 SYNC_EVERY = 300
 
 
-def run(*args):
+def run(*args, **more):
     """在单独的进程里跑 co.py 或画页面：代码更新后马上用新的，出错也不会拖垮服务。
     去掉会话号，因为这是用户本人在点。"""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX_THREAD", "ANTIGRAVITY"))} | {"CO_APP": "1"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "CODEX_THREAD", "ANTIGRAVITY"))} | {"CO_APP": "1"} | more
     r = subprocess.run([sys.executable, "-B", *map(str, args)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
     return r.returncode, r.stdout, r.stderr.strip()
 
@@ -56,6 +56,7 @@ def co_run(*args):
 
 def do(s, k, text):
     """页面上的一条答复 → 一条账本命令。认不出来的不猜。"""
+    whole = text.strip()
     text, more = text.partition("｜")[::2]  # 竖线后面是用户补的一句话
     more = re.sub(r"\s+", " ", more).strip()[:200]
     quote = "--quote=" + _("看板上点的：{}", text) + (f"｜{more}" if more else "")
@@ -85,8 +86,8 @@ def do(s, k, text):
         if not m[2] and m[3] != _("办好了"):  # 没点选项，只写了字：不猜是哪个意思，交给合伙人
             return {**co_run("say", "--key", k, "--text=" + "，".join(filter(None, (m[3], more)))), "relay": True}
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
-    if re.fullmatch(r"Q-A\d+", k) and text.strip():  # 卡片上的提问
-        return {**co_run("say", "--key", k, f"--text={text.strip()}"), "asked": True}
+    if re.fullmatch(r"Q-A\d+", k) and whole:  # 卡片上的提问，原样记
+        return {**co_run("say", "--key", k, f"--text={whole}"), "asked": True}
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
         return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}
     return {"ok": False, "msg": _("没看懂这条")}
@@ -115,11 +116,12 @@ class Site:
         self.media = {}  # 卡片上附的图、视频：网址里的名字 → 本机文件。只有画在页面上的才给看
 
     def page(self):
-        code, html, err = run(__file__, "--render")
+        mark = "see" + secrets.token_hex(12)  # 页面自己画的图和视频才带这个记号；文字里写的地址换不到文件
+        code, html, err = run(__file__, "--render", CO_SEE=mark)
         if code:
             raise RuntimeError(err[-800:])
         self.links |= {unquote(x) for x in re.findall(r'file://([^"\\]+)', html)}
-        html = re.sub(r'(src|data-zoom)=(\\?")file://([^"\\#]+)', lambda m: f"{m[1]}={m[2]}/see/{self.lend(unquote(m[3]))}", html)
+        html = re.sub(mark + r':([^"\\#]+)', lambda m: f"/see/{self.lend(unquote(m[1]))}", html)
         nonce = secrets.token_urlsafe(12)
         html = html.replace('<meta name="app" content="">', f'<meta name="app" content="{self.token}">', 1).replace("<script>", f'<script nonce="{nonce}">', 1)
         return html, nonce

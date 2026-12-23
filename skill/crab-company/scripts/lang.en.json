@@ -1387,7 +1387,6 @@
  "看到了，正在查": "Seen, looking into it",
  "看得清。近景那张缩到拇指大小，还能认出番茄和蛋；俯拍那张只看得出一口锅，所以建议近景。": "Yes. At thumbnail size you can still tell the tomato and the eggs in the close-up; from above it just looks like a pan, so I suggest the close-up.",
  "看板没人听：用后台命令（run_in_background）跑 `{} listen --as {}`。用户在看板上答了、问了，它会叫醒这个对话，办完再放一个": "Nobody is listening to the board: run `{} listen --as {}` as a background command (run_in_background). When the user answers or asks on the board, it wakes this chat. Start another one after dealing with it",
- "立项了，默认自动往下做，用户说先不用再关。给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等": "Approved. It keeps going by itself; turn that off only if the user says so. Open a chat for the lead: `{} chat open {} --as {}`, unless the user does not want one. Until then a subagent acts as the lead, so work need not wait",
  "第一版原型": "First prototype",
  "缩到手机上那么小，还看得清吗？": "Is it still readable at phone size?",
  "能玩的第一版": "First playable version",
@@ -1413,5 +1412,10 @@
  "；前面几版：{}": "; earlier versions: {}",
  "■ {}（{}）": "■ {} ({})",
  "。": ".",
- "打开文件": "Open file"
+ "打开文件": "Open file",
+ "上一版附了 {} 个文件，这一版没附。要看的用 {} ask set {} --as <岗位> --show <文件> 补上": "The last version had {} files attached, this one has none. If the user should see them, add them with {} ask set {} --as <role> --show <file>",
+ "立项了。用户关过它的自动往下做，还关着。": "Approved. The user turned its auto-run off before, so it stays off. ",
+ "立项了，默认自动往下做，用户说先不用再关。": "Approved. It keeps going by itself by default; turn that off only if the user says so. ",
+ "给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等": "Open the lead's chat: `{} chat open {} --as {}`; skip it if the user does not want one. Until it is open a subagent acts as the lead, so the work does not wait",
+ "选项照上一版：{}。变了就带上 --option 再交一次": "Options kept from the last version: {}. If they changed, hand it in again with --option"
 }

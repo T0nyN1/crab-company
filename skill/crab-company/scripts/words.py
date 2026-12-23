@@ -14,7 +14,7 @@ from pathlib import Path
 import ai
 
 BLOCK = 1 << 20
-NOISE = re.compile(r"<(system-reminder|side-sessions-event|task-notification|cross-session-message|local-command-\w+|command-\w+|bash-\w+|ide_\w+)\b[^>]*>.*?</\1\b[^>]*>", re.S)
+NOISE = re.compile(r"<(system-reminder|side-sessions-event|task-notification|cross-session-message|local-command-\w+|command-\w+|bash-\w+|ide_\w+)\b[^>]*>(?:(?!<\1\b).)*?</\1\b[^>]*>", re.S)
 PASTE = re.compile(r"<pasted_content\b[^>]*>.*?</pasted_content\b[^>]*>", re.S)
 STARTER = re.compile(r"co\.py (project brief|flow tell|task brief|bind)\b")  # 开工用的整段提示词，不是答复
 
@@ -59,7 +59,7 @@ def back(f, start=0):
 
 
 def human(line, who):
-    """这一行要是用户打的字，返回 (时间, 话)，时间和账本里的写法一样。"""
+    """这一行要是用户打的字，返回 (时间, 话)，时间记到秒。"""
     if (b'"user_message"' if who == "codex" else b'"human"') not in line:
         return None
     try:
@@ -69,14 +69,17 @@ def human(line, who):
             text = p.get("message") if d.get("type") == "event_msg" and p.get("type") == "user_message" else ""
         else:
             x = d.get("attachment") or {} if d.get("type") == "attachment" else d  # AI 正忙的时候说的，记成附件
-            if d.get("type") not in ("user", "attachment") or (x.get("origin") or {}).get("kind") != "human" or d.get("isMeta") or d.get("hostSaysNotTyped"):
+            if d.get("type") not in ("user", "attachment") or (x.get("origin") or {}).get("kind") != "human" or any(d.get(k) for k in ("isMeta", "isSidechain", "isCompactSummary", "hostSaysNotTyped")):
                 return None
             c = x["prompt"] if x is not d else d["message"]["content"]
             text = c if isinstance(c, str) else "\n".join(y.get("text", "") for y in c if y.get("type") == "text")
-        t = dt.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
+        t = dt.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M:%S")
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
-    text = re.sub(r"\s+", " ", PASTE.sub("[…]", NOISE.sub("", text or ""))).strip()
+    text, n = text or "", 1
+    while n:  # 一层套一层的，从里往外去掉
+        text, n = NOISE.subn("", text)
+    text = re.sub(r"\s+", " ", PASTE.sub("[…]", text)).strip()
     return (t, text) if text and not STARTER.search(text) else None
 
 
