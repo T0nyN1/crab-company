@@ -65,6 +65,7 @@ SCOPES = {"task": 1, "team": 2, "project": 3, "dept": 4, "company": 5}
 SIZES = Words({"solo": "负责人一个人做", "split": "负责人加几个员工", "teams": "分团队"})
 P_STATES = Words({"idea": "想法", "check": "可行性调研", "ready": "立项待开工", "active": "进行中", "live": "已上线", "done": "做完了", "paused": "暂停", "archived": "已归档"})
 T_STATES = Words({"todo": "待派", "doing": "在做", "review": "待验收", "done": "完成", "blocked": "卡住", "waiting": "等用户", "dropped": "不做了"})
+ADDS = Words({"project": "新项目", "tool": "工具项目组", "dept": "部门", "any": "不确定"})  # 看板上「新增」能选的
 LIVE = ("idea", "check", "ready", "active", "live")  # 开了自动跑就能派活的状态
 STARTED = LIVE[2:]  # 立过项，有负责人管着
 URGENCY = Words({"now": "马上", "soon": "这几天", "later": "不急"})
@@ -3212,9 +3213,22 @@ def news(s, who):
             out.append((k, _("用户在看板上答了 {}「{}」：{}", k["id"], k["title"][:40], k["answer"])))
     for m in s["inbox"]:
         k = s["asks"].get(m["key"], {})
-        if m["state"] == "open" and not m.get("got") and mine(m["project"] if m["project"] in s["projects"] else k.get("project", ""), k.get("by", "")):
+        if m["key"].startswith("N-"):
+            if m["state"] == "open" and not m.get("got") and who == "partner":
+                out.append((m, _("用户在看板上点了「新增」（{}）：{}", m["id"], m["text"]) + add_how(m)))
+        elif m["state"] == "open" and not m.get("got") and mine(m["project"] if m["project"] in s["projects"] else k.get("project", ""), k.get("by", "")):
             out.append((m, _("用户在看板上说（{}）：{}", m["id"], m["text"]) + (_("\n  → 没点选项。听得出意思就 ask answer 记下，听不出就在卡片上问回去：ask reply") if k.get("state") == "open" else _("\n  → 办了，或者交办出去了，用 {} heard {} --as <岗位> 销掉", ai.cli(), m["id"]))))
     return out
+
+
+def add_how(m):
+    """看板上「新增」来的，告诉合伙人怎么办。"""
+    if not m["key"].startswith("N-"):
+        return ""
+    k = m["key"][2:]
+    who = (_("部门由你招：hire --as partner --level dept") if k == "dept" else _("归部门的领导立项：先定归哪个部门，没有合适的先招，再交给它走 flow new") if k in ("project", "tool")
+           else _("先看它该是项目、工具项目组还是部门。部门由你招，另两种交给部门的领导走 flow new"))
+    return _("\n  → {}。能推出来的不问；要用户定的用 ask add 挂成待办，用户不一定在对话里。办好了用 {} heard {} --note \"建了什么，归哪个部门\" 销掉", who, ai.cli(), m["id"])
 
 
 def told_(s, key):
@@ -3491,11 +3505,17 @@ def cmd_lead(a):
 def put_in(s, key, pid, text, note=True):
     """放进「用户在看板上说的」，等合伙人转。"""
     for m in s["inbox"]:
-        if m["key"] == key and m["state"] == "open":
+        if m["key"] == key and m["state"] == "open" and not key.startswith("N-"):  # 新增的一件是一件，不互相顶掉
             m["state"] = "dropped"  # 改主意了，以后一次为准
     s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": key, "project": pid, "text": text, "t": ts(), "state": "open"}])[-200:]
     if note:
         log(s, "user", _("你说：{}", text), True)
+
+
+def short(x, n=80):
+    """压成一行，太长的截掉。"""
+    x = re.sub(r"\s+", " ", x)
+    return x[:n] + "…" * (len(x) > n)
 
 
 def cmd_say(a):
@@ -3509,6 +3529,15 @@ def cmd_say(a):
             k.setdefault("qa", []).append({"who": "user", "text": text[:1000], "t": ts()})
             log(s, "user", _("你在「{}」上问：{}", k["title"][:40], text), True)
             print(_("问过去了"))
+            return
+        if a.key[:2] == "N-":  # 点「新增」写的需求：还没有项目，归合伙人
+            text = text.strip()[:2000]
+            if pid not in ADDS or not text:
+                raise Stop(2, _("写一下要新增什么"))
+            text = text if pid == "any" else _("{}：{}", ADDS[pid], text)
+            put_in(s, a.key, _("新增"), text, False)
+            log(s, "user", _("你要新增：{}", short(text)), True)
+            print(_("记下了"))
             return
         if re.fullmatch(r"A\d+", a.key):
             k = live_ask(s, a.key)
@@ -3527,11 +3556,17 @@ def cmd_heard(a):
             raise Stop(2, _("没有这条，或者已经转过"))
         if a.as_ != "partner" and not (m["project"] in s["projects"] and (under(s, m["project"], a.as_) or under(s, a.as_, m["project"]))):
             raise Stop(4, _("{} 不是你们项目的，由合伙人转", a.id))
+        new = m["key"].startswith("N-")
+        if new and not a.note:
+            raise Stop(2, _("这是用户点「新增」提的，写上 --note \"建了什么，归哪个部门\"，用户在「记录」里看得到"))
         m["state"] = "done"
         told_(s, m["key"])
         if a.to:
             how = tell(s, a.to, "user", m["text"][:room(400)]) + "\n" + reach(s, a.to)
-        log(s, a.as_, _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))
+        if new:
+            log(s, a.as_, _("你要新增的「{}」：{}", short(m["text"], 40), a.note), True)
+        else:
+            log(s, a.as_, _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))
         back = s["asks"].get(m["key"], {}).get("state") == "open"
     print((how if a.to else _("好")) + (_("。{} 还没了结，会回到用户的待办里", m["key"]) if back else ""))
 
@@ -3539,7 +3574,7 @@ def cmd_heard(a):
 def heard_lines(s):
     op = [m for m in s["inbox"] if m["state"] == "open"]
     return [_("用户在看板上说的 {} 条。归某个项目的用 heard <编号> --to <项目> 交办，别的办了用 heard <编号> 销掉：", len(op))] + [
-        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if s["asks"].get(m["key"], {}).get("state") == "open" else "")
+        _("  {}（{}，{}）{}", m['id'], m['t'], m['project'] or _("全公司"), m['text']) + add_how(m) + (_("  ← 没点选项，听得出意思就 ask answer，听不出就问") if s["asks"].get(m["key"], {}).get("state") == "open" else "")
         + (_("  ← {}「{}」已经收到，归它办，不用再转", m["got"], s["org"][m["got_by"]]["name"]) if m.get("got_by", "partner") != "partner" and m["got_by"] in s["org"] else "") for m in op] if op else []
 
 

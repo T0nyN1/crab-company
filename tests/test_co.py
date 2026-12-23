@@ -2494,6 +2494,18 @@ class App(Base):
             s["asks"][ask].update(autorun=True, project="p1")
         say(f"{ask} 选 1：甲", ask, "--pick", 1); self.assertEqual(len(told()), 2); self.assertTrue(co.load()["projects"]["p1"]["auto"])                      # 脚本自己办完的不啰嗦
 
+    def test_add_from_the_projects_page(self):
+        """点「新增」写的需求：原样给合伙人，几件互不顶掉，办好了要写建了什么。"""
+        r = self.do({"N-project": "做一个番茄钟\n要 A｜B <b>两种</b>", "N-dept": "管写作的"}); self.assertTrue(all(x["ok"] and x["ear"] == "" for x in r.values()), r); self.assertTrue(self.do({"N-project": "再来一个"})["N-project"]["ok"])
+        self.assertFalse(any(x["ok"] for x in self.do({"N-project": "  ", "N-game": "x", "N-": "x"}).values()))
+        op = lambda: [m for m in co.load()["inbox"] if m["state"] == "open"]; self.assertEqual([m["text"] for m in op()], ["新项目：做一个番茄钟\n要 A｜B <b>两种</b>", "部门：管写作的", "新项目：再来一个"])
+        h = self.req("")[1]; self.assertIn('id="add"', h); self.assertEqual(h.count('class="li new"'), 3); self.assertIn("要 A｜B &lt;b&gt;两种", h); self.assertEqual(h.count("提的，合伙人下次醒来就办<"), 3)
+        hear = lambda i: self.run_("listen", "--as", i, "--hours", "0.00001", "--every", "0.01"); self.assertIn("没有新的", hear("p1")); out = hear("partner"); self.assertIn("没有新的", hear("partner"))
+        self.assertIn("新项目：做一个番茄钟\n要 A｜B", out); self.assertEqual((out.count("flow new"), out.count("hire --as partner --level dept")), (2, 1)); self.assertEqual(self.req("")[1].count("合伙人收到了，正在安排<"), 3)
+        i = op()[0]["id"]; self.assertIn(f"heard {i} --note", self.run_("context")); self.run_("heard", i, code=2); self.run_("heard", i, "--as", "p1", "--note", "x", code=4); self.run_("heard", i, "--note", "建了番茄钟，归软件部")
+        self.assertEqual(len(op()), 2); self.assertIn("建了番茄钟，归软件部", self.req("")[1])
+        self.as_session("local_x"); self.run_("say", "--key", "N-project", "--text", "x", code=3)                             # 对话不能替用户提
+
     def test_written_answer_waits_for_the_partner(self):
         self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "登录", "--source", "f", "--project", "p1"); n = len(co.todo_list(co.load()))
         r = self.do({"A001": "A001：先看一半｜剩下的不要", "A002": "A002：今晚弄"}); self.assertTrue(all(x["ok"] and x["relay"] for x in r.values()), r)

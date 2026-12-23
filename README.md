@@ -115,7 +115,7 @@ python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open
 
 ### One board for every project
 
-See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own icon and cover, progress, people and history. A number in the corner of its card counts what is waiting for you, and progress can be viewed version by version with every finished step kept in the flow.
+See directly which items are waiting for you, which projects have stalled and which have serious problems. Every project has its own icon and cover, progress, people and history. A number in the corner of its card counts what is waiting for you, and progress can be viewed version by version with every finished step kept in the flow. To add a project, a tool team or a department, click "Add" and describe what you need; the partner sets it up.
 
 <p align="center"><img src="docs/images/en/projects.webp" alt="Projects page: one card with a cover and an icon for each project, grouped by whether they need you" width="92%"></p>
 <p align="center">

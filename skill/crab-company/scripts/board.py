@@ -107,6 +107,10 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 .shots .opts{padding:9px 10px 10px;margin-top:auto}.shots .opts button{flex:1;text-align:center;padding:7px 4px;white-space:nowrap}.shots figure:has(.opts [aria-pressed=true]){box-shadow:0 0 0 3px #fff}
 .sayb{display:flex;gap:8px;align-items:center}.sayb .why{flex:1;min-width:0}.askb{flex:none;border-radius:12px;padding:8px 13px;font-size:13px;font-weight:600;background:rgba(255,255,255,.92);color:#17161f}.askb:hover{background:#fff}.askb[hidden]{display:none}
 .thr{display:grid;gap:7px;font-size:13px}.bub{max-width:92%;border-radius:14px 14px 14px 5px;background:rgba(12,8,60,.34);padding:8px 12px;overflow-wrap:anywhere;white-space:pre-line}.bub.me{justify-self:end;border-radius:14px 14px 5px 14px;background:rgba(255,255,255,.94);color:#17161f}.bub small{display:block;font-size:11px;margin-top:3px;opacity:.82}.bub.wt{animation:wt 1.6s ease-in-out infinite}.thr details summary{cursor:pointer;font-size:12px;list-style:none;text-decoration:underline;text-underline-offset:2px}.thr details[open]{display:grid;gap:7px}@keyframes wt{50%{opacity:.55}}
+#add{display:none;align-items:center;gap:6px;flex:none;border-radius:999px;background:var(--ind);color:#fff;padding:8px 16px 8px 12px;font-size:14px;font-weight:600}#add:hover{filter:brightness(1.12)}#add svg{width:17px;height:17px}body[data-at=projects] #add{display:flex}
+.addb{border:0;padding:0;margin:auto;width:min(540px,94vw);max-height:92vh;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 24px 70px rgba(12,10,50,.35)}.addb[open]{animation:in .16s ease-out}.addb::backdrop{background:rgba(8,7,20,.5)}.addb form{padding:24px}.addb h2{margin:0;font-size:19px}.addb .pills{margin-top:14px}.addb .small{margin:12px 0;line-height:1.5}
+.addb textarea{display:block;width:100%;min-height:132px;resize:vertical;border:0;border-radius:14px;padding:12px 14px;font:inherit;font-size:14px;line-height:1.55;background:var(--pill);color:var(--ink);user-select:text}.addb textarea::placeholder{color:var(--sub);opacity:1}.addb .btns{justify-content:flex-end;margin-top:16px}.addb .btns button{padding:9px 18px;font-size:14px}.addb .btns .pri{background:var(--ind);color:#fff;font-weight:600}.addb .btns .pri:disabled{opacity:.45}.addb .err{margin:0;color:var(--red);font-size:13px}
+.li.new b{overflow-wrap:anywhere}.li.new+.cols{margin-top:26px}
 #cols{display:none;background:var(--chip);border-radius:999px;padding:3px;gap:2px;flex:none}body[data-at=asks] #cols{display:flex}#cols button{width:36px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--sub)}#cols svg{width:17px;height:17px}#cols [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(20,20,60,.16)}
 .set details[open]{display:grid;gap:10px;justify-items:start}
 .feat.pk{grid-auto-rows:2px;row-gap:0;align-items:start}
@@ -232,6 +236,7 @@ I = {k: f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
     "pin": '<path d="M9 4h6M10 4v6l-3 3.500V15h10v-1.500L14 10V4M12 15v5.500"/>',
     "un": '<path d="M6 6l12 12M18 6 6 18"/>',
     "fix": '<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M9.500 5v14"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
     "find": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     "user": '<circle cx="12" cy="8" r="4" fill="currentColor"/><path fill="currentColor" d="M4 21c0-9 16-9 16 0z"/>',
     "choice": '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.300" fill="currentColor"/><circle cx="4" cy="12" r="1.300" fill="currentColor"/><circle cx="4" cy="18" r="1.300" fill="currentColor"/>',
@@ -667,6 +672,25 @@ def boxes(ps):
     return f'<section class="arc"><div class="hd"><h2>{up(_("归档"))}</h2>{link(co.ROOT / "archive", _("打开归档文件夹"))}</div><div class="grid">{rows}</div></section>'
 
 
+def adding(s):
+    """点「新增」提过、还没办好的，写明走到哪了。"""
+    how = lambda m: _("合伙人收到了，正在安排") if m.get("got") else _("合伙人下次醒来就办")
+    return "".join(f'<div class="li new"><i class="dot amber"></i><div class="m"><b>{E(co.short(m["text"], 120))}</b><div class="small">{E(_("{} 提的，{}", m["t"][5:16], how(m)))}</div></div></div>'
+                   for m in s["inbox"] if m["state"] == "open" and m["key"].startswith("N-"))
+
+
+def add_box():
+    """「新增」的弹窗：选一类，写需求，交给合伙人。"""
+    tips = {"project": (_("做一件有明确结果的事。公司先查可行性，再立项开工。"), _("想做什么，要什么结果？已经有文件夹的，把路径也写上")),
+            "tool": (_("长期替别的项目办同一类事，例如统一上传视频。"), _("它替哪些项目办什么事，怎样算办好？")),
+            "dept": (_("管同一类项目，例如软件部。"), _("它管哪一类项目？要移进来的项目也写上")),
+            "any": (_("只写需求，由合伙人决定怎么安排。"), _("想要什么？"))}
+    pills = "".join(f'<button type="button" data-add="{k}" data-h="{E(h)}" data-p="{E(p)}" aria-pressed="false">{E(co.ADDS[k])}</button>' for k, (h, p) in tips.items())
+    return (f'<dialog class="addb" id="addb" aria-labelledby="addh"><form><h2 id="addh">{_("新增")}</h2><div class="pills" role="group" aria-label="{_("新增什么")}">{pills}</div><p class="small" id="addt"></p>'
+            f'<textarea id="addx" maxlength="1800" rows="6" aria-label="{_("描述需求")}"></textarea><p class="small">{_("提交后由合伙人安排。需要你决定的，会出现在待办里。")}</p><p class="err" id="adde" role="alert" hidden></p>'
+            f'<div class="btns"><button type="button" id="addn">{_("取消")}</button><button type="submit" class="pri" id="addy">{_("提交")}</button></div></form></dialog>')
+
+
 def projects(s, V, kept=()):
     pick = lambda k, d: f'<div class="pills" data-f="{k}">' + "".join(f'<button type="button" data-v="{E(v)}" aria-pressed="false">{E(n)}</button>' for v, n in d.items()) + "</div>"
     out = (f'<div class="seek" id="seek"><label class="find">{I["find"]}<input id="q" type="search" placeholder="{_("搜项目名或进度")}" aria-label="{_("搜索项目")}" aria-controls="pop" autocomplete="off"></label><div id="picked"></div>'
@@ -681,7 +705,7 @@ def projects(s, V, kept=()):
             fold = f'<button type="button" class="fold" aria-expanded="false" aria-label="{name}{_("，点开看")}">' if g == "off" else ""
             cols += (f'<section class="dp{" shut" if fold else ""}" data-g="{g}">{fold}<h3><i class="dot {c}"></i>{name} <span>{len(ps)}</span></h3>{"</button>" if fold else ""}'
                      f'<div class="grid">{"".join(project(s, p, V[p["id"]]) for p in ps)}</div></section>')
-    out += f'<div class="cols">{cols}</div>'
+    out += adding(s) + f'<div class="cols">{cols}</div>'
     return out + f'<div class="card" id="none" hidden>{_("没有对得上的项目，换个词，或去掉筛选")}</div>' + boxes(kept)
 
 
@@ -988,6 +1012,16 @@ let bye=0;function show(){const n=Object.keys(full()).length;clearTimeout(bye);$
 // 在卡片上提问：马上送过去，回答写回这张卡片
 document.addEventListener('click',async e=>{const b=e.target.closest('.askb');if(!b||b.disabled)return;const k=b.dataset.ask,t=txt(k);if(!t)return;b.disabled=true;
  try{const r=(await post('/do',{['Q-'+k]:t}))['Q-'+k];if(!r.ok)throw Error(r.msg);delete why[k];mem.set('why',why);again(['«问过去了»',r.ear==='lead'?'«负责人的对话收到了，回答会写在这张卡片上»':r.ear?'«合伙人收到了，会转给负责人，回答写在这张卡片上»':'«现在没有对话在听，下次醒来会回答，写在这张卡片上»'])}catch(x){b.disabled=false;note('«没问成»',x.message||'«连不上本机服务，重新打开 app 再试»')}});
+// 新增：选一类，写需求，交给合伙人。没提交就关掉的，下次打开还在
+const nb=$('#addb'),nx=$('#addx'),ny=$('#addy');let nk='project';
+const draft=()=>{ny.disabled=!nx.value.trim();mem.set('add',{k:nk,t:nx.value})};
+const kind=k=>{nk=k;$$('[data-add]',nb).forEach(b=>{const v=b.dataset.add===k;press(b,v);if(v){$('#addt').textContent=b.dataset.h;nx.placeholder=b.dataset.p}});draft()};
+$('#add').onclick=()=>{const d=mem.get('add')||{};nx.value=d.t||'';$('#adde').hidden=true;ny.textContent=APP?'«提交»':'«复制»';kind(d.k||'project');nb.showModal();nx.focus()};
+nx.oninput=draft;nx.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing)$('form',nb).requestSubmit()};
+nb.onpointerdown=e=>{if(e.target===nb)nb.close()};nb.onclick=e=>{const b=e.target.closest('[data-add]');if(b){kind(b.dataset.add);nx.focus()}else if(e.target.closest('#addn'))nb.close()};
+$('form',nb).onsubmit=async e=>{e.preventDefault();const t=nx.value.trim(),k='N-'+nk;if(!t||ny.disabled)return;ny.disabled=true;
+ if(!APP){nb.close();const ok=await clip(`«新增»${nk==='any'?'':' '+$(`[data-add=${nk}]`,nb).textContent}«：»${t}`);if(ok)mem.set('add',null);return note(ok?'«已复制»':'«没复制成»','«贴给合伙人才生效»')}
+ try{const r=(await post('/do',{[k]:t}))[k];if(!r.ok)throw Error(r.msg);mem.set('add',null);nb.close();again(['«已经提交»',r.ear?'«合伙人收到了，正在安排»':'«合伙人下次醒来就办»'])}catch(x){ny.disabled=false;$('#adde').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#adde').hidden=false}};
 // 图点开放大，左右键换一张
 const big=document.body.appendChild(Object.assign(document.createElement('dialog'),{className:'big'}));let zs=[],zi=0;
 const zoom=i=>{zi=(i+zs.length)%zs.length;const z=zs[zi];big.innerHTML=`<img src="${esc(z.dataset.zoom)}" alt=""><p>${esc(z.dataset.name)}</p><nav>${zs.length>1?`<button type="button" data-z="-1">«上一张»</button><button type="button" data-z="1">«下一张»</button>`:''}<button type="button" data-z="0">«关掉»</button></nav>`};
@@ -1032,7 +1066,7 @@ route(true);$('.main').scrollTop=RE.y||0;if(innerWidth<900)scrollTo(0,RE.wy||0);
 // 文件链接：网页不许直接开本机文件，交给 app 用默认程序打开
 document.addEventListener('click',e=>{const a=e.target.closest('a[href^="file:"]');if(!a||!APP)return;e.preventDefault();post('/open',{path:decodeURIComponent(new URL(a.href).pathname)}).then(r=>{if(!r.ok)note('«没打开»',r.msg)}).catch(x=>note('«没打开»',x.message))});
 let down=false;addEventListener('pointerdown',()=>{down=true});['pointerup','pointercancel','blur'].forEach(k=>addEventListener(k,()=>{down=false}));
-const busy=()=>down||big.open||$$('video,audio').some(v=>!v.paused&&!v.ended)||$('#copy').disabled||!pop.hidden||!!document.activeElement?.classList.contains('why');
+const busy=()=>down||big.open||nb.open||$$('video,audio').some(v=>!v.paused&&!v.ended)||$('#copy').disabled||!pop.hidden||!!document.activeElement?.classList.contains('why');
 if(APP){let v=null,miss=0;const look=async()=>{try{const n=(await(await fetch('/v')).json()).v;if(miss>1)show();miss=0;if(v===null)v=n;else if(n!==v&&!busy())return again()}catch(e){if(++miss===2)note('«连不上本机服务»','«重新打开 app 就好»',1)}setTimeout(look,2000)};look()}
 else setInterval(()=>{if(!busy()&&cur!=='people'&&cur!=='p')again()},120000);
 """
@@ -1078,7 +1112,7 @@ def render(s, y, ev, plan):
     return (f'<!doctype html><html lang="{"zh-CN" if lang.now == "zh" else lang.now}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             f'<meta name="app" content=""><title>{_("螃蟹公司")}</title><style>{say_it(CSS)}</style></head><body><div class="win"><nav class="rail" aria-label="{_("换页")}">{rail}'
             f'</nav><aside class="side" id="pm"></aside>'
-            f'<main class="main"><div class="head"><div class="ttl"><span id="tic"></span><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div></div><div id="cols" role="group" aria-label="{_("卡片怎么排")}"><button type="button" data-cols="3" aria-label="{_("三列")}" title="{_("三列")}">{I["c3"]}</button><button type="button" data-cols="1" aria-label="{_("一列，图和视频看得更大")}" title="{_("一列")}">{I["c1"]}</button></div><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
+            f'<main class="main"><div class="head"><div class="ttl"><span id="tic"></span><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div></div><div id="cols" role="group" aria-label="{_("卡片怎么排")}"><button type="button" data-cols="3" aria-label="{_("三列")}" title="{_("三列")}">{I["c3"]}</button><button type="button" data-cols="1" aria-label="{_("一列，图和视频看得更大")}" title="{_("一列")}">{I["c1"]}</button></div><button type="button" id="add">{I["plus"]}{_("新增")}</button><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
             + "".join(f'<section class="view" id="v-{k}" aria-label="{VIEWS[k]}">{v}</section>' for k, v in body.items())
             + f'<section class="view" id="v-p" aria-label="{_("项目详情")}"></section>'
-            + f"</main></div>{bag(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},AIS={js(can_give(s))},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, CARDS))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")
+            + f"</main></div>{bag(s)}{add_box()}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},AIS={js(can_give(s))},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, CARDS))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")

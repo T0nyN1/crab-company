@@ -88,6 +88,8 @@ def do(s, k, text):
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
     if re.fullmatch(r"Q-A\d+", k) and whole:  # 卡片上的提问，原样记
         return {**co_run("say", "--key", k, f"--text={whole}"), "asked": True}
+    if re.fullmatch(r"N-[a-z]+", k) and whole:  # 点「新增」写的需求，原样记
+        return co_run("say", "--key", k, f"--text={whole}")
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
         return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}
     return {"ok": False, "msg": _("没看懂这条")}
