@@ -31,6 +31,7 @@ The key is "source:id". Match it when registering with `--src todo:cat`, or for 
 | `last` | the last day something moved, `2026-01-31` |
 | `pct` or `steps` | percent done; or `{"done": 3, "all": 8}` |
 | `bugs` | `{"P0": 1}`; a P0 marks the project "Serious problem" |
+| `vers` | every version, oldest first: `[{"ver": "v1", "title": "what it is about", "start": "2026-01-02 09:00", "end": "2026-01-20 18:00", "flow": […]}]`, with `flow` written as below. The Progress tab lets the user pick a version; `ver` is the current one |
 | `flow` | steps on the project page: `[{"name": "Stage", "steps": [{"l": "Step", "s": "done", "who": "", "do": "", "note": "", "lane": null, "t": ""}]}]`, where `s` is `done` `doing` `todo` `wait` `skip` |
 | `ops` | things to look after once it is live: `[["Name", "warn", "one sentence"]]`, the second value is `warn` or `bad` |
 | `fb` | open feedback: `[{"bug": true, "sev": "P0", "text": "…", "t": "2026-01-31"}]` |

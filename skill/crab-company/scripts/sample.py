@@ -16,14 +16,14 @@ from lang import _
 DEPTS = {"game": "游戏部", "software": "软件部", "media": "内容部", "life": "生活部"}
 PROJECTS = [  # 部门, 编号, 名字, 目标, 状态, 规模, 权重, 自动跑, 几天前动过
     ("game", "cat", "像素猫快跑", "做一个三分钟一局的跑酷小游戏", "active", "teams", 3, True, 0),
-    ("game", "farm", "口袋农场", "手机上的放置种田游戏", "idea", "solo", 1, False, 6),
+    ("game", "farm", "口袋农场", "手机上的放置种田游戏", "idea", "solo", 1, True, 6),
     ("software", "photos", "照片整理脚本", "把十年的照片按时间和地点分好", "active", "split", 2, True, 1),
-    ("software", "split", "合租记账", "四个人分摊房租水电的小网页", "live", "solo", 1, False, 9),
-    ("software", "resume", "个人主页", "把作品放到一个网页上", "active", "solo", 1, False, 3),
-    ("software", "widget", "天气小组件", "桌面上看未来三小时的雨", "active", "solo", 1, False, 12),
+    ("software", "split", "合租记账", "四个人分摊房租水电的小网页", "live", "solo", 1, True, 9),
+    ("software", "resume", "个人主页", "把作品放到一个网页上", "active", "solo", 1, True, 3),
+    ("software", "widget", "天气小组件", "桌面上看未来三小时的雨", "active", "solo", 1, True, 12),
     ("media", "dinner", "十分钟晚饭", "每周一期做菜短视频", "active", "split", 2, True, 2),
-    ("media", "blog", "读书笔记", "每月写一篇长文", "active", "solo", 1, False, 4),
-    ("life", "move", "搬家", "月底前搬完，不丢东西", "active", "solo", 1, False, 0),
+    ("media", "blog", "读书笔记", "每月写一篇长文", "active", "solo", 1, True, 4),
+    ("life", "move", "搬家", "月底前搬完，不丢东西", "active", "solo", 1, False, 0),  # 这个留着自己来，关掉自动跑
 ]
 SKILLS = {"game-studio": "做游戏的一整套：原型、打包、上架、收反馈", "web-testing": "改完页面用真浏览器从头点一遍", "brand-voice": "对外的文字用同一种口气",
           "recipe-video": "做菜视频的分镜和剪辑", "spreadsheet": "读写表格、画图"}
@@ -69,8 +69,9 @@ def build(real, day, at, code):
         do("project", "set", i, "--as", dept, "--size", size, "--weight", weight)
         if look := LOOKS.get(i) or [f for f in (PICS / f"{i}-icon.svg", PICS / f"{i}-cover.svg") if f.exists()]:
             do("project", "set", i, "--as", dept, "--icon", look[0], "--cover", look[1])
-        if auto:
-            do("project", "set", i, "--as", dept, "--auto", "on", "--quote", _("示例"))
+        if not auto:
+            do("project", "set", i, "--as", dept, "--auto", "off", "--quote", _("示例"))
+    do("project", "set", "cat", "--as", "cat", "--ver", "v1", "--ver-title", _("能玩的第一版"))
     do("skill", "use", "brand-voice", "--as", "partner")
     do("skill", "use", "game-studio", "--as", "game")
     do("skill", "use", "web-testing", "--as", "software")
@@ -88,17 +89,22 @@ def build(real, day, at, code):
 
     CHECK = {"cat": "coder", "photos": "tester", "dinner": "cutter", "resume": "resume-qa"}  # 谁来验收：组里没动手的那个人
 
-    def task(p, title, state="", judge="machine", note=_("检查都过了"), days=1):
+    def task(p, title, state="", judge="machine", note=_("检查都过了"), days=1, more=()):
         at(days=days)
         t = do("task", "add", "--as", p, "--project", p, "--title", title, "--brief", title, "--done-when", _("照简报做完"), "--judge", judge, "--path", f"/sample/{p}/{title}")
         if state:
             do("task", "start", t, "--manual")
         if state in ("done", "review"):
-            do("task", "submit", t, "--summary", note, "--source", _("示例"), "--tokens", 180000)
+            do("task", "submit", t, "--summary", note, "--source", _("示例"), "--tokens", 180000, *more)
         if state == "done":
             do("task", "review", t, "--as", CHECK[p], "accept", "--evidence", note)
         return t
 
+    task("cat", _("想法和玩法定稿"), "done", days=16, note=_("三分钟一局，只用一个键"))
+    task("cat", _("第一版原型"), "done", days=13, note=_("三个关卡从头玩到尾，没有卡住的地方"))
+    task("cat", _("放到网页上给朋友试"), "done", days=9, note=_("五个人玩过，记下七条意见"))
+    at(days=4)
+    do("project", "set", "cat", "--as", "cat", "--ver", "v2", "--ver-title", _("无尽模式，手机上也能玩"))
     task("cat", _("跑道和障碍能随机生成"), "done", days=3, note=_("连着生成 500 局，没有一局跳不过去"))
     task("cat", _("猫的跑步动作"), "done", days=2, note=_("八帧，首尾接得上"))
     task("cat", _("跳跃手感小样"), "review", "user", _("两种跳法都能试玩"))
@@ -112,6 +118,14 @@ def build(real, day, at, code):
     task("blog", _("列出这个月要写的书"), "doing", days=0)
     task("dinner", _("番茄滑蛋：粗剪"), "done", days=1, note=_("1 分 40 秒，步骤齐"))
     task("dinner", _("番茄滑蛋：字幕"), "doing", days=0)
+
+    cover = task("dinner", _("番茄滑蛋：封面"), "review", "user", _("两张都是 16:9，字还没加"), days=0,
+                 more=("--option", _("俯拍一锅") + f"@{PICS / 'dinner-a.svg'}", "--option", _("近景一盘") + f"@{PICS / 'dinner-b.svg'}", "--best", _("近景一盘")))
+    look = co.load()["tasks"][cover]["ask"]
+    at(hours=4)
+    do("say", "--key", "Q-" + look, "--text", _("缩到手机上那么小，还看得清吗？"))
+    at(hours=3)
+    do("ask", "reply", look, "--as", "dinner", "--text", _("看得清。近景那张缩到拇指大小，还能认出番茄和蛋；俯拍那张只看得出一口锅，所以建议近景。"))
 
     at(hours=5)
     do("ask", "add", "--as", "move", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))

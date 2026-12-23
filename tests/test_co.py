@@ -20,7 +20,7 @@ import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skill/crab-company/scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -31,6 +31,7 @@ import co  # noqa: E402
 import lang  # noqa: E402
 import looks  # noqa: E402
 import sample  # noqa: E402
+import words  # noqa: E402
 import wrapup  # noqa: E402
 from sources import mishu  # noqa: E402
 
@@ -92,8 +93,8 @@ class Base(unittest.TestCase):
         for i, w in (ids or {"p1": 1}).items():
             self.run_("project", "add", "--as", "game", "--id", i, "--name", i, "--goal", "g", "--dir", self.tmp.name, "--state", "active")
             self.run_("project", "set", i, "--as", "game", "--size", size, "--weight", w)
-            if auto:
-                self.run_("project", "set", i, "--as", "game", "--auto", "on", "--quote", "开")
+            if not auto:
+                self.run_("project", "set", i, "--as", "game", "--auto", "off", "--quote", "先不用")
         self.run_("usage", "--used", 15, "--resets", RESET)
 
     def qa(self, p="p1"):
@@ -249,15 +250,26 @@ class Project(Base):
         self.run_("project", "approve", "n", "--as", "game")
         self.assertEqual(co.load()["projects"]["n"]["state"], "active")
 
-    def test_approve_asks_once_whether_to_run_by_itself(self):
+    def test_projects_keep_going_by_default(self):
         self.firm()
         self.run_("project", "add", "--as", "game", "--id", "n", "--name", "新", "--goal", "g", "--dir", self.tmp.name)
         self.run_("project", "check", "n", "--as", "game", "--novelty", "x", "--resources", "够", "--judge", "machine", "--size", "solo", "--stop", "x")
         self.run_("project", "approve", "n", "--as", "game")
-        s = co.load(); self.assertIn("总开关", s["asks"]["A001"]["title"]); self.assertFalse(s["projects"]["n"]["auto"] or s["config"]["autopilot"])
+        s = co.load(); self.assertEqual((s["projects"]["n"]["auto"], s["asks"], s["config"]["autopilot"]), (True, {}, False))      # 不再问；没人在时定时醒来的总开关还是用户自己开
+        self.run_("project", "set", "n", "--as", "game", "--auto", "off", code=3); self.run_("project", "set", "n", "--as", "game", "--auto", "off", "--quote", "先不用")
+        self.run_("ask", "add", "--as", "game", "--kind", "choice", "--title", "旧的", "--source", "f", "--project", "n", "--option", "自动往下做", "--option", "先不用")
+        with co.edit() as s:
+            s["asks"]["A001"].update(autorun=True, master=True)                               # 以前挂出去、还没答的，照样能答
         self.run_("ask", "answer", "A001", "--quote", "嗯", code=2)                          # 听不清不算
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "自动")
         s = co.load(); self.assertTrue(s["projects"]["n"]["auto"] and s["config"]["autopilot"])
+
+    def test_lead_goes_round_after_round(self):
+        self.firm(); self.task(); go = "一轮接一轮往下做"
+        self.assertNotIn(go, self.run_("project", "brief", "p1"))                             # 子代理当负责人的，只走一轮
+        self.run_("bind", "--id", "p1", "--session", "local_p", "--quote", "x"); self.as_session("local_p")
+        out = self.run_("project", "brief", "p1"); self.assertIn(go, out); self.assertIn("listen --as p1", out)
+        self.run_("project", "set", "p1", "--as", "p1", "--auto", "off", "--quote", "先不用"); self.assertNotIn(go, self.run_("project", "brief", "p1"))
 
     def test_dissolve_and_keep(self):
         self.firm()
@@ -545,7 +557,7 @@ class Plan(Base):
     def test_new_project_goes_through_feasibility(self):
         self.run_("project", "set", "p1", "--as", "p1", "--rest", 7, "--reason", "r")
         self.run_("project", "add", "--as", "game", "--id", "n", "--name", "新", "--goal", "g", "--dir", self.tmp.name)
-        self.assertIn("没有能自动做的活", self.tick())                                     # 没点头不动
+        self.run_("project", "set", "n", "--as", "game", "--auto", "off", "--quote", "先不用"); self.assertIn("没有能自动做的活", self.tick())      # 关掉的不动
         self.run_("project", "set", "n", "--as", "game", "--auto", "on", "--quote", "开")
         self.assertIn("可行性调研", self.tick()); self.run_("task", "start", "T001")
         self.run_("project", "check", "n", "--as", "game", "--novelty", "没有", "--resources", "够", "--judge", "machine", "--size", "solo", "--stop", "两周")
@@ -1261,7 +1273,7 @@ class Lang(Base):
     def test_every_sentence_has_english(self):
         """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
         seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
-        for f in ("co.py", "board.py", "app.py", "guard.py", "sample.py", "ai.py", "looks.py", "wrapup.py", "sources/mishu.py"):
+        for f in ("co.py", "board.py", "app.py", "guard.py", "words.py", "sample.py", "ai.py", "looks.py", "wrapup.py", "sources/mishu.py"):
             t = ast.parse((SCRIPTS / f).read_text("utf-8"))
             for n in ast.walk(t):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):
@@ -1380,7 +1392,7 @@ class HandsOff(Base):
 
     def test_without_autorun_only_what_the_user_asked_for(self):
         self.firm(auto=False); a, b = self.task(path="a"), self.task(path="b"); row = lambda o, t: next(x for x in o.splitlines() if x.startswith(f"- {t} "))
-        o = self.run_("project", "brief", "p1"); self.assertTrue(all("等用户说开工" in row(o, t) for t in (a, b))); self.assertNotIn("**这一轮做**", o); self.assertIn("没开自动运行", o)
+        o = self.run_("project", "brief", "p1"); self.assertTrue(all("等用户说开工" in row(o, t) for t in (a, b))); self.assertNotIn("**这一轮做**", o); self.assertIn("用户关掉了这个项目的自动往下做", o)
         o = self.run_("project", "brief", "p1", "--task", a); self.assertIn("**这一轮做**", row(o, a)); self.assertIn("等用户说开工", row(o, b)); self.assertIn("task start <编号> --manual", o)
         self.run_("project", "set", "p1", "--as", "game", "--auto", "on", "--quote", "开"); o = self.run_("project", "brief", "p1"); self.assertIn("**这一轮做**", row(o, b)); self.assertNotIn("没开自动运行", o)
 
@@ -1598,6 +1610,175 @@ class Asks(Base):
         self.add("x", "--option", "a", "--option", "b")
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", " ", code=3)
         self.run_("ask", "answer", "A001", "--pick", 3, "--quote", "c", code=2)
+
+
+class OneCard(Base):
+    """一件活一张卡片：出新版换新的，另做一件并过来，题目并进去；用户能在卡片上看图、提问。"""
+    def setUp(self):
+        super().setUp()
+        self.firm(p1=1, p2=1)
+
+    def look(self, *a, path="a", **kw):
+        i = self.task(path=path, judge="user", **kw); self.run_("task", "start", i, "--manual"); self.hand(i, *a); return i
+
+    def hand(self, i, *a, code=0):
+        return self.run_("task", "submit", i, "--summary", "做好了", "--source", "f", *a, code=code)
+
+    def choice(self, *a, who="p1", code=0):
+        return self.run_("ask", "add", "--as", who, "--project", who, "--kind", "choice", "--title", "用哪个封面", "--source", "g", "--option", "甲", "--option", "乙", *a, code=code)
+
+    def ask(self, i):
+        return co.load()["asks"][i]
+
+    def pic(self, name="a.png"):
+        p = Path(self.tmp.name).resolve() / name; p.parent.mkdir(exist_ok=True, parents=True); p.write_bytes(b"\x89PNG" + bytes(range(200))); return p
+
+    def test_new_version_replaces_the_card(self):
+        t = self.look(); self.run_("ask", "set", "A001", "--as", "p1", "--urgency", "now", "--link", "https://x.org/a"); w = self.task(path="w")
+        self.run_("ask", "add", "--as", "p1", "--kind", "self", "--title", "别的", "--source", "f", "--task", w)
+        with co.edit() as s:
+            s["asks"]["A001"]["tasks"] = [w]; s["asks"]["A002"]["state"] = "done"
+        self.assertIn("A003", self.hand(t)); a, b = self.ask("A001"), self.ask("A003")
+        self.assertEqual((a["state"], a["into"], b["state"], b["urgency"], b["link"], b["tasks"]), ("done", "A003", "open", "now", "https://x.org/a", [w]))
+        self.assertIn("换成 A003", self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "可以", code=2)); self.assertEqual(co.load()["tasks"][t]["state"], "review")      # 给旧版点的通过，不算到新版头上
+        self.run_("ask", "answer", "A003", "--pick", 2, "--quote", "字太小"); s = co.load(); self.assertEqual((s["tasks"][t]["state"], s["tasks"][w]["state"]), ("todo", "waiting"))      # 要改，等着的继续等
+        self.run_("task", "start", t, "--manual"); self.hand(t); self.assertEqual(self.ask("A004")["tasks"], [w])
+        self.run_("ask", "answer", "A004", "--pick", 1, "--quote", "可以"); s = co.load(); self.assertEqual((s["tasks"][t]["state"], s["tasks"][w]["state"]), ("done", "todo"))
+        self.hand(t, code=2)
+
+    def test_another_task_takes_over(self):
+        a, after = self.look(), self.task(path="z")
+        with co.edit() as s:
+            s["tasks"][after]["deps"] = [a]
+        b = self.task(path="b", judge="user"); self.run_("task", "start", b, "--manual"); self.assertIn("A002", self.hand(b, "--replaces", a))
+        s = co.load(); old = s["tasks"][a]; self.assertEqual((old["state"], old["into"], s["asks"]["A001"]["answer"], s["asks"]["A001"]["into"]), ("dropped", b, f"并入 {b}", "A002")); self.assertEqual(s["tasks"][after]["deps"], [b])
+        self.assertNotIn("evidence", old)                                                                        # 不算通过
+        self.run_("ask", "answer", "A002", "--pick", 2, "--quote", "不如上一版"); self.assertIn("恢复", self.run_("task", "drop", b, "--as", "p1", "--reason", "不要了")); s = co.load()                                  # 接替的不做了，旧的回到用户面前
+        self.assertEqual((s["tasks"][a]["state"], s["asks"][s["tasks"][a]["ask"]]["state"], s["asks"]["A002"]["state"]), ("review", "open", "done"))
+        c = self.task(path="c", replaces=a); self.assertEqual(co.load()["tasks"][c]["judge"], "user"); self.assertEqual(co.load()["tasks"][a]["into"], c)      # 旧的要用户看，新的也得用户看
+        self.assertEqual([k["id"] for k in co.load()["asks"].values() if k["state"] == "open"], [])
+
+    def test_merge_refuses_what_it_should(self):
+        a, d, x = self.look(), self.task(path="d"), self.task("p2"); self.qa()
+        self.run_("task", "start", d, "--manual"); self.hand(d); self.run_("task", "review", d, "--as", "p1-qa", "accept", "--evidence", "过了")
+        self.run_("task", "merge", a, "--into", d, "--as", "p1", code=3)                                          # 做完了又没给用户看过，不能顶替
+        self.run_("task", "merge", a, "--into", x, "--as", "game", code=4); self.run_("task", "merge", d, "--into", a, "--as", "p1", code=2)
+        n = self.task(path="n"); self.run_("task", "merge", a, "--into", n, "--as", "p2", code=4); self.run_("task", "merge", a, "--into", n, "--as", "p1")
+        self.assertIn("并入", self.run_("task", "set", a, "--as", "p1", "--title", "x", code=2)); self.run_("task", "merge", a, "--into", n, "--as", "p1", code=2)
+
+    def test_choice_goes_into_the_review(self):
+        t = self.look(); self.assertIn("A001", self.choice("--task", t, "--best", "乙")); k = self.ask("A001")
+        self.assertEqual((k["options"], k["best"], k["source"], len(co.load()["asks"])), (["通过，甲", "通过，乙", "要改"], "通过，乙", "f；g", 1)); self.choice("--task", t, code=2)
+        self.run_("ask", "answer", "A001", "--pick", 2, "--quote", "乙吧"); s = co.load()["tasks"][t]; self.assertEqual(s["state"], "done"); self.assertIn("乙", s["evidence"])      # 选哪个都算通过
+        u = self.look(path="u"); out = self.choice(); self.assertIn("ask merge", out); q = out.split()[0]                       # 各挂各的：提醒并起来
+        look = co.load()["tasks"][u]["ask"]; self.run_("ask", "merge", q, "--into", look, "--as", "p2", code=4); self.run_("ask", "merge", look, "--into", q, "--as", "p1", code=2)
+        self.run_("ask", "merge", q, "--into", look, "--as", "p1"); self.assertEqual((self.ask(q)["into"], self.ask(look)["options"][-1]), (look, "要改"))
+        self.run_("ask", "answer", look, "--pick", 3, "--quote", "都不好"); self.assertEqual(co.load()["tasks"][u]["state"], "todo")
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "self", "--title", "x", "--source", "f"); i = list(co.load()["asks"])[-1]
+        self.run_("ask", "set", i, "--as", "p1", "--title", "换个说法"); self.assertEqual(self.ask(i)["title"], "换个说法")
+        v = self.look(path="v"); self.assertIn("task submit", self.run_("ask", "set", co.load()["tasks"][v]["ask"], "--as", "p1", "--title", "y", code=2))
+
+    def test_pictures_on_the_card(self):
+        a, b, v = self.pic(), self.pic("图/b.png"), self.pic("片.mp4")
+        t = self.look("--option", f"俯拍@{a}", "--option", "近景@图/b.png", "--best", "近景", "--show", f"成片@{v}"); k = self.ask("A001")
+        self.assertEqual((k["options"], k["best"], k["pics"], k["show"]), (["通过，俯拍", "通过，近景", "要改"], "通过，近景", {"1": str(a), "2": str(b)}, [[str(v), "成片"]]))
+        h = self.html(); v_ = h[h.index('id="v-asks"'):h.index('id="v-projects"')]; self.assertEqual((v_.count("<video"), v_.count('class="zoom"'), v_.count("选这个")), (1, 2, 2)); self.assertIn("<b>俯拍</b>", h); self.assertIn(f'data-copy="{v}"', h)
+        self.hand(t, "--show", "没有.png", code=2); self.hand(t, "--show", str(Path(__file__).resolve()), code=2); self.hand(t, "--option", "甲@没有.png", code=2)
+        self.assertEqual(co.named(co.load(), "p1", "发到 a@b.com"), ("发到 a@b.com", ""))                            # @ 后面不是文件，就是普通的字
+        m = self.task(path="m"); self.run_("task", "start", m, "--manual"); self.hand(m, "--show", str(a), code=2)       # 不给用户看的不用附
+        a.unlink(); self.assertIn("文件不在了", self.html())
+
+    def test_pictures_are_found_in_the_source(self):
+        self.pic("封面/1.png"); self.pic("封面/2.jpg"); self.pic("c.webp"); f = lambda src, kind="look": [Path(x).name for x, _ in co.found_media(co.load(), {"kind": kind, "project": "p1", "source": src})]
+        self.assertEqual(f("封面/"), ["1.png", "2.jpg"]); self.assertEqual(f("说明.md；c.webp、封面/1.png"), ["c.webp", "1.png"]); self.assertEqual((f("c.webp", "self"), f("看聊天记录"), f("")), ([], [], []))
+        bare = lambda title, src: self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "look", "--title", title, "--source", src)
+        self.assertIn("--show", bare("看看新封面", "聊天")); self.assertNotIn("却没附上", bare("看看新封面", "c.webp")); self.assertNotIn("却没附上", bare("看看新规则", "聊天"))
+
+    def test_question_and_answer_on_the_card(self):
+        self.look(); say = lambda x, code=0: self.run_("say", "--key", "Q-A001", f"--text={x}", code=code)
+        self.as_session("local_p"); say("x", 3); del os.environ["CLAUDE_CODE_HOST_SESSION_ID"]                       # 对话不能替用户问
+        say("缩小了还看得清吗？"); k = self.ask("A001"); self.assertEqual((k["state"], k["qa"][0]["who"]), ("open", "user")); self.assertIn("等回答", self.html())
+        self.assertIn("缩小了还看得清吗", self.run_("project", "brief", "p1"))
+        self.run_("ask", "reply", "A001", "--as", "p2", "--text", "x", code=4); self.run_("ask", "reply", "A001", "--as", "p1", "--text", "长" * 401, code=2)
+        self.run_("ask", "reply", "A001", "--as", "p1", "--text", "看得清", "--show", str(self.pic())); h = self.html(); self.assertNotIn("等回答", h); self.assertIn("看得清", h); self.assertEqual(len(self.ask("A001")["show"]), 1)
+        self.assertNotIn("卡片上问", self.run_("project", "brief", "p1")); say("那字能再大点吗？")
+        self.hand("T001"); self.assertEqual(len(self.ask("A002")["qa"]), 3)                                         # 换成新版，问过的跟着走
+        say("旧的", 2)
+
+    def test_listen_wakes_the_right_chat(self):
+        self.look(); self.run_("ask", "add", "--as", "p2", "--project", "p2", "--kind", "choice", "--title", "二", "--source", "f", "--option", "甲", "--option", "乙")
+        hear = lambda i: self.run_("listen", "--as", i, "--hours", "0.00001", "--every", "0.01")
+        self.assertIn("没有新的", hear("p1")); self.run_("say", "--key", "Q-A001", "--text", "为什么？"); self.assertIn("没有新的", hear("p2")); out = hear("p1"); self.assertIn("为什么？", out); self.assertIn("ask reply", out)
+        self.assertIn("没有新的", hear("p1")); self.assertIn("正在查", self.html())                                      # 一句只叫一次
+        self.run_("ask", "answer", "A002", "--pick", 1, "--quote", "看板上点的：A002 选 1：甲"); self.assertIn("甲", hear("p2")); self.assertIn("没有新的", hear("p2"))      # 看板上答的也叫
+        self.run_("project", "tell", "p2", "--as", "game", "--text", "加一关"); self.assertIn("加一关", hear("p2")); self.assertIn("没有新的", hear("p2"))
+        with co.ear("p1") as ok:
+            self.assertTrue(ok); self.assertIn("已经有一个", hear("p1")); self.assertEqual((co.ear_of(co.load(), "p1"), co.ear_of(co.load(), "p2")), ("p1", ""))
+            self.run_("say", "--key", "Q-A001", "--text", "还有呢？"); self.assertIn("没有新的", hear("partner"))          # 有人在听的，合伙人不插手
+        self.assertIn("还有呢？", hear("partner"))
+
+    def test_versions_split_the_progress(self):
+        at = lambda d: os.environ.update(CO_NOW=f"2026-12-{d}T09:00:00"); ver = lambda *a, code=0: self.run_("project", "set", "p1", "--as", "p1", *a, code=code)
+        at(10); ver("--ver", "v1", "--ver-title", "能玩"); a = self.task(path="a"); at(15); ver("--ver", "v2"); b = self.look(path="b"); c = self.task(path="c", replaces=b); ver("--ver", "v1", code=2); ver("--ver-title", "x", code=2)
+        s = co.load(); d = board.versions(s, s["projects"]["p1"], {}, [t for t in s["tasks"].values() if t["project"] == "p1"])
+        self.assertEqual([(x["v"], x["t"], x["e"][:10], [y["l"] for f in x["flow"] for y in f["steps"]]) for x in d], [("v1", "能玩", "2026-12-15", ["活"]), ("v2", "", "", ["活"])])      # 并掉的不单列
+        self.assertIn("前面几版：活", d[1]["flow"][0]["steps"][0]["note"])
+        src = {"ver": "v3", "flow": [{"name": "做", "steps": []}], "vers": [{"ver": "v2", "title": "二", "start": "2026-12-01 08:00", "end": "2026-12-08 08:00", "flow": [{"name": "旧", "steps": [{"l": "x", "s": "done"}]}]}, {"ver": "v3", "start": "2026-12-12 08:00"}]}
+        d = board.versions(s, s["projects"]["p1"], src, [t for t in s["tasks"].values() if t["project"] == "p1"])
+        self.assertEqual([(x["v"], [f["name"] for f in x["flow"]]) for x in d], [("v2", ["旧", "公司派的活"]), ("v3", ["做", "公司派的活"])]); self.assertTrue(a and c)
+
+
+class Heard(Base):
+    """用户在对话里说过话，那里还挂着更早的待办：提醒核对，列出原话。"""
+    def setUp(self):
+        super().setUp()
+        self.firm(p1=1, p2=1); self.logs = Path(self.tmp.name, "claude", "projects", "x"); self.logs.mkdir(parents=True); os.environ["CLAUDE_CONFIG_DIR"] = str(self.logs.parents[1])
+        self.run_("bind", "--id", "p1", "--session", "sess-1", "--quote", "x")
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "用哪张", "--source", "f", "--option", "甲", "--option", "乙")
+
+    def speak(self, text, at="2026-12-21T09:30:00", kind="human", busy=False, sid="sess-1", **kw):
+        t = dt.datetime.fromisoformat(at).astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z"); o = {"origin": {"kind": kind}}
+        d = {"type": "attachment", "attachment": {"type": "queued_command", "prompt": text, **o}} if busy else {"type": "user", "message": {"content": [{"type": "text", "text": text}]}, **o}
+        with open(self.logs / f"{sid}.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({**d, "timestamp": t, **kw}, ensure_ascii=False) + "\n")
+
+    def late(self, h=2):
+        return (co.now() + dt.timedelta(hours=h)).isoformat()
+
+    def test_only_what_the_user_typed(self):
+        self.assertEqual(words.said("sess-1", "2020-01-01 00:00"), [])
+        for x in (dict(text="别的对话说的", kind="peer"), dict(text="<task-notification>好了</task-notification>"), dict(text="<bash-input>ls</bash-input>"), dict(text="没打的", hostSaysNotTyped=True), dict(text="照这个开工：co.py project brief p1")):
+            self.speak(**x)
+        self.speak("用甲 <system-reminder>别的</system-reminder>"); self.speak("中途说的", busy=True); self.speak([{"type": "text", "text": "带块的"}], busy=True)
+        self.assertEqual([x for _, x in words.said("sess-1", "2020-01-01 00:00")], ["用甲", "中途说的", "带块的"]); self.assertEqual(words.said("sess-1", "2027-01-01 00:00"), [])
+
+    def test_check_lists_the_words(self):
+        chk = lambda *a, code=0: self.run_("ask", "check", *a, code=code)
+        self.speak("更早的话", "2026-12-01T08:00:00"); self.assertIn("没在这些对话里说过", chk()); self.speak("就用甲吧", self.late()); out = chk("--as", "p1")
+        for x in ("A001", "就用甲吧", "1. 甲", "sess-1", "不替用户判通过"):
+            self.assertIn(x, out)
+        self.assertNotIn("更早的话", out); self.assertIn("没在这些对话里说过", chk("--as", "p2")); self.assertIn("A001", chk("--as", "partner")); self.assertIn("ask check", self.run_("project", "brief", "p1"))
+        self.assertEqual(co.load()["asks"]["A001"]["state"], "open")                                             # 只提醒，不替用户答
+        chk("A001", "--as", "p1", code=2); chk("A001", "--as", "p2", "--why", "说的是别的事", code=4)
+        os.environ["CO_NOW"] = self.late(3); chk("A001", "--as", "p1", "--why", "说的是别的事"); self.assertIn("没在这些对话里说过", chk()); self.speak("用乙", self.late(1)); self.assertIn("用乙", chk())
+
+    def test_reminds_once_per_message(self):
+        env = {**os.environ, "CO_HOST": "claude", "CLAUDE_CODE_SESSION_ID": "sess-1", "PYTHONIOENCODING": "utf-8"}
+        def hook(**kw):
+            r = subprocess.run([sys.executable, str(SCRIPTS / "guard.py")], text=True, capture_output=True, encoding="utf-8", env=env, input=json.dumps({"tool_name": "Bash", "tool_input": {"command": "ls"}, "session_id": "sess-1", "transcript_path": str(self.logs / "sess-1.jsonl"), **kw})); self.assertEqual(r.returncode, 0, r.stderr); return r.stdout
+        self.assertEqual(hook(), ""); self.speak("就用甲吧", self.late()); self.assertEqual(hook(agent_id="sub"), "")                      # 子代理不提醒
+        o = json.loads(hook())["hookSpecificOutput"]; self.assertIn("A001", o["additionalContext"]); self.assertNotIn("permissionDecision", o); self.assertEqual(hook(), "")
+        self.speak("嗯", self.late(3)); self.assertIn("A001", hook()); self.assertNotIn("甲吧", "".join(p.read_text("utf-8") for p in (co.HOME / ".said").iterdir()))      # 原话不留底
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "就用甲吧"); self.speak("再说一句", self.late(4)); self.assertEqual(hook(), "")
+
+    def test_private_stays_with_its_ai(self):
+        self.speak("就用甲吧", self.late())
+        with co.edit() as s:
+            s["projects"]["p1"].update(share=False, only="claude")
+        with mock.patch.dict(os.environ, {"CO_HOST": "codex"}):
+            self.assertNotIn("就用甲吧", self.run_("ask", "check"))
+        with mock.patch.dict(os.environ, {"CO_HOST": "claude"}):
+            self.assertIn("就用甲吧", self.run_("ask", "check"))
 
 
 class Grants(Base):
@@ -1900,9 +2081,9 @@ class Board(Base):
     def test_every_to_do_looks_the_same(self):
         self.firm(p1=1, p2=1); self.ask("S", "p1", "--urgency", "now"); self.ask("S", "p1", "--urgency", "later", "--option", "甲", "--option", "乙", kind="choice"); self.ask("S", kind="look")
         h = self.page({"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}, "x:x")[0]; v = h[h.index('id="v-asks"'):h.index('id="v-projects"')]
-        self.assertEqual([v.count(x) for x in ('<article class="ask">', '<input class="why"', '<div class="f">')], [4] * 3); self.assertNotIn("看来源", v)      # 急的、不急的、等点头的都一样，都能直接写
+        self.assertEqual([v.count(x) for x in ('<article class="ask" data-id=', '<input class="why"', '<div class="f">')], [4] * 3); self.assertNotIn("看来源", v)      # 急的、不急的、等点头的都一样，都能直接写
         self.assertIn('data-q="A001"', v); self.assertIn('data-q="p1 v1「想法定稿」"', v)
-        y = {"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}; box = lambda s: [bool(board.project_data(s, y, {k: board.view(s, y, v) for k, v in s["projects"].items()}, [])["p1"][k]) for k in ("asks", "told")]
+        y = {"x:x": {"ver": "v1", "next": "想法定稿", "next_s": "wait"}}; box = lambda s: [bool(board.project_data(s, y, {k: board.view(s, y, v) for k, v in s["projects"].items()}, {i: board.todo_of(s, y, p, []) for i, p in s["projects"].items()})["p1"][k]) for k in ("asks", "told")]
         with co.edit() as s:
             s["projects"]["p1"]["src"] = "x:x"
         self.assertEqual(box(co.load()), [True, False]); self.run_("say", "--key", "S-p1", "--text", "p1 v1「想法定稿」：先放着"); self.assertEqual(box(co.load()), [False, True])      # 答复过的不再放在「等你处理」
@@ -2098,8 +2279,8 @@ class First(Base):
             sample.fill()
             self.assertEqual((os.environ["CO_NOW"], os.environ["CLAUDE_CODE_SESSION_ID"]), (NOW, "me"))
         s = co.load()
-        self.assertEqual(sum(1 for k in s["asks"].values() if k["state"] == "open"), 4)
-        self.assertEqual(s["tasks"]["T003"]["state"], "review")
+        self.assertEqual(sum(1 for k in s["asks"].values() if k["state"] == "open"), 5)
+        self.assertEqual({t["title"]: t["state"] for t in s["tasks"].values()}["跳跃手感小样"], "review")
         board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s))
 
 
@@ -2130,6 +2311,26 @@ class App(Base):
         except urllib.error.HTTPError as e:
             with e:
                 return e.code, e.read().decode()
+
+    def test_pictures_and_questions(self):
+        """卡片上的图和视频经本机服务给，只给画在页面上的；提问当场记下，回一句谁在听。"""
+        v = Path(self.tmp.name, "片.mp4"); v.write_bytes(bytes(range(256)) * 8); self.run_("ask", "set", "A001", "--as", "partner", "--show", str(v))
+        h = self.req("")[1]; self.assertNotIn("file://" + quote(str(v.resolve())) + "#", h); u = re.search(r"/see/[0-9a-f]{24}\.mp4", h)[0]
+        def get(path, **head):
+            r = urllib.request.Request(self.url + path, headers=head)
+            try:
+                with urllib.request.urlopen(r, timeout=20) as x:
+                    return x.status, x.headers, x.read()
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, e.headers, b""
+        s, head, body = get(u[1:]); self.assertEqual((s, head["Content-Type"], len(body)), (200, "video/mp4", 2048)); self.assertIn("default-src 'none'", head["Content-Security-Policy"])
+        s, head, body = get(u[1:], Range="bytes=250-259"); self.assertEqual((s, head["Content-Range"], body), (206, "bytes 250-259/2048", bytes([250, 251, 252, 253, 254, 255, 0, 1, 2, 3])))
+        self.assertEqual((get(u[1:], Range="bytes=-4")[2], get(u[1:], Range="bytes=9999-")[0]), (bytes([252, 253, 254, 255]), 416))
+        self.assertEqual([get(x)[0] for x in ("see/x.mp4", "see/..%2Fstate.json", "see/")], [404] * 3); self.assertEqual(get(u[1:], Host="evil.example")[0], 403)
+        r = self.do({"Q-A001": "为什么是甲？"})["Q-A001"]; self.assertTrue(r["ok"], r); self.assertEqual((r["ear"], co.load()["asks"]["A001"]["qa"][0]["text"], co.load()["asks"]["A001"]["state"]), ("", "为什么是甲？", "open"))
+        with co.ear("partner"):
+            self.assertEqual(self.do({"Q-A001": "再问一句"})["Q-A001"]["ear"], "partner")
 
     def do(self, d):
         return json.loads(self.req("do", d, X_Co=self.token)[1])

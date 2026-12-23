@@ -3,6 +3,10 @@
 ## Principle
 While there is quota and something to do, keep going and do not stop to ask. Only three things stop it: the stop line, no work left, or a next step that really needs the user (put it on the board and move on to something else).
 
+A registered project keeps going by itself by default; the user is not asked separately. There are two layers:
+- **While the lead's chat is open**, it works round after round. After it stops, it listens to the board with `co.py listen` and carries on as soon as the user answers. This needs no master switch.
+- **When no chat is running**, a scheduled task takes the shift. The user turns this on with "Auto-run" in Settings (`setup.md`).
+
 ## A shift
 1. `co.py get usage`. On exit code 6, look it up once the way it prints: Claude uses the desktop app's built-in `get_usage` tool, takes "Weekly · all models" and runs `co.py usage --used <percent> --resets <reset time>`; ChatGPT runs `co.py usage --check`. If you cannot look it up yourself, ask the user to run `/usage` and tell you. If you cannot get it, do not hand out work automatically.
 2. `co.py tick begin`. On exit code 5, stop: auto-run is off or someone else is on shift. It lists the work for this round.
@@ -27,8 +31,8 @@ The lead follows `project brief`, and none of it leaves the group:
 
 ## Work the user asks for in person
 If they tell the partner, the partner hands it over with `project tell` and calls the lead. If they tell the project's own chat, the lead registers it directly.
-- In a project without auto-run, **only what the user said to start gets done**. Tasks registered earlier that the user has not mentioned show "waits for the user's go-ahead" in `project brief`; do not do them along the way. When the user says "start T006", hand over those words, or use `project brief <project> --task T006`.
-- Auto-run does not need to be on: after `task add`, use `task start <id> --manual`, and `run codex <id> --manual` for outside AI. Without `--manual` it exits with 5. Review works as usual.
+- In a project whose auto-run the user turned off, **only what the user said to start gets done**. Tasks registered earlier that the user has not mentioned show "waits for the user's go-ahead" in `project brief`; do not do them along the way. When the user says "start T006", hand over those words, or use `project brief <project> --task T006`.
+- To do what the user named in such a project: after `task add`, use `task start <id> --manual`, and `run codex <id> --manual` for outside AI. Without `--manual` it exits with 5. Review works as usual.
 
 ## Out of work
 When a project is on auto-run and has no open tasks, `tick begin` gives its lead a task to work out the next step and split it up. Projects that are still ideas go to the department for a feasibility check. A handover without an answer also brings up this task: split it first, then answer each one.
@@ -64,6 +68,18 @@ Look something up once and everyone reads it:
 - Before a project is set to done, move or drop whatever is unfinished.
 
 ## The user's to-dos
+**The user finishes it on the card, without going back to a chat.** Before posting, check: from this card alone, does the user know what to decide, see the thing itself, and have something to click?
+- **Put what they must look at on the card**: covers, screenshots, finished videos and recordings go in with `--show <file>`, repeated for each; `caption@file` adds a caption. For web pages and documents, which a card cannot show, use `--link`.
+- **When they pick one of several, give each option its picture**: hand in with `task submit … --option "Close-up@covers/b.png" --option "From above@covers/a.png" --best Close-up`. Any pick counts as accepted, and the script adds "Needs changes" itself.
+- **One piece of work, one to-do**:
+  - When the user asks for changes, fix it and run `task submit` again. The to-do is replaced, and the old version can no longer be clicked.
+  - If it was done as a separate task, put `--replaces <old id>` on the new one, or run `task merge <old> --into <new> --as <role>`. The old one is recorded as merged, neither accepted nor abandoned.
+  - If the same work also has a choice open: `ask merge <choice> --into <review item> --as <role>`.
+- **A question on the card**: find out first, then `ask reply <id> --as <role> --text "…"`, within 1,000 characters, with `--show` if it helps. The to-do stays open until the user chooses.
+- **Already answered in chat**: when the user has spoken in your chat and an older to-do is still open there, the script reminds you once. Compare it with their words: if it is an answer, `ask answer`; if it is about something else, leave it. `ask check --as <role>` lists the words; for those that turn out not to be answers, add the ids and `--why`, and they are not listed again.
+- **Listening to the board**: a lead or partner with a chat of its own runs `co.py listen --as <role>` as a background command before stopping. It ends when it hears an answer, a question or a new handover, and that wakes the chat. Start another one afterwards. Only Claude's background commands wake a chat; for other AIs the partner passes things on.
+
+The rest:
 - `--urgency`: `now` waiting until tomorrow costs something (an expired sign-in makes checks useless, something live is down); `soon` work is stuck on it; `later` any time. Add `--due` if there is a real deadline. Do not mark things `now` just to get noticed.
 - Name what is stuck with `--task`; the ranking takes it into account.
 - Reminders: the most urgent once a day, the next level every three days, "no rush" only on the board. If the user says to leave it for now: `ask set <id> --as <role> --urgency later`.

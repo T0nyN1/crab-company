@@ -5,7 +5,8 @@
 1. 公司账本（账本文件夹里的 json、jsonl）只能经 co.py 写。
 2. 往网页或 App 里打字时：银行卡号、身份证号、社会安全号一律拦下，由本人填；
    手机号、邮箱要有一次性授权，而且先 grant use 报过网站；填一处扣一处。
-3. 合伙人和部门的对话不经手项目的活：不亲自派活、开工、交活、验收，不改项目的文件；项目收尾由部门办，合伙人只指派。派出去的子代理不受这条管。
+3. 用户在对话里说过话、那里还挂着更早的待办时，捎一句提醒，不拦。
+4. 合伙人和部门的对话不经手项目的活：不亲自派活、开工、交活、验收，不改项目的文件；项目收尾由部门办，合伙人只指派。派出去的子代理不受这条管。
 姓名、地址没有固定格式，钩子也看不到页面网址，这两样靠 skill 里的规矩。这是护栏，不是沙箱。
 """
 import contextlib
@@ -28,7 +29,7 @@ BASH_WRITE = re.compile(r"\bsed\s+-[a-zA-Z]*i|\bperl\s+-[a-zA-Z]*i|\b(rm|mv|cp|t
 TYPING = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome|computer-use|Claude_Code_iOS_Simulator)__")
 
 
-HANDS = re.compile(r"co\.py\s+(?:task\s+(?:add|set|start|submit|review|drop)|run\s+(?:claude|codex|gemini))\b")
+HANDS = re.compile(r"co\.py\s+(?:task\s+(?:add|set|start|submit|review|drop|merge)|run\s+(?:claude|codex|gemini))\b")
 ENDING = re.compile(r"co\.py\s+project\s+(?:dissolve|close|restore)\b([^;&|\n]*)")
 OPENING = re.compile(r"co\.py\s+chat\s+open\b([^;&|\n]*)")
 SEEN = ".subagents-seen"  # 见过带编号的子代理，才知道这台电脑上分得清谁在动手
@@ -192,16 +193,30 @@ def hands_off(s, d, tool, cmd):
                 deny(_("这是「{}」的文件，由项目组来改。", p["name"]) + how)
 
 
+def remind(d, s):
+    """用户刚在这个对话里说过话，又挂着更早的待办：捎一句给 AI。只提醒，不拦，也不影响放不放行。"""
+    if not s or ai.host() != "claude" or d.get("agent_id"):
+        return
+    with contextlib.suppress(Exception):  # 提醒出错不能耽误正事
+        if x := co.nudge(s, co.session() or d.get("session_id") or "", d.get("transcript_path")):
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "🦀 " + x}}, ensure_ascii=False))
+
+
 def main():
     try:
         d = json.load(sys.stdin)
     except ValueError:
         return
     d = same(d)
-    tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
     s = None
     with contextlib.suppress(OSError, ValueError, LookupError, co.Stop):
         s = co.load()  # 拦下时说用户选的那种话
+    check(d, s)
+    remind(d, s)
+
+
+def check(d, s):
+    tool, ti = d.get("tool_name", ""), d.get("tool_input") or {}
     if s and s["org"] and (tool in WRITERS or tool == "Bash"):
         hands_off(s, d, tool, ti.get("command") or "")
     home, root = co.HOME.resolve(), co.ROOT.resolve()

@@ -30,9 +30,11 @@ Record them with `project check <id> --as <department>`, in several goes if you 
 For mixed projects set it per task with `task add --judge`.
 
 ## 3. Approve
-1. `project approve --as <department>`. A to-do "Let the company keep working on it by itself?" appears, and it runs by itself only after the user says so.
+1. `project approve --as <department>`. From then on it keeps going by itself. If the user does not want that: `project set <project> --as <department> --auto off --quote "their words"`.
 2. `chat open <project> --as <department>` opens the lead's chat (skip it if the user does not want one). Until it is open a subagent acts as the lead, so the work does not wait.
 3. Hand the user's own words to the lead with `project tell`. The lead splits the work and writes the first tasks, not the department.
+
+When work on a new version starts, the lead runs `project set <project> --as <project> --ver v2 --ver-title "what this version is about"`. The board then shows progress version by version, and what earlier versions finished stays there.
 
 The project folder should at least say what it is, where it stands, who may change which files, and the rules.
 

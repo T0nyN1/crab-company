@@ -15,7 +15,7 @@ Ask one thing at a time, and skip what you can work out. The user should see the
    - Departments: `co.py hire --as partner --id game --name Games --level dept --kind role --brief "what it covers"`. The IDs `game`, `software`, `research`, `media`, `life` and `tools` come with icons; other IDs use the first letter of the name.
    - Projects: `co.py project add --as game --id cat --name Name --goal "the goal in one sentence" --dir ~/projects/cat --state active`. For anything about money, résumés, school, health or family add `--private`, so its content never goes to outside AI. If you forget, add it later with `project set`.
    - Projects that already have a folder **stay where they are**; point `--dir` at it. For a new project without a folder use `--here`, and it is created in `CrabProjects/projects/<id>/work/`.
-4. One or two departments and three to five projects are enough to start. No need to register everything at once.
+4. A registered project keeps going by itself. Ask which ones should not for now: `project set <project> --as <department> --auto off --quote "their words"`. One or two departments and three to five projects are enough to start. No need to register everything at once.
 5. `co.py skill find` shows the skills installed on this computer. If one clearly fits a department, ask whether to attach it (`skills.md`).
 6. If these projects already have chats, ask whether to bring them in: active ones carry on, projects already split into teams move in as they are, and old ones become advisors until their handover is written and checked, then the user is asked to delete them ("Taking in the user's existing chats" in `chats.md`).
 
@@ -24,13 +24,14 @@ Ask one thing at a time, and skip what you can work out. The user should see the
 
 It is ready to use now. Bring up the rest **only when the user asks or after a few days of use**. For each one, say what it changes and wait for an OK.
 
-## Auto-run (off by default)
+## Scheduled shifts (off by default)
+Projects already keep going by themselves: round after round while the lead's chat is open, then listening to the board. This layer also wakes the company on a schedule when no chat is running.
 1. Agree on the stop line first: what share of the weekly quota the company may use. The default is 80; the rest stays with the user.
 2. Create a local scheduled task that runs every 2 hours, with the user's projects folder as its working directory and this prompt:
    > First run `python3 ~/.claude/skills/crab-company/scripts/co.py context`. If it says "Auto-run: off", stop at once and do nothing. Only if it is on, invoke the crab-company skill, do one shift as described under "A shift" in `references/en/autopilot.md`, and stop. If a command exits with code 5, stop and do not look for other work. Never publish, pay, sign in, fill in personal details or delete permanently; put those on the board.
 3. Ask the user to open that task's settings and choose a permission mode, or it will stall on a prompt when nobody is around.
-4. The user turns on "Auto-run" on the board for **one** project whose results a machine can check, then turns on auto-run in Settings.
-5. Look at the records after each of the first three shifts. If quota, reviews and to-dos all look right, add a second project.
+4. Ask which projects should not run by themselves for now and have "Auto-run" turned off on their pages. Then the user turns on auto-run in Settings.
+5. Look at the records after each of the first three shifts. If quota, reviews and to-dos all look right, there is no need to keep checking.
 
 Scheduled tasks run only while the AI's desktop app is open and the computer is awake. In the path above, use the folder you read this skill from.
 

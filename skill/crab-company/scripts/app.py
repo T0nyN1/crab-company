@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import html
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -34,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ai  # noqa: E402
 from lang import _, langs  # noqa: E402
-MINE = ("app.py", "co.py", "ai.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
+MINE = ("app.py", "co.py", "ai.py", "words.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
 OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv", ".gif", ".svg", ".mp4", ".mov", ".mp3", ".wav", ".m4a"}
 BUNDLE = re.compile(r"\.[A-Za-z][A-Za-z0-9]*")  # 名字像「某某.app」的文件夹是程序，点了会跑起来，不开；「v3.0.2-截图」这样的只是文件夹
 SYNC_EVERY = 300
@@ -84,9 +85,21 @@ def do(s, k, text):
         if not m[2] and m[3] != _("办好了"):  # 没点选项，只写了字：不猜是哪个意思，交给合伙人
             return {**co_run("say", "--key", k, "--text=" + "，".join(filter(None, (m[3], more)))), "relay": True}
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
+    if re.fullmatch(r"Q-A\d+", k) and text.strip():  # 卡片上的提问
+        return {**co_run("say", "--key", k, f"--text={text.strip()}"), "asked": True}
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
         return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}
     return {"ok": False, "msg": _("没看懂这条")}
+
+
+def ear(co, s, k):
+    """这条话现在有谁在听：lead 是负责这件事的对话，partner 是合伙人，空的是没人在听。"""
+    a = s["asks"].get(k[2:] if k.startswith("Q-") else k, {})
+    try:
+        who = co.ear_of(s, a.get("project") or (k[2:] if k[:2] in ("S-", "L-") else ""), a.get("by", ""))
+    except OSError:
+        return ""
+    return who and ("partner" if who == "partner" else "lead")
 
 
 def mine():
@@ -99,15 +112,28 @@ class Site:
         self.co, self.port, self.token = co, port, token or secrets.token_urlsafe(24)
         self.born, self.work, self.renew = mine(), threading.Lock(), False
         self.links, self.seen, self.synced, self.cache = set(), time.time(), 0, (None, "")
+        self.media = {}  # 卡片上附的图、视频：网址里的名字 → 本机文件。只有画在页面上的才给看
 
     def page(self):
         code, html, err = run(__file__, "--render")
         if code:
             raise RuntimeError(err[-800:])
         self.links |= {unquote(x) for x in re.findall(r'file://([^"\\]+)', html)}
+        html = re.sub(r'(src|data-zoom)=(\\?")file://([^"\\#]+)', lambda m: f"{m[1]}={m[2]}/see/{self.lend(unquote(m[3]))}", html)
         nonce = secrets.token_urlsafe(12)
         html = html.replace('<meta name="app" content="">', f'<meta name="app" content="{self.token}">', 1).replace("<script>", f'<script nonce="{nonce}">', 1)
         return html, nonce
+
+    def lend(self, path):
+        """给这个文件一个别人猜不到的名字。文件换了，名字也换，页面不会拿旧的顶。"""
+        p = Path(path)
+        try:
+            stamp = p.stat().st_mtime_ns
+        except OSError:
+            stamp = 0
+        name = hashlib.sha256(f"{self.token}{path}{stamp}".encode()).hexdigest()[:24] + p.suffix.lower()
+        self.media[name] = path
+        return name
 
     def version(self):
         """账本、进度或看板代码变了，这个值就变。进度文件只看内容，不看它几点读的。"""
@@ -167,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         for k, v in {"Content-Type": kind if isinstance(body, bytes) else kind + "; charset=utf-8", "Content-Length": len(b), "Cache-Control": keep, "X-Frame-Options": "DENY",
                      "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-                     "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce or 'x'}'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+                     "Content-Security-Policy": f"default-src 'none'; script-src 'nonce-{nonce or 'x'}'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; "
                                                 "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}.items():
             self.send_header(k, str(v))
         self.end_headers()
@@ -193,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, (self.site.co.BOARD.parent / m[1]).read_bytes(), "image/" + {"jpg": "jpeg", "svg": "svg+xml"}.get(m[2], m[2]), keep="private, max-age=31536000, immutable")
             except OSError:
                 return self.send(404, {"msg": _("没有这张图")})
+        if path.startswith("/see/"):
+            return self.see(self.site.media.get(path[5:]))
         if path != "/":
             return self.send(404, {"msg": _("没有这一页")})
         try:
@@ -202,6 +230,40 @@ class Handler(BaseHTTPRequestHandler):
         except (RuntimeError, OSError, subprocess.SubprocessError) as e:
             # 多半是看板代码正改到一半，过几秒自己再试
             self.send(500, f'<meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>{_("螃蟹公司")}</title><pre style="padding:60px 30px;white-space:pre-wrap">{_("看板没画出来，3 秒后再试：")}\n{html.escape(str(e))}</pre>', "text/html")
+
+    def see(self, path):
+        """卡片上附的图和视频。视频要能跳着放，浏览器会一段一段地要。"""
+        try:
+            f = open(path or "", "rb")
+        except OSError:
+            return self.send(404, {"msg": _("没有这个文件：{}", path or "")})
+        with f:
+            size = f.seek(0, 2)
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            a, z = 0, size - 1
+            if m and (m[1] or m[2]):
+                a, z = (int(m[1]), min(int(m[2] or size - 1), size - 1)) if m[1] else (max(size - int(m[2]), 0), size - 1)
+            else:
+                m = None
+            if m and a > z:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            self.send_response(206 if m else 200)
+            for k, v in {"Content-Type": mimetypes.guess_type(path)[0] or "application/octet-stream", "Content-Length": z - a + 1, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600",
+                         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+                         **({"Content-Range": f"bytes {a}-{z}/{size}"} if m else {})}.items():
+                self.send_header(k, str(v))
+            self.end_headers()
+            f.seek(a)
+            left = z - a + 1
+            try:
+                while left > 0 and (b := f.read(min(left, 1 << 18))):
+                    self.wfile.write(b)
+                    left -= len(b)
+            except (BrokenPipeError, ConnectionResetError):  # 拖进度条时浏览器会半路不要了
+                self.close_connection = True
 
     def do_POST(self):
         if not self.mine():
@@ -220,12 +282,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, self.site.open(d.get("path", "")))
         if self.path == "/do":
             with self.site.work:
-                return self.send(200, {k: do(self.site.co.load(), k, v) for k, v in d.items()})
+                s = self.site.co.load()
+                return self.send(200, {k: {**do(self.site.co.load(), k, v), "ear": ear(self.site.co, s, k)} for k, v in d.items()})
         self.send(404, {"msg": _("没有这个")})
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 64  # 一页上好几张图和视频一起来要，默认只排 5 个，多了会被直接断开
 
     def __init__(self, addr, handler, fd=None):
         """fd 是换代码前留下来的门：接着用，这段时间里来的请求在门口排队，不会扑空。"""
@@ -233,6 +297,7 @@ class Server(ThreadingHTTPServer):
         if fd is not None:
             self.socket.close()
             self.socket = socket.socket(fileno=fd)
+            self.socket.listen(self.request_queue_size)  # 旧代码开的门可能排得短
             self.server_address = self.socket.getsockname()
             self.server_name, self.server_port = self.server_address[:2]
 

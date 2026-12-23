@@ -27,6 +27,7 @@ from pathlib import Path
 
 import lang
 import ai
+import words
 from ai import session
 from lang import Words, _, langs, room
 
@@ -1446,7 +1447,7 @@ def cmd_project_add(a):
             Path(a.dir).mkdir(parents=True, exist_ok=True)
             s["org"][a.id]["scope"] = [a.dir]
         s["projects"][a.id] = {"id": a.id, "name": a.name, "dept": a.as_, "dir": a.dir or "", "goal": a.goal, "state": a.state,
-                               "size": "solo", "weight": 1, "auto": False, "share": not a.private, **({"only": ai_of(s, a.as_)} if a.private else {}), "judge": "", "budget": 0,
+                               "size": "solo", "weight": 1, "auto": True, "share": not a.private, **({"only": ai_of(s, a.as_)} if a.private else {}), "judge": "", "budget": 0,
                                "src": a.src or "", "note": a.note or "", "check": {}, "created": ts()}
         log(s, a.as_, _("登记项目「{}」", a.name))
         ks = [k["id"] for k in skills_for(s, a.id)]
@@ -1504,12 +1505,8 @@ def cmd_project_approve(a):
         p["approved"] = ts()
         for i in subtree(s, a.id):  # 调研时开的对话，立项了就该有自己的分区
             to_file(s, i)
-        if not p["auto"]:  # 开关就放在待办里问，不用用户去翻项目页和设置
-            off = not s["config"]["autopilot"]
-            make_ask(s, "choice", _("「{}」立项了，让公司自动往下做吗？", p['name']) + (_("会同时打开自动运行的总开关") if off else ""), p["dir"] or _("刚立项"), project=a.id,
-                     autorun=True, master=off, options=[_("自动往下做"), _("先不用")])
         log(s, a.as_, _("「{}」正式立项，{}", p['name'], SIZES[p['size']]), True)
-    print(_("立项了。给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等", ai.cli(), a.id, a.as_))
+    print(_("立项了，默认自动往下做，用户说先不用再关。给负责人开对话：`{} chat open {} --as {}`；用户说不用的不开。没开好之前由子代理当负责人，活不用等", ai.cli(), a.id, a.as_))
 
 
 def cmd_project_set(a):
@@ -1563,6 +1560,18 @@ def cmd_project_set(a):
             p.pop("rest", None)
             p["auto"] = a.auto == "on"
             ch.append(_("自动运行{}（用户：{}）", _("开") if p['auto'] else _("关"), a.quote))
+        if a.ver:  # 看板按版本看进度：从现在起登记的活都算这一版
+            vs = p.setdefault("vers", [])
+            old = next((x for x in vs if x["v"] == a.ver), None)
+            if old and old is not vs[-1]:
+                raise Stop(2, _("{} 是以前的版本，新的一版换个号", a.ver))
+            if not old:
+                vs.append({"v": a.ver, "title": a.ver_title or "", "t": ts()})
+            elif a.ver_title:
+                old["title"] = a.ver_title
+            ch.append(_("现在是 {}", a.ver))
+        elif a.ver_title:
+            raise Stop(2, _("--ver-title 要和 --ver 一起写"))
         if not ch:
             raise Stop(2, _("没写要改什么"))
         log(s, a.as_, _("「{}」改了：{}", p['name'], _("，").join(ch)) + (_("。{}", a.reason) if a.reason else ""), a.auto is not None)
@@ -2076,6 +2085,8 @@ def cmd_task_add(a):
                          "paths": a.path or [], "deps": a.dep or [], "workers": a.worker or ["own"], "judge": a.judge or p["judge"] or "reviewer",
                          "est": a.est or s["config"]["est_tokens"], "state": "todo", "attempts": 0, "notes": [], "t": ts()}
         log(s, a.as_, _("派活 {}「{}」给 {}", i, a.title, owner))
+        for x in a.replaces or []:
+            absorb(s, get_task(s, x), s["tasks"][i], a.as_)
     print(i)
     if not a.path:
         print(_("没写 --path，简报会写成「不改任何文件，只给结论」。要改文件的话：`{} task set {} --as {} --path <能改的文件或文件夹>`，整个项目都能改就写 --path .", ai.cli(), i, a.as_), file=sys.stderr)
@@ -2360,7 +2371,9 @@ def cmd_project_brief(a):
             do = _("等用户看") if t["judge"] == "user" else _("**这一轮验收**")
         rows.append(f"- {t['id']} [{T_STATES[t['state']]}] {t['title']}" + (_("（{} 做）", node(s, t["owner"])["name"]) if t["owner"] != a.id else "") + (f"  {do}" if do else ""))
     crew = [_("- {}（{}，{}）", x["name"], x["id"], LEVEL_ZH[x["level"]]) + (_("，有自己的对话 {}", x["session"]) if x.get("session") else "") for x in s["org"].values() if x["id"] != a.id and x["status"] != "left" and under(s, x["id"], a.id)]
-    asks = [f"- {k['id']} {k['title']}" for k in s["asks"].values() if k["state"] == "open" and k["project"] == a.id]
+    asks = [f"- {k['id']} {k['title']}" + "".join(_("\n  用户在卡片上问（{}）：{}  → ask reply {}", x["t"], x["text"], k["id"]) for x in asked(k)) for k in s["asks"].values() if k["state"] == "open" and k["project"] == a.id]
+    if late := list(dict.fromkeys(k["id"] for _sid, ks, _xs in maybe(s, a.id) for k in ks)):
+        asks.append(_("⚠️ {}：挂出去以后，用户又在对话里说过话，可能已经答了。先跑 {} ask check --as {}，对着原话核对", _("、").join(late), co, a.id))
     none = _("- 无")
     print(_("""【你是「{}」的负责人】岗位编号 {}，归「{}」管。项目现在是「{}」，规模是「{}」。
 目标：{}
@@ -2392,12 +2405,24 @@ def cmd_project_brief(a):
 2. {5}写着「这一轮做」的：`{0} task start <编号>{2}`，派子代理去做，让它自己跑 `{0} task brief <编号>`；回来后 `{0} task submit <编号> --summary … --source … --tokens <用量>`。能同时做的一起派。小活可以自己做。
 3. 验收：谁做的谁不验。组员做的由你验；你自己做的由审查员验，再派一个没参与的子代理来当。照「做成什么样算完」真的跑一遍、看一遍，再 `{0} task review <编号> --as <验的人> accept --evidence …`，没过就 `reject --reason …`。
    {3}
-4. 要用户定的 `{0} ask add --as {1} --project {1} …`；觉得项目该停了（到了停止条件，或者目标达不到）、要加预算、要跨项目的，上报由上级定：`{0} route --from {1} --scope project --text … --source …`。
+4. 要用户定的 `{0} ask add --as {1} --project {1} …`；要用户看的图、视频用 `--show <文件>` 摆在卡片上，几样里选一样的写 `--option "说法@图片"`。同一件活只挂一条：用户提了改动，改好再 `task submit` 一次，待办会换成新的；另开一件做的写 `--replaces <旧编号>`。觉得项目该停了（到了停止条件，或者目标达不到）、要加预算、要跨项目的，上报由上级定：`{0} route --from {1} --scope project --text … --source …`。
 5. 进度变了就 `{0} project set {1} --as {1} --note "现在到哪"`，看板上显示的就是这句。以后还用得上的 `{0} memory add --as {1} …`。
 6. 最后只回四行：做完了什么、停在哪、在等用户什么、要上级定什么。细节不往上带，写明来源就行。
-派不了子代理的，活自己依次做，做完停在待验收，最后多回一行，请派你来的人代叫一个审查员：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。""",
+派不了子代理的，活自己依次做，做完停在待验收，最后多回一行，请派你来的人代叫一个审查员：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。
+{6}""",
             "co.py", a.id, " --manual" if manual else "", _("组里还没有别人：先{}", hire_checker(a.id)) if not crew else _("能验的人：{}", _("、").join([a.id] + [x["id"] for x in s["org"].values() if x["id"] != a.id and x["status"] != "left" and under(s, x["id"], a.id)])), co,
-            _("这个项目没开自动运行：只做写着「这一轮做」的，和交办里用户明说要做的；其余的先不开工，也不用催。") if manual else ""))
+            _("用户关掉了这个项目的自动往下做：只做写着「这一轮做」的，和交办里用户明说要做的；其余的先不开工，也不用催。") if manual else "", go_on(s, p, n) if not manual else ""))
+
+
+def go_on(s, p, n):
+    """默认自动往下做：负责人在自己的对话里，一轮接一轮，不停下来问要不要继续。"""
+    if not n.get("session") or n["session"] != session():
+        return ""
+    return _("""**一轮接一轮往下做，不问用户要不要继续。** 走完一轮再跑一次 `{0} project brief {1}`：还有「这一轮做」的接着做；手上没活了，照目标想下一步，登记任务再做，不编活。只有三种情况停：
+- 剩下的都在等用户。停之前把要用户定的都挂上看板，写得能在卡片上直接看、直接选。
+- 用量到线，命令退出码 5。
+- 目标到了就上报，由部门收尾；暂时没有该做的，`{0} project set {1} --as {1} --rest <天数> --reason …`。""", ai.cli(), p["id"]) + (_("""
+停下以后，用后台命令（run_in_background）跑 `{0} listen --as {1}`：用户在看板上答了、问了，它会叫醒这个对话，办完再放一个。""", ai.cli(), p["id"]) if ai.host() == "claude" else "")
 
 
 def settle_plan(s, t):
@@ -2432,7 +2457,7 @@ def cmd_task_set(a):
         act_as(s, a.as_)
         owns_task(s, a.as_, t)
         if t.get("plan") or t["state"] not in ("todo", "blocked", "waiting"):
-            raise Stop(2, _("{} 是「{}」，改不了", a.id, T_STATES[t["state"]]))
+            raise Stop(2, _("{} 是「{}」，改不了", a.id, t_name(t)))
         t.update(new)
         log(s, a.as_, _("{}「{}」改了：{}", a.id, t["title"], _("、").join({"title": _("标题"), "brief": _("要做什么"), "done_when": _("做成什么样算完"), "paths": _("能改的文件")}[k] for k in new)))
     print(_("改好了。只许动：{}", places(t) or _("不改任何文件，只给结论")))
@@ -2444,11 +2469,19 @@ def cmd_task_drop(a):
         act_as(s, a.as_)
         owns_task(s, a.as_, t)
         if t["state"] not in ("todo", "blocked", "waiting"):
-            raise Stop(2, _("{} 是「{}」，撤不了", a.id, T_STATES[t['state']]))
+            raise Stop(2, _("{} 是「{}」，撤不了", a.id, t_name(t)))
         t["state"] = "dropped"
         t["notes"].append(_("{} 不做了：{}", ts(), a.reason))
         log(s, a.as_, _("{}「{}」不做了：{}", a.id, t['title'], a.reason))
-    print(_("撤掉了"))
+        was = [o for o in s["tasks"].values() if o.get("into") == t["id"]]
+        for o in was:  # 接替它的不做了，它得回到用户面前，不能悄悄没了
+            o.update(state=o.pop("was"))
+            o.pop("into")
+            o["notes"].append(_("{} {} 不做了，恢复", ts(), a.id))
+            if o["state"] == "review" and o["judge"] == "user":
+                look_ask(s, o)
+        free(s, [i for x in t.pop("prev", []) for i in s["asks"][x]["tasks"]], _("{} {} 不做了，不用再等", ts(), a.id)) if not was else None
+    print(_("撤掉了") + (_("。它接替的 {} 恢复了", _("、").join(o["id"] for o in was)) if was else ""))
 
 
 def cmd_task_move(a):
@@ -2465,7 +2498,7 @@ def cmd_task_move(a):
         if not under(s, owner, a.to):
             raise Stop(4, _("{} 不在这个项目里", owner))
         if t.get("plan") or t["state"] not in ("todo", "blocked", "waiting"):
-            raise Stop(2, _("{} 是「{}」，挪不了", a.id, T_STATES[t["state"]]))
+            raise Stop(2, _("{} 是「{}」，挪不了", a.id, t_name(t)))
         if to["state"] in ("paused", "archived", "idea", "done"):
             raise Stop(2, _("项目现在是「{}」，不派活", P_STATES[to["state"]]))
         if not was["share"] and (to["share"] or to.get("only") != was.get("only")):
@@ -2511,7 +2544,7 @@ def why_not(s, t, worker=None, manual=False):
     if p["state"] not in LIVE:
         return _("项目「{}」", P_STATES[p['state']])
     if not p["auto"] and not manual:
-        return _("项目没开自动运行")
+        return _("用户关掉了这个项目的自动往下做")
     w = [d for d in t["deps"] if s["tasks"][d]["state"] != "done"]
     if w:
         return _("等前置任务 ") + _("、").join(w)
@@ -2544,7 +2577,7 @@ def start(s, t, worker, manual):
         raise Stop(6, _("先刷新用量再开工：") + plan["why"])
     r = why_not(s, t, worker, manual)
     if r:
-        raise Stop(5 if r == _("项目没开自动运行") else 2, _("{} 现在不能做：{}", t['id'], r))
+        raise Stop(5 if r == _("用户关掉了这个项目的自动往下做") else 2, _("{} 现在不能做：{}", t['id'], r))
     if home != me:
         raise Stop(4, _("{} 归 {} 那边的组做，不在这边开工。{}", t["id"], ai.name(home), reach(s, t["project"], f" --task {t['id']}")))
     t.update(state="doing", worker=worker, started=ts(), attempts=t["attempts"] + 1)
@@ -2581,15 +2614,112 @@ def cmd_task_start(a):
     print(_("开工"))
 
 
-def submit(s, t, summary, source, tokens):
+def live_ask(s, i):
+    k = s["asks"].get(i)
+    if not k or k["state"] != "open":
+        raise Stop(2, _("{} 已经换成 {} 了，看新的那条", i, k["into"]) if k and k.get("into") else _("没有这条，或者已经处理过"))
+    return k
+
+
+def open_look(s, t):
+    """这件活正挂着的「要你看」。"""
+    return next((k for k in s["asks"].values() if k.get("accept") == t["id"] and k["state"] == "open"), None)
+
+
+def take_over(new, old):
+    """新的一条接过旧的：等着它的活、没答的提问都带过来。"""
+    new["tasks"] = [*dict.fromkeys(new["tasks"] + old["tasks"])]
+    new["qa"] = old.get("qa", []) + new.get("qa", [])
+
+
+def free(s, ids, note):
+    """等着这条待办的活可以接着做了。"""
+    for i in ids:
+        t = s["tasks"][i]
+        t["notes"].append(note)
+        if t["state"] == "waiting":
+            t["state"] = "todo"
+
+
+def look_ask(s, t, options=(), best="", show=()):
+    """请用户看这一版。每一版都是新编号：页面上给旧版点的「通过」，不会算到新版头上。"""
+    was = open_look(s, t)
+    opts, pics = with_pics(s, t["project"], options)
+    k = make_ask(s, "look", _("{}：{}", t["title"], t["summary"]), t["source"], options=[*(_("通过，{}", x) for x in opts), _("要改")] if opts else [_("通过"), _("要改")],
+                 best=_("通过，{}", best) if best and opts else "", project=t["project"], accept=t["id"], show=files_to_show(s, t["project"], show), pics=pics, **({x: was[x] for x in ("urgency", "due", "link")} if was else {}))
+    for old in [s["asks"][i] for i in t.pop("prev", [])] + [was] * bool(was):
+        take_over(s["asks"][k], old)
+        if "into" in old:  # 先并过来、这会儿才有新卡片的
+            old["into"] = k
+    if was:
+        was.update(state="done", answer=_("换成新的 {}", k), quote="", done=ts(), into=k)
+    t["ask"] = k
+
+
+def absorb(s, old, new, who):
+    """旧的一件并进新的一版。不算通过，也不算不做；旧的要用户看的，新的也得用户看过才算完。"""
+    if old["project"] != new["project"]:
+        raise Stop(2, _("{} 和 {} 不在一个项目里", old["id"], new["id"]))
+    if old is new or old.get("plan") or new.get("plan") or old["state"] in ("done", "dropped", "doing") or new["state"] == "dropped":
+        raise Stop(2, _("{} 是「{}」，{} 是「{}」，并不了", old["id"], t_name(old), new["id"], t_name(new)))
+    look, now_look = open_look(s, old), open_look(s, new)
+    if old["judge"] == "user" and new["judge"] != "user":
+        if new["state"] == "done":
+            raise Stop(3, _("{} 要用户看过才算完，{} 没给用户看过，不能接替它", old["id"], new["id"]))
+        new["judge"] = "user"
+        if new["state"] == "review":
+            look_ask(s, new)
+            now_look = open_look(s, new)
+    old.update(was=old["state"], state="dropped", into=new["id"])
+    old["notes"].append(_("{} 并入 {}", ts(), new["id"]))
+    for t in s["tasks"].values():
+        if old["id"] in t["deps"]:  # 等旧的，改成等新的；会绕成圈的就不等了
+            t["deps"] = [*dict.fromkeys(new["id"] if d == old["id"] else d for d in t["deps"] if d != old["id"] or not needs(s, new, t["id"]))]
+    for k in s["asks"].values():
+        if k["state"] == "open" and old["id"] in k["tasks"]:
+            k["tasks"] = [*dict.fromkeys(new["id"] if i == old["id"] else i for i in k["tasks"])]
+    if look:
+        look.update(state="done", answer=_("并入 {}", new["id"]), quote="", done=ts(), into=now_look["id"] if now_look else "")
+        if now_look:
+            take_over(now_look, look)
+        elif new["state"] == "done":
+            free(s, look["tasks"], _("{} 待办 {} 并入 {}", ts(), look["id"], new["id"]))
+        else:
+            new.setdefault("prev", []).append(look["id"])
+    log(s, who, _("{}「{}」并入 {}「{}」", old["id"], old["title"], new["id"], new["title"]), True)
+
+
+def needs(s, t, i):
+    return t["id"] == i or any(needs(s, s["tasks"][d], i) for d in t["deps"])
+
+
+def t_name(t):
+    return _("并入 {}", t["into"]) if t.get("into") else T_STATES[t["state"]]
+
+
+def cmd_task_merge(a):
+    with edit() as s:
+        old, new = get_task(s, a.id), get_task(s, a.into)
+        act_as(s, a.as_)
+        owns_task(s, a.as_, old)
+        owns_task(s, a.as_, new)
+        absorb(s, old, new, a.as_)
+    print(_("{} 并入 {} 了，旧的待办一起撤下", a.id, a.into))
+
+
+def submit(s, t, summary, source, tokens, options=(), best="", show=()):
     if len(summary) > room(200):
         raise Stop(2, _("汇报要提炼：现在 {} 字，压到 200 字以内", len(summary)))
     if not source:
         raise Stop(2, _("汇报要给来源：文件、提交号或对话"))
+    if (options or show) and t["judge"] != "user":
+        raise Stop(2, _("{} 不是给用户看的，不用 --option 和 --show", t["id"]))
+    again = t["state"] == "review"
     t.update(state="review", summary=summary, source=source, finished=ts())
-    s["spend"].append({"t": ts(), "project": t["project"], "task": t["id"], "worker": t.get("worker", "claude"), "tokens": tokens or 0})
+    if tokens or not again:
+        s["spend"].append({"t": ts(), "project": t["project"], "task": t["id"], "worker": t.get("worker", "claude"), "tokens": tokens or 0})
     if t["judge"] == "user":
-        t["ask"] = make_ask(s, "look", _("{}：{}", t['title'], summary), source, options=[_("通过"), _("要改")], project=t["project"], accept=t["id"])
+        look_ask(s, t, options, best, show)
     log(s, t["owner"], _("{} 交活：{}", t['id'], summary))
 
 
@@ -2597,11 +2727,15 @@ def cmd_task_submit(a):
     with edit() as s:
         t = get_task(s, a.id)
         may_do(s, t)
-        if t["state"] != "doing":
+        again = t["state"] == "review" and not t.get("plan")  # 等着看的时候又改了一版：再交一次，待办换成新的
+        if t["state"] != "doing" and not again:
             raise Stop(2, _("{} 不在做", a.id))
-        submit(s, t, a.summary, a.source, a.tokens)
-        msg = settle_plan(s, t) if t.get("plan") else _("交了，等验收") + (_("（用户看）") if t["judge"] == "user" else "")
-    print(msg)
+        for i in a.replaces or []:
+            absorb(s, get_task(s, i), t, t["owner"])
+        submit(s, t, a.summary, a.source, a.tokens, a.option or [], a.best or "", a.show or [])
+        msg = settle_plan(s, t) if t.get("plan") else (_("换成新的一版了，等验收") if again else _("交了，等验收")) + (_("（用户看，{}）", t["ask"]) if t["judge"] == "user" else "")
+        more = [bare(s, s["asks"][t["ask"]]), same_thing(s, s["asks"][t["ask"]])] if t["judge"] == "user" and not t.get("plan") else []
+    print("\n".join([msg, *filter(None, more)]))
 
 
 def back(s, t, reason):
@@ -2719,6 +2853,114 @@ def cmd_next(a):
 
 # ---------- 待用户处理 ----------
 
+MEDIA = {".png": "img", ".jpg": "img", ".jpeg": "img", ".gif": "img", ".webp": "img", ".svg": "img", ".mp4": "video", ".mov": "video", ".m4v": "video", ".webm": "video", ".mp3": "audio", ".wav": "audio", ".m4a": "audio"}
+
+
+def file_at(s, pid, x):
+    """写的路径指哪个文件：先当完整路径，再从项目文件夹找，再从现在的位置找。没有就返回空。"""
+    p, top = Path(x).expanduser(), s["projects"].get(pid or "", {}).get("dir") or ""
+    for q in [p] if p.is_absolute() else [*([Path(top).expanduser() / p] if top else []), Path.cwd() / p]:
+        with contextlib.suppress(OSError):
+            if q.is_file():
+                return str(q.resolve())
+    return ""
+
+
+def named(s, pid, x):
+    """「说明@文件」拆开：(说明, 文件)。@ 后面不是文件的，整个都是说明。"""
+    head, at, tail = x.rpartition("@")
+    f = file_at(s, pid, tail) if at and tail else ""
+    return (head.strip(), f) if f else (x, "")
+
+
+def with_pics(s, pid, options):
+    """选项可以带图：--option "封面 A@/路径/a.png"。返回 ([说法], {第几个: 图})。"""
+    out, pics = [], {}
+    for n, x in enumerate(options or [], 1):
+        text, f = named(s, pid, x)
+        if f and MEDIA.get(Path(f).suffix.lower()) != "img":
+            raise Stop(2, _("选项后面只能带图片：{}", f))
+        if not f and (tail := x.rpartition("@")[2]) != x and Path(tail).suffix.lower() in MEDIA:
+            raise Stop(2, _("没有这个文件：{}", tail))
+        out.append(text)
+        if f:
+            pics[str(n)] = f
+    return out, pics
+
+
+def files_to_show(s, pid, xs):
+    """要直接摆在卡片上的图、视频、声音。写「说明@文件」就带上说明。"""
+    out = []
+    for x in xs or []:
+        text, f = named(s, pid, x)
+        text, f = (text, f) if f else ("", file_at(s, pid, x))
+        if not f:
+            raise Stop(2, _("没有这个文件：{}", x))
+        if Path(f).suffix.lower() not in MEDIA:
+            raise Stop(2, _("卡片上只能摆图片、视频、声音，别的写进 --source：{}", f))
+        out.append([f, text])
+    return out
+
+
+def bare(s, k):
+    """说的是图和视频，却没附上：提醒一句。"""
+    if k.get("show") or k.get("pics") or found_media(s, k) or not re.search(r"封面|视频|成片|截图|立绘|配图|cover|video|screenshot|thumbnail", k["title"], re.I):
+        return ""
+    return _("说的是图或视频，却没附上，用户得自己去找。补上：{} ask set {} --as <岗位> --show <文件>；几张里选一张的，写成 --option \"说法@图片\"", ai.cli(), k["id"])
+
+
+def found_media(s, k):
+    """没有专门附图的，从来源里认出图和视频；写的是文件夹，就取里面的图。最多 6 个。"""
+    out, top = [], s["projects"].get(k["project"] or "", {}).get("dir") or ""
+    for x in re.split(r"[；;、，,\n]", k["source"]) if k["kind"] in ("look", "choice") else []:
+        x = x.strip()
+        p = Path(x).expanduser()
+        p = p if p.is_absolute() else Path(top).expanduser() / p if top and x else None
+        with contextlib.suppress(OSError, ValueError):
+            if p and not fenced(p):
+                out += [str(p)] if p.suffix.lower() in MEDIA and p.is_file() else sorted(str(q) for q in p.iterdir() if MEDIA.get(q.suffix.lower()) == "img") if "/" in x and p.is_dir() else []
+    return [[x, ""] for x in dict.fromkeys(out)][:6]
+
+
+def same_thing(s, k):
+    """一件活只留一条：同一个项目里「要你看」和选择题各挂一条的，提醒并起来。"""
+    want = "choice" if k["kind"] == "look" else "look"
+    xs = [x for x in s["asks"].values() if x["state"] == "open" and x is not k and k["project"] and x["project"] == k["project"] and x["kind"] == want and (want == "look" or x["options"] and not by_code(x))]
+    if k["kind"] not in ("look", "choice") or not xs or by_code(k):
+        return ""
+    return _("这个项目还挂着 {}。说的是同一件活，就并成一条：{} ask merge <选择题> --into <要看的> --as <岗位>", _("、").join(f"{x['id']}「{x['title'][:24]}」" for x in xs[:4]), ai.cli())
+
+
+def by_code(k):
+    """脚本自己挂、自己撤、自己改字的。"""
+    return any(k.get(x) for x in ("opens", "files", "chats", "login", "dissolve", "resource", "autorun", "issue", "idea"))
+
+
+def fold(k, title, options, best, source, pics=(), show=(), tasks=()):
+    """把一道选择题并进「要你看」：选哪个都算通过，要改的照旧。"""
+    if len(k["options"]) != 2:
+        raise Stop(2, _("{} 已经带着一道题了，这道另挂", k["id"]))
+    k.update(title=k["title"].rstrip(_("。")) + _("。另外请选：{}", title), options=[*(_("通过，{}", x) for x in options), _("要改")], best=_("通过，{}", best) if best else "",
+             source="；".join(dict.fromkeys(x for x in (k["source"], source) if x)), pics=dict(pics), show=k.get("show", []) + list(show), tasks=[*dict.fromkeys(k["tasks"] + list(tasks))])
+
+
+def cmd_ask_merge(a):
+    """同一件活挂了两条的，并成一条。"""
+    with edit() as s:
+        act_as(s, a.as_)
+        q, k = live_ask(s, a.id), live_ask(s, a.into)
+        for x in (q, k):
+            if not asked_by(s, x, a.as_):
+                raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", x["id"], s["org"].get(x.get("by"), {}).get("name") or _("合伙人")))
+        if q["kind"] != "choice" or not q["options"] or by_code(q) or not k.get("accept") or q["project"] != k["project"]:
+            raise Stop(2, _("只能把同一个项目的选择题，并进「要你看」的那条"))
+        fold(k, q["title"], q["options"], q["best"], q["source"], q.get("pics", {}), q.get("show", []), q["tasks"])
+        k["qa"] = k.get("qa", []) + q.get("qa", [])
+        q.update(state="done", answer=_("并入 {}", k["id"]), quote="", done=ts(), into=k["id"])
+        log(s, a.as_, _("待办 {} 并入 {}", q["id"], k["id"]))
+    print(_("并成一条了：{}。选哪个都算通过，要改的点「要改」", a.into))
+
+
 def cmd_ask_add(a):
     with edit() as s:
         act_as(s, a.as_)
@@ -2729,24 +2971,44 @@ def cmd_ask_add(a):
                 dt.date.fromisoformat(a.due)
             except ValueError:
                 raise Stop(2, _("截止日期写成 2026-12-31 这样"))
-        k = make_ask(s, a.kind, a.title, a.source, a.urgency, a.due or "", by=a.as_, options=a.option or [], best=a.best or "", link=a.link or "",
-                     project=a.project or "", tasks=a.task or [])
+        opts, pics = with_pics(s, a.project, a.option)
+        show = files_to_show(s, a.project, a.show)
+        if look := next((x for i in a.task or [] if (x := open_look(s, get_task(s, i)))), None):  # 这件活已经挂着等用户看了，题目并进去
+            if a.kind != "choice" or not opts or len(a.task) > 1:
+                raise Stop(2, _("{} 已经挂着 {} 等用户看，同一件活只留一条。有题要选的用 --kind choice --option，会自己并进去", a.task[0], look["id"]))
+            fold(look, a.title, opts, a.best, a.source, pics, show)
+            log(s, a.as_, _("待办 {} 加了一道题：{}", look["id"], a.title))
+            print(look["id"] + "  " + _("并进这条了，同一件活只留一条"))
+            return
+        k = make_ask(s, a.kind, a.title, a.source, a.urgency, a.due or "", by=a.as_, options=opts, best=a.best or "", link=a.link or "",
+                     project=a.project or "", tasks=a.task or [], show=show, pics=pics)
         for i in a.task or []:
             if get_task(s, i)["state"] not in ("todo", "doing", "blocked", "waiting"):
                 raise Stop(2, _("{} 已经是「{}」，不用等", i, T_STATES[s['tasks'][i]['state']]))
             s["tasks"][i]["state"] = "waiting"
         log(s, a.as_, _("等用户 {}（{}）：{}", k, ASK_KINDS[a.kind], a.title))
-    print(k + "  " + OFF())
+        more = [bare(s, s["asks"][k]), same_thing(s, s["asks"][k]), ear_hint(s)]
+    print("\n".join([k + "  " + OFF(), *filter(None, more)]))
 
 
 def cmd_ask_set(a):
-    """改一条还没处理的待办：去哪办、急不急、哪天截止。"""
+    """改一条还没处理的待办：说法、附的图和视频、去哪办、急不急、哪天截止。"""
     with edit() as s:
         act_as(s, a.as_)
-        k = s["asks"].get(a.id)
-        if not k or k["state"] != "open":
-            raise Stop(2, _("没有这条，或者已经处理过"))
+        k = live_ask(s, a.id)
         ch = []
+        if a.title:
+            if k.get("accept"):
+                raise Stop(2, _("要用户看的出了新版，用 task submit {} 再交一次，待办会换成新的", k["accept"]))
+            if by_code(k):
+                raise Stop(2, _("这条由脚本管，改不了"))
+            if len(a.title) > room(120):
+                raise Stop(2, _("给用户的话压到 120 字以内，细节放 --source"))
+            k.update(title=a.title, heard=ts())  # 换了说法，之前说过的话不算答这一条
+            ch.append(_("标题"))
+        if a.show:
+            k["show"] = files_to_show(s, k["project"], a.show)
+            ch.append(_("附上 {} 个文件", len(k["show"])))
         if a.link:
             k["link"] = chat_url(session()) if a.link == "here" else a.link
             if not k["link"]:
@@ -2768,7 +3030,210 @@ def cmd_ask_set(a):
 
 
 def OFF():
-    return _("用户在哪个对话答了，就由那个对话当场从看板撤下：ask answer <编号> [--pick N] --quote \"原话\"；自己办完了、没留下话的，用 ask close <编号> --as <岗位> --why \"看到什么\"")
+    return _("用户在哪个对话答了，就由那个对话当场从看板撤下：ask answer <编号> [--pick N] --quote \"原话\"；自己办完了、没留下话的，用 ask close <编号> --as <岗位> --why \"看到什么\"。又改了一版，用 task submit 再交一次；另做一件的，新的写 --replaces <旧编号>")
+
+
+SKIP = ("opens", "files", "chats")  # 办完一个自己少一个的，不用核对
+
+
+def since(k):
+    return max(k["t"], k.get("heard", ""))
+
+
+def rooms(s, k):
+    """用户可能在哪几个对话里答了这条：去办它的、挂它的、做它的，和项目负责人的。"""
+    ids = [s["tasks"].get(k.get("accept") or "", {}).get("owner"), k.get("by"), k["project"]]
+    return [*dict.fromkeys(x for x in [ask_chat(s, k), k.get("chat"), *(s["org"][i].get("session") for i in ids if i in s["org"] and s["org"][i]["status"] != "left")] if x)]
+
+
+def unsure(s, who=""):
+    """还开着、要核对的待办。who 是只看谁挂的。私密项目换一家 AI 就不看。"""
+    hide = lambda k: (p := s["projects"].get(k["project"] or "")) and not p["share"] and ai.host() and ai.host() != p.get("only", "claude")
+    return [k for *_x, k in todo_list(s) if k["kind"] != "info" and not any(k.get(x) for x in SKIP) and (not who or who == "partner" or asked_by(s, k, who)) and not hide(k)]
+
+
+def maybe(s, who=""):
+    """挂出去以后，用户又在那个对话里说过话的：[(对话, [待办], [(时间, 话)])]。只对时间，不猜意思。"""
+    by, out = {}, []
+    for k in unsure(s, who):
+        for sid in rooms(s, k):
+            by.setdefault(sid, []).append(k)
+    for sid, ks in by.items():
+        got = words.said(sid, min(since(k) for k in ks))
+        ks = [k for k in ks if got and since(k) < got[-1][0]]
+        if ks:
+            out.append((sid, ks, [x for x in got if x[0] > min(since(k) for k in ks)]))
+    return out
+
+
+def cmd_ask_check(a):
+    """列出可能已经答过的待办，附上用户的原话；核对过、说的是别的事的，记一笔，不再列。"""
+    if a.id:
+        if not a.as_ or len((a.why or "").strip()) < 4:
+            raise Stop(2, _("--as 和 --why 都要写：用户那几句说的是什么，为什么不算答了"))
+        with edit() as s:
+            act_as(s, a.as_)
+            for i in a.id:
+                if not asked_by(s, live_ask(s, i), a.as_) and a.as_ != "partner":
+                    raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", i, s["org"].get(s["asks"][i].get("by"), {}).get("name") or _("合伙人")))
+                s["asks"][i]["heard"] = ts()
+            log(s, a.as_, _("核对过 {}，用户还没答：{}", _("、").join(a.id), a.why))
+        return print(_("记下了。用户再说话之前，不再列这几条"))
+    s = load()
+    got, title = maybe(s, a.as_ or ""), lambda sid: next((chat_title(s, n["id"]) for n in s["org"].values() if n.get("session") == sid), sid)
+    for sid, ks, xs in got:
+        print(_("■ {}（{}）", title(sid), sid))
+        for k in ks:
+            print(f"  {k['id']}（{k['t'][5:]}）{k['title'][:70]}" + ("  " + "  ".join(f"{n}. {o}" for n, o in enumerate(k["options"], 1)) if k["options"] else ""))
+        print(_("  用户后来说过 {} 句：", len(xs)))
+        for t, x in xs if a.all else xs[-8:]:
+            print(f"    {t[5:]}  「{x if a.all else x[:120] + '…' * (len(x) > 120)}」")
+    if not got:
+        return print(_("挂出去以后，用户没在这些对话里说过话"))
+    print(_("只对了时间，答没答要你看原话。一条一条核对：\n- 答了：ask answer <编号> [--pick N] --quote \"原话\"\n- 提了改动，已经另做一版：task merge <旧任务> --into <新任务> --as <岗位>\n- 说的是别的事：ask check <编号…> --as <岗位> --why \"说的是什么\"\n听不出来就问，不替用户判通过。"))
+
+
+# ---------- 卡片上的提问，和看板来话时把对话叫醒 ----------
+
+def cmd_ask_reply(a):
+    """回答用户在待办卡片上的提问。写在卡片上，待办还开着。"""
+    if len(a.text) > room(400):
+        raise Stop(2, _("回答写在卡片上，压到 400 字以内；细的写进文件，用 --show 附上，或者写清路径"))
+    with edit() as s:
+        act_as(s, a.as_)
+        k = live_ask(s, a.id)
+        if not asked_by(s, k, a.as_) and a.as_ != "partner":
+            raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", k["id"], s["org"].get(k.get("by"), {}).get("name") or _("合伙人")))
+        k.setdefault("qa", []).append({"who": a.as_, "text": a.text, "t": ts()})
+        if a.show:
+            k["show"] = k.get("show", []) + files_to_show(s, k["project"], a.show)
+        log(s, a.as_, _("回答了 {} 的提问：{}", k["id"], a.text[:60]))
+        more = ear_hint(s)
+    print(_("写到卡片上了，用户看完再选") + (f"\n{more}" if more else ""))
+
+
+def asked(k):
+    """用户在卡片上问了、还没人回的那几句。"""
+    qa = k.get("qa") or []
+    n = next((i for i, x in enumerate(reversed(qa)) if x["who"] != "user"), len(qa))
+    return qa[len(qa) - n:]
+
+
+def news(s, who):
+    """看板上来的、归 who 管、还没送到的：[(记到哪, 说给 AI 听的话)]。合伙人只收没人在听的项目的。"""
+    mine = lambda pid, by="": (not (own := ear_of(s, pid, by)) or own == "partner") if who == "partner" else pid == who or by in s["org"] and under(s, by, who) or pid in s["projects"] and under(s, pid, who)
+    out = []
+    for k in s["asks"].values():
+        if not mine(k["project"], k.get("by", "")):
+            continue
+        if k["state"] == "open" and (q := asked(k)) and not q[-1].get("got"):
+            out.append((q[-1], _("用户在 {}「{}」的卡片上问：{}\n  → {} ask reply {} --as <岗位> --text \"…\"，回答会写在卡片上。要先查清楚就先查", k["id"], k["title"][:40], " / ".join(x["text"] for x in q), ai.cli(), k["id"])))
+        elif k.get("board") and not k.get("got") and not any(m["key"] == k["id"] and m["state"] == "open" for m in s["inbox"]):
+            out.append((k, _("用户在看板上答了 {}「{}」：{}", k["id"], k["title"][:40], k["answer"])))
+    for m in s["inbox"]:
+        k = s["asks"].get(m["key"], {})
+        if m["state"] == "open" and not m.get("got") and mine(m["project"] if m["project"] in s["projects"] else k.get("project", ""), k.get("by", "")):
+            out.append((m, _("用户在看板上说（{}）：{}", m["id"], m["text"]) + (_("\n  → 没点选项。听得出意思就 ask answer 记下，听不出就在卡片上问回去：ask reply") if k.get("state") == "open" else _("\n  → 办了，或者交办出去了，用 {} heard {} --as <岗位> 销掉", ai.cli(), m["id"]))))
+    return out
+
+
+EARS = ".ears"
+
+
+@contextlib.contextmanager
+def ear(i):
+    """一个岗位只要一个在听的。拿着锁就是在听，进程没了锁自己松开。"""
+    (HOME / EARS).mkdir(exist_ok=True)
+    with open(HOME / EARS / re.sub(r"[^\w-]", "_", i), "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+
+
+def on_ear(i):
+    if not (HOME / EARS / re.sub(r"[^\w-]", "_", i)).exists():
+        return False
+    with ear(i) as free_:
+        return not free_
+
+
+def ear_of(s, pid, by=""):
+    """这个项目的事，现在有谁在听：挂它的岗位、项目组、部门，最后是合伙人。没人听返回空。"""
+    start_ = by if by in s["org"] else pid
+    return next((i for i in ([start_, *ancestors(s, start_)] if start_ in s["org"] else ["partner"]) if i != "user" and on_ear(i)), "")
+
+
+def ear_hint(s):
+    """这个对话挂着等用户的事，又没在听看板：提醒放一个到后台。只有 Claude 的后台命令结束时会叫醒对话。"""
+    me = session()
+    ids = [n["id"] for n in s["org"].values() if me and n.get("session") == me and n["status"] != "left"]
+    if ai.host() != "claude" or not ids or any(on_ear(i) for i in ids):
+        return ""
+    if "partner" not in ids and not any(asked_by(s, k, i) for k in s["asks"].values() if k["state"] == "open" for i in ids):
+        return ""
+    return _("看板没人听：用后台命令（run_in_background）跑 `{} listen --as {}`。用户在看板上答了、问了，它会叫醒这个对话，办完再放一个", ai.cli(), ids[0])
+
+
+def cmd_listen(a):
+    """守着看板：用户答了、问了，或者上级有新交办，就打印出来并结束。放在后台跑，结束时对话会醒。"""
+    s = load()
+    act_as(s, a.as_)
+    end, seen, dad = time.time() + a.hours * 3600 if a.hours else 0, None, os.getppid()
+    with ear(a.as_) as ok:
+        if not ok:
+            return print(_("已经有一个在听了，不用再开"))
+        while not end or time.time() < end:
+            if os.getppid() != dad:  # 开它的对话关了
+                return
+            now_ = STATE.stat().st_mtime_ns if STATE.exists() else 0
+            if now_ != seen:
+                seen = now_
+                with contextlib.suppress(ValueError, OSError):
+                    s = load()
+                    if news(s, a.as_) or told_new(s, a.as_):
+                        with edit() as s:
+                            got = news(s, a.as_)
+                            for x, _say in got:
+                                x["got"] = ts()
+                            more = [_("上级有新的交办：{} {}", x["id"], x["text"]) for x in told_new(s, a.as_)]
+                            for x in told_new(s, a.as_):
+                                x["seen"] = ts()
+                        print("\n".join([y for _x, y in got] + more))
+                        print(_("办完以后，再用后台命令跑一次 {} listen --as {}，接着听", ai.cli(), a.as_))
+                        return
+            time.sleep(a.every)
+    print(_("到时间了，没有新的。还要听就再开一个"))
+
+
+def told_new(s, i):
+    n = desk(s, i) if i in s["org"] and i != "partner" else None
+    return [x for x in told(n) if not x.get("seen")] if n else []
+
+
+def nudge(s, sid, path=None):
+    """用户刚在这个对话里说过话，这里又挂着更早的待办：提醒一次。同一句话只提醒一回。"""
+    ks = [k for k in unsure(s) if sid in rooms(s, k)] if sid and s.get("asks") else []
+    if not ks:
+        return ""
+    mark, old = HOME / ".said" / (re.sub(r"[^\w-]", "_", sid) + ".json"), {}
+    with contextlib.suppress(OSError, ValueError):
+        old = json.loads(mark.read_text("utf-8"))
+    p = str(path or old.get("path") or words.record(sid) or "")
+    if not p or not os.path.exists(p):
+        return ""
+    start = old.get("end", 0) if old.get("path") == p else 0
+    x, end = words.latest(sid, p, start)
+    if x or end - start > words.BLOCK:
+        mark.parent.mkdir(exist_ok=True)
+        put(mark, json.dumps({"path": p, "end": end}))
+    ks = [k for k in ks if x and since(k) < x[0]]
+    if not ks:
+        return ""
+    return _("用户在这个对话里说过话，这里还挂着更早的待办：{}。对着原话看一眼：答了就 {} ask answer <编号> [--pick N] --quote \"原话\"；提了改动，做好后 task submit 再交一次，另开一件的写 --replaces；说的是别的事就不用管。别替用户判通过",
+             _("、").join(f"{k['id']}「{k['title'][:20]}」" for k in ks[:6]) + (_(" 等 {} 条", len(ks)) if len(ks) > 6 else ""), ai.cli())
 
 
 def asked_by(s, k, i):
@@ -2782,9 +3247,7 @@ def cmd_ask_close(a):
         raise Stop(2, _("--why 写清楚：看到什么说明办完了，或者为什么不用问了"))
     with edit() as s:
         act_as(s, a.as_)
-        k = s["asks"].get(a.id)
-        if not k or k["state"] != "open":
-            raise Stop(2, _("没有这条，或者已经处理过"))
+        k = live_ask(s, a.id)
         if not asked_by(s, k, a.as_):
             raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", a.id, s["org"].get(k.get("by"), {}).get("name") or _("合伙人")))
         if k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("issue") or k.get("idea"):
@@ -2794,11 +3257,7 @@ def cmd_ask_close(a):
         if any(k.get(x) for x in ("opens", "files", "chats")):
             raise Stop(2, _("这条由脚本管，办完一个少一个，不用撤"))
         k.update(state="done", answer=_("撤下：{}", a.why), quote="", done=ts())
-        for i in k["tasks"]:
-            t = s["tasks"][i]
-            t["notes"].append(_("{} 待办 {} 撤下：{}", ts(), a.id, a.why))
-            if t["state"] == "waiting":
-                t["state"] = "todo"
+        free(s, k["tasks"], _("{} 待办 {} 撤下：{}", ts(), a.id, a.why))
         log(s, a.as_, _("撤下待办「{}」：{}", k["title"][:40], a.why), True)
     print(_("撤下了"))
     if k["kind"] == "confirm":
@@ -2808,9 +3267,7 @@ def cmd_ask_close(a):
 def cmd_ask_answer(a):
     need_quote(a.quote, _("记用户的答复"))
     with edit() as s:
-        k = s["asks"].get(a.id)
-        if not k or k["state"] != "open":
-            raise Stop(2, _("没有这条，或者已经处理过"))
+        k = live_ask(s, a.id)
         opt = k["options"]
         head = _("看板上点的：{}", "")
         board, said = not session() and a.quote.startswith(head), re.sub(r"^A\d+(：|: )", "", a.quote[len(head):])
@@ -2825,16 +3282,16 @@ def cmd_ask_answer(a):
         ans = opt[a.pick - 1] if a.pick else a.quote
         if m := replied(s, k):
             m["state"] = "done"
-        k.update(state="done", answer=ans, quote=a.quote, done=ts())
-        for i in k["tasks"]:
-            t = s["tasks"][i]
-            t["notes"].append(_("{} 用户：{}", ts(), a.quote))
-            if t["state"] == "waiting":
-                t["state"] = "todo"
+        k.update(state="done", answer=ans, quote=a.quote, done=ts(), **({"board": True} if board else {}))
+        ok = k.get("accept") and a.pick < len(opt)  # 最后一个是「要改」，前面的都算通过
+        if k.get("accept") and not ok:
+            s["tasks"][k["accept"]].setdefault("prev", []).append(k["id"])  # 等着这道题的活，跟到下一版
+        else:
+            free(s, k["tasks"], _("{} 用户：{}", ts(), a.quote if len(opt) < 3 or a.pick is None else f"{ans}（{a.quote}）" if ans not in a.quote else a.quote))
         if k.get("accept"):
             t = s["tasks"][k["accept"]]
-            if a.pick == 1:
-                t.update(state="done", evidence=_("用户验收：{}", a.quote), reviewer="user")
+            if ok:
+                t.update(state="done", evidence=_("用户验收：{}", a.quote if len(opt) == 2 or ans in a.quote else f"{ans}（{a.quote}）"), reviewer="user")
             else:
                 back(s, t, a.quote)
         p = s["projects"].get(k.get("project") or "")
@@ -2871,10 +3328,13 @@ def cmd_ask_answer(a):
         chat = "" if board else ask_chat(s, k)
         tell = chat and chat != session() and session() and next((n for n in s["org"].values() if n.get("session") == chat), None)
         more = a.quote.partition("｜")[2]
-        if board and (more or not (any(k.get(x) for x in ("autorun", "opens", "files", "login", "resource", "dissolve", "idea")) or k.get("accept") and a.pick == 1)):  # 在看板上答的没有对话知道，交给合伙人转；脚本已经办完的不用
+        if board and (more or not (any(k.get(x) for x in ("autorun", "opens", "files", "login", "resource", "dissolve", "idea")) or ok and len(opt) == 2)):  # 在看板上答的没有对话知道，交给合伙人转；脚本已经办完的不用
             put_in(s, k["id"], k["project"], _("{}「{}」答了：{}", k["id"], k["title"][:40], (opt[a.pick - 1] if a.pick else _("办好了")) + (f"｜{more}" if more else "")), False)
         log(s, "user", _("你答复了「{}」：{}", k['title'][:40], ans) + (_("（{}）", more) if more else ""), True)
+        left = [x for x in unsure(s) if k["project"] and x["project"] == k["project"]] if session() else []
     print(_("记下了：{}", ans))
+    if left:
+        print(_("这个项目还挂着：{}。用户同一句话也答了的，一起记", _("、").join(f"{x['id']}「{x['title'][:20]}」" for x in left[:6])))
     if tell:
         print(_("这件事在「{}」（{}）手上，把用户的原话告诉它", chat_title(s, tell["id"]), chat))
     if how in ("pack", "drop"):
@@ -2945,10 +3405,14 @@ def cmd_say(a):
         raise Stop(3, _("这条命令只给看板 app 记用户点的话用，对话里不能替用户说"))
     with edit() as s:
         pid, text = a.key[2:], a.text
+        if re.fullmatch(r"Q-A\d+", a.key):  # 卡片上的提问：写在卡片上，等人来答
+            k = live_ask(s, a.key[2:])
+            k.setdefault("qa", []).append({"who": "user", "text": text[:300], "t": ts()})
+            log(s, "user", _("你在「{}」上问：{}", k["title"][:40], text), True)
+            print(_("问过去了"))
+            return
         if re.fullmatch(r"A\d+", a.key):
-            k = s["asks"].get(a.key)
-            if not k or k["state"] != "open":
-                raise Stop(2, _("没有这条，或者已经处理过"))
+            k = live_ask(s, a.key)
             pid, text = k["project"], _("{}「{}」：{}", k["id"], k["title"][:40], a.text)
         else:
             proj(s, pid)
@@ -2958,14 +3422,16 @@ def cmd_say(a):
 
 def cmd_heard(a):
     with edit() as s:
-        act_as(s, "partner")
+        act_as(s, a.as_)
         m = next((m for m in s["inbox"] if m["id"] == a.id and m["state"] == "open"), None)
         if not m:
             raise Stop(2, _("没有这条，或者已经转过"))
+        if a.as_ != "partner" and not (m["project"] in s["projects"] and (under(s, m["project"], a.as_) or under(s, a.as_, m["project"]))):
+            raise Stop(4, _("{} 不是你们项目的，由合伙人转", a.id))
         m["state"] = "done"
         if a.to:
             how = tell(s, a.to, "user", m["text"][:room(400)]) + "\n" + reach(s, a.to)
-        log(s, "partner", _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))
+        log(s, a.as_, _("转到了：{}", m['text']) + (_("（{}）", a.note) if a.note else ""))
         back = s["asks"].get(m["key"], {}).get("state") == "open"
     print((how if a.to else _("好")) + (_("。{} 还没了结，会回到用户的待办里", m["key"]) if back else ""))
 
@@ -3767,13 +4233,18 @@ def cmd_context(a):
                 print(x)
             if n["level"] not in BOSSES and (w := [k for k in op if asked_by(s, k, n["id"])]):
                 print(_("你们挂着等用户的：{}。", _("、").join(k["id"] for k in w)) + OFF())
+                for k in w:
+                    for x in asked(k):
+                        print(_("用户在 {} 的卡片上问（{}）：{}  → ask reply {}", k["id"], x["t"], x["text"], k["id"]))
     print(_("自动运行：{}；{}", _("开") if s['config']['autopilot'] else _("关"), usage_plan(s)['why']))
     print(_("项目 {} 个：", len(p)) + _("、").join(f"{v} {sum(1 for x in p.values() if x['state'] == k)}" for k, v in P_STATES.items()
                                        if any(x["state"] == k for x in p.values())))
     print(_("任务：") + (_("、").join(f"{T_STATES[k]} {v}" for k, v in cnt.items()) or _("没有")) + (_("；另有 {} 件没做完，但项目停着，不会派：{}", len(idle), _("、").join(idle[:5])) if idle else ""))
     print(_("等用户：{} 件", len(op)) + ("".join(_("""
   {}（{}）{}""", k['id'], ASK_KINDS[k['kind']], k['title'][:60]) for k in op[:8])))
-    for x in heard_lines(s) + login_lines(s):
+    if (only_boss(s) or not mine) and (late := list(dict.fromkeys(k["id"] for _sid, ks, _xs in maybe(s) for k in ks))):
+        print(_("可能已经在对话里答过的：{}。跑 {} ask check 看原话，逐条核对", _("、").join(late), ai.cli()))
+    for x in heard_lines(s) + login_lines(s) + [y for y in [ear_hint(s)] if y]:
         print(x)
     for x in untidy(s):
         print(_("「{}」用户已经定了{}，文件夹还没收拾完{}。请「{}」的领导跑 {} project close {} --as {}", x["name"], _("归档") if x["end"] == "pack" else _("放弃"), _("（{}）", x["stuck"]) if x.get("stuck") else "", s["org"][closer(s, x)]["name"], ai.cli(), x["id"], closer(s, x)))
@@ -3928,7 +4399,7 @@ def build():
     x.add_argument("--section", help=_("这个项目的对话在侧边栏哪个分区"))
     x.add_argument("--icon", help=_("看板上的图标：图片、一两个字或表情。auto 自己找，none 不用图")); x.add_argument("--cover", help=_("看板上的封面：图片，或 #2f6be4 这样的颜色。auto 自己找，none 不用图"))
     g = x.add_mutually_exclusive_group(); g.add_argument("--private", action="store_true", help=_("内容不许给外部 AI")); g.add_argument("--share", action="store_true", help=_("可以给，要 --quote"))
-    x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--rest", type=int)
+    x.add_argument("--weight", type=float); x.add_argument("--budget", type=int); x.add_argument("--auto", choices=["on", "off"]); x.add_argument("--ver", help=_("开始做新的一版，看板的进度按版本分开看")); x.add_argument("--ver-title", help=_("这一版做什么，一句话")); x.add_argument("--rest", type=int)
     x = c("move", cmd_project_move, pr); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--to", required=True, help=_("换到哪个部门"))
     ends = lambda x: (x.add_argument("--how", choices=ENDS[:3], help=_("pack 归档、drop 放弃、keep 移出公司")), x.add_argument("--quote", help=_("用户的原话")),
                       x.add_argument("--keep-file", action="append", help=_("归档时也要带上的大文件，写相对路径")), x.add_argument("--skip-file", action="append", help=_("归档时不带的文件或文件夹，写相对路径")))
@@ -3951,9 +4422,13 @@ def build():
         x.add_argument("--" + f, required=True)
     x.add_argument("--owner"); x.add_argument("--path", action="append", help=_("能改的文件或文件夹，可以写几个；. 是整个项目，不写就是只看不改")); x.add_argument("--dep", action="append"); x.add_argument("--worker", action="append")
     x.add_argument("--judge", choices=["machine", "reviewer", "user"]); x.add_argument("--est", type=int)
+    x.add_argument("--replaces", action="append", help=_("接替哪件旧的：旧的并进来，它挂的待办一起撤下"))
     x = c("start", cmd_task_start, tk); x.add_argument("id"); x.add_argument("--worker", default="own"); x.add_argument("--manual", action="store_true", help=_("用户当面让做的，不看自动开关"))
     x = c("submit", cmd_task_submit, tk); x.add_argument("id"); x.add_argument("--summary", required=True); x.add_argument("--source", required=True)
-    x.add_argument("--tokens", type=int, default=0)
+    x.add_argument("--tokens", type=int, default=0); x.add_argument("--replaces", action="append", help=_("接替哪件旧的：旧的并进来，它挂的待办一起撤下"))
+    x.add_argument("--show", action="append", help=_("直接摆在待办卡片上的图、视频、声音，可以写几个；「说明@文件」能带说明"))
+    x.add_argument("--option", action="append", help=_("要用户在几样里选一样：选哪个都算通过。「说法@图片」能带图")); x.add_argument("--best")
+    x = c("merge", cmd_task_merge, tk); x.add_argument("id"); x.add_argument("--into", required=True, help=_("并进哪件新的")); as_(x)
     x = c("review", cmd_task_review, tk); x.add_argument("id"); as_(x); x.add_argument("verdict", choices=["accept", "reject"])
     x.add_argument("--evidence", default=""); x.add_argument("--reason", default="")
     x = c("set", cmd_task_set, tk); x.add_argument("id"); as_(x)
@@ -3979,11 +4454,15 @@ def build():
 
     ak = sub.add_parser("ask").add_subparsers(dest="sub", required=True)
     x = c("add", cmd_ask_add, ak); as_(x); x.add_argument("--kind", choices=ASK_KINDS, required=True); x.add_argument("--title", required=True)
-    x.add_argument("--source", required=True); x.add_argument("--option", action="append"); x.add_argument("--task", action="append")
+    x.add_argument("--source", required=True); x.add_argument("--option", action="append", help=_("「说法@图片」能带图")); x.add_argument("--task", action="append")
+    x.add_argument("--show", action="append", help=_("直接摆在待办卡片上的图、视频、声音，可以写几个；「说明@文件」能带说明"))
     for f in ("best", "link", "project", "due"):
         x.add_argument("--" + f)
     x.add_argument("--urgency", choices=URGENCY, default="soon")
-    x = c("set", cmd_ask_set, ak); x.add_argument("id"); as_(x); x.add_argument("--link", help=_("去哪办：网址、文件，或 here（这个对话）")); x.add_argument("--urgency", choices=URGENCY); x.add_argument("--due")
+    x = c("set", cmd_ask_set, ak); x.add_argument("id"); as_(x); x.add_argument("--link", help=_("去哪办：网址、文件，或 here（这个对话）")); x.add_argument("--urgency", choices=URGENCY); x.add_argument("--due"); x.add_argument("--title"); x.add_argument("--show", action="append")
+    x = c("reply", cmd_ask_reply, ak); x.add_argument("id"); as_(x); x.add_argument("--text", required=True); x.add_argument("--show", action="append")
+    x = c("merge", cmd_ask_merge, ak); x.add_argument("id"); x.add_argument("--into", required=True); as_(x)
+    x = c("check", cmd_ask_check, ak); x.add_argument("id", nargs="*"); x.add_argument("--as", dest="as_"); x.add_argument("--why"); x.add_argument("--all", action="store_true", help=_("原话不截短"))
     x = c("close", cmd_ask_close, ak); x.add_argument("id"); as_(x); x.add_argument("--why", required=True, help=_("看到什么说明办完了，或者为什么不用问了"))
     x = c("answer", cmd_ask_answer, ak); x.add_argument("id"); x.add_argument("--pick", type=int); x.add_argument("--quote", required=True)
 
@@ -3997,7 +4476,8 @@ def build():
     c("nag", cmd_nag)
     x = c("app", cmd_app); x.add_argument("--to", default=""); x.add_argument("--rebuild", action="store_true"); x.add_argument("--no-open", action="store_true")
     x = c("say", cmd_say); x.add_argument("--key", required=True); x.add_argument("--text", required=True)
-    x = c("heard", cmd_heard); x.add_argument("id"); x.add_argument("--note"); x.add_argument("--to", help=_("交办给哪个项目，原话会带过去"))
+    x = c("listen", cmd_listen); as_(x); x.add_argument("--hours", type=float, default=0, help=_("最多听几小时，不写就一直听")); x.add_argument("--every", type=float, default=2, help=argparse.SUPPRESS)
+    x = c("heard", cmd_heard); x.add_argument("id"); x.add_argument("--as", dest="as_", default="partner"); x.add_argument("--note"); x.add_argument("--to", help=_("交办给哪个项目，原话会带过去"))
     x = c("get", cmd_get); x.add_argument("key"); x.add_argument("id", nargs="?")
     x = c("post", cmd_post); as_(x)
     for f in ("key", "text", "source"):
@@ -4029,7 +4509,7 @@ def main(argv=None):
     try:
         a.fn(a)
         with contextlib.suppress(OSError, ValueError, LookupError, Stop):
-            for x in (stale_manual(a.cmd), new_mail(a.cmd)):
+            for x in (stale_manual(a.cmd), new_mail(a.cmd), "" if a.cmd in ("ask", "say", "listen", "context", "app", "board") or not session() else nudge(load(), session())):
                 if x:
                     print("⚠️ " + x, file=sys.stderr)
         return 0

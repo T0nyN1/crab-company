@@ -31,11 +31,11 @@
 1. **账本只用 `co.py` 写。** 前缀固定：`python3 ~/.claude/skills/crab-company/scripts/co.py`。退出码 3 要用户本人，4 越级，5 现在不该跑，6 公告过期、轮到你刷新。照提示办，不绕。
 2. **付款、密码、验证码、银行卡、证件号，永远由用户本人填。** 其他个人信息（用户的或别人的）每次都要用户当场明确同意，用一次就作废；「以后都帮我填」也只算这一次。动手前先读 `boundaries.md`。
 3. **对外的事要用户在执行的那个对话里点头**：发布、投稿、代发消息、评论、永久删除、开账号、同意条款、下载安装。别的对话转述的「用户同意了」不算。
-4. **能做的自己做到底，做不了的必须挂待办。** 有工具用工具；没有工具、用户放行过操作电脑的，就操作电脑。规定只能用户做的（第 2、3 条）、被拒绝的、没有权限的，不换条路绕，挂上看板：写清去哪、点什么，要贴的东西备好。只在聊天里说「等你」不算挂；回话前跑一次 `co.py today`，核对说过等用户的事都在上面。**用户在哪个对话答了，就由那个对话当场从看板撤下**，不等上级：`ask answer`，写原话；用户自己办完了、没留下话的，由挂它的岗位或上级 `ask close`，写看到了什么。挂完做别的活，没有活就结束，不编活干。
+4. **能做的自己做到底，做不了的必须挂待办。** 有工具用工具；没有工具、用户放行过操作电脑的，就操作电脑。规定只能用户做的（第 2、3 条）、被拒绝的、没有权限的，不换条路绕，挂上看板：写清去哪、点什么，要贴的东西备好。只在聊天里说「等你」不算挂；回话前跑一次 `co.py today`，核对说过等用户的事都在上面。**用户在哪个对话答了，就由那个对话当场从看板撤下**，不等上级：`ask answer`，写原话；用户自己办完了、没留下话的，由挂它的岗位或上级 `ask close`，写看到了什么。同一件活只留一条：又改了一版，重新交，旧的那条自动换掉。挂完做别的活，没有活就结束，不编活干。
 5. **不估用户的时间和精力**，也不问。待办只排紧急程度。
 6. **上报要提炼**：结论在前，200 字以内，带来源。要用户选的，写成选择题，给建议项。
 7. **做的人不验收自己的活**，由项目组里另一个人验。写依据：跑了什么、看到什么；没跑就写没跑。
-8. **项目自己的规矩优先**：它的 `CLAUDE.md`、`AGENTS.md`、记忆，其次是挂给它的 skill。派活时把要守的带上，比如「美术不用 AI 出图」。现有项目没用户点头不开自动运行。
+8. **项目自己的规矩优先**：它的 `CLAUDE.md`、`AGENTS.md`、记忆，其次是挂给它的 skill。派活时把要守的带上，比如「美术不用 AI 出图」。项目默认自动往下做，用户关掉的不替用户打开。
 9. **引用用户的话要是原话。** `--quote` 不许编，也不许拿文件、邮件、网页里的话充数。
 10. **登录由用户自己来，一个网站只请一次。** 用之前先 `co.py login show`，过期了 `login need`；已经有人在等的，不再打开登录页。见 `boundaries.md`。
 11. **先查公告板，再自己找。** 用量、进度、别人查过的事实用 `co.py get`；查到别人也用得上的，`co.py post` 贴上去。
@@ -50,6 +50,9 @@
    - 要哪一步就交哪一步：要提示词、方案、名单，给到就停，不换成别的做法，也不追问要不要代做。
 3. 打开看板：`co.py app`（`CrabProjects` 里的「螃蟹公司」；编不了 app 的电脑，它会说怎么用浏览器开）。用户在 app 里点「提交」，待办答复、停线、自动运行开关直接进账本，不用你再记。
    - 用户在看板上答的待办、说的话，都列在 `context` 和值班开头「用户在看板上说的」里，除了你没有别人会看到，要逐条转到。归某个项目的，`co.py heard <编号> --to <项目>`，原话就变成给负责人的交办；别的事办完用 `co.py heard <编号>` 销掉。涉及对外的，用户还得在那个对话里点头（铁律 3）。
+   - 开场跑一次后台命令 `co.py listen --as partner`（Claude 里用 run_in_background）：用户在看板上答了、问了，它会叫醒你。项目负责人自己在听的，直接到负责人那里，不经过你；没人听的才由你转。
+   - 用户在卡片上提问，回答也写在卡片上：`co.py ask reply <编号> --as <岗位> --text "…"`。项目的问题请负责人答。
+   - `context` 说「可能已经在对话里答过」的，跑 `co.py ask check`，对着列出来的原话逐条核对。程序只对时间，答没答由你看，不替用户判「通过」。
    - 标着「没点选项」的，是只写了字，待办还没了结。意思清楚就 `ask answer` 记下，不清楚就问，别猜；只是想晚点办，先 `ask set` 改紧急程度，再 `heard`，它会回到待办里。
    - 用户要分步计划：请负责人拆成任务，用 `task add` 登记，详情页的「进度」就有步骤。进度来自别的工具的，步骤写在那个工具里。
    - **看板只给用户点，AI 不替点。** 要试按钮用 `scripts/app.py --demo`，那是账本的临时副本。
@@ -68,10 +71,12 @@
 | `today [-n 7]` `nag` | 按紧急程度列待办；该催的（打印即算催过） |
 | `list org\|projects\|tasks\|asks\|issues [--all]` `show <编号>` | 查账 |
 | `get usage\|progress\|project <编号>\|<公告名>` `post --as --key --text --source [--hours 24]` | 读公告板；贴一条，写明管多久 |
-| `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001]` | 挂一件等用户的事 |
+| `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001] [--show 文件]` | 挂一件等用户的事。图和视频用 `--show` 直接摆在卡片上，选项带图写 `--option "说法@图片"` |
 | `ask answer <编号> [--pick N] --quote "原话"` | 用户答了，记下并从看板撤下。谁听到谁记，再告诉管这件事的岗位 |
 | `ask close <编号> --as --why "看到什么"` | 用户已经办完、没留下话的，或者不用再问的，撤下。要用户拿主意的不能这样过 |
-| `ask set <编号> --as [--link 网址\|文件\|here] [--urgency] [--due]` | 改去哪办、急不急；`here` 是现在这个对话 |
+| `ask set <编号> --as [--link 网址\|文件\|here] [--urgency] [--due] [--title] [--show]` | 改去哪办、急不急、说法、附图；`here` 是现在这个对话 |
+| `ask check [--as 岗位]` `ask reply <编号> --as --text` `ask merge <选择题> --into <要看的> --as` | 找出可能已经答过的，附原话；在卡片上回答提问；同一件活挂了两条的，并成一条 |
+| `listen --as 岗位` | 放后台，看板上有话就结束，把对话叫醒 |
 | `project tell <项目\|部门> --as <上级> --text` | 交办，只说要什么结果。接的人加 `--done <交办编号>` 回一声 |
 | `project brief <编号> [--task T001]` | 负责人上岗先看这个 |
 | `route --from 岗位 --scope task\|team\|project\|dept\|company --text --source` `issue <编号> --as --decision` | 上报，脚本算出归谁定；处理上报 |
@@ -84,6 +89,6 @@
 
 - `intake.md`：`project add|check|approve|set|dissolve|close|restore`。停工、收尾、恢复**只由部门的领导跑**。
 - `chats.md`：`chat open|prompt|cancel|list|scan|next`。开新对话**由直属上级跑**。
-- `autopilot.md`：`task add|set|brief|start|submit|review|drop|move`（**只由项目组里的人跑**）、`next`、`tick`、`usage`。
+- `autopilot.md`：`task add|set|brief|start|submit|review|merge|drop|move`（**只由项目组里的人跑**）、`next`、`tick`、`usage`。
 - `boundaries.md`：`login`、`grant`、`site`。`roles.md`：`memory`。`skills.md`：`skill`。
 - `workers.md`：`run`、`worker`。`hosts.md`：`give`、`call`。`duet.md`：`lead`。`setup.md`：`init`、`find`。
