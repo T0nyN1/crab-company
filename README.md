@@ -179,6 +179,7 @@ The company consists of management and project groups. Management handles staffi
 - **Scheduled shifts are off by default.** A project keeps going while its lead's chat is open. Working on a schedule when no chat is running requires you to turn on the main auto-run switch. Each project can also be switched off on its own.
 - **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. Your conversation goes to the provider of the AI that runs the company. When a task is outsourced to another AI, its content is sent to that provider too.
 - **Chat records are read only to check to-dos.** To find to-dos you have already answered in a chat, the script reads the local records of the chats involved. It extracts only what you typed and keeps no copy.
+- **Secrets are hidden before they reach the ledger.** When it quotes you, records text or takes in outsourced results, the script first hides passwords, keys and ID numbers. It goes by format, can miss some, and leaves links and file paths entered on their own unchanged, so avoid pasting keys into a chat.
 
 Most of these are rules written for the AI and depend on the AI following them. A guard script adds protection: it blocks the AI from typing bank card and ID numbers into pages and apps, requires a one-time permission for phone numbers and email addresses, and prevents direct edits to the ledger.
 

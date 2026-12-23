@@ -879,6 +879,7 @@ class Chats(Base):
         self.as_session(a)                                                                    # 旧对话自己交
         self.run_("chat", "handed", "--file", co.HOME / "没有.md", code=2)
         self.run_("chat", "handed", "--file", self.note(text="手机 13800138000" + "字" * 200), code=2)
+        self.run_("chat", "handed", "--file", self.note(text="密码：hunter22 " + "字" * 200), code=2)
         self.assertIn("告诉 local_boss", self.run_("chat", "handed", "--file", self.note(text="仓库 git@github.com:a/b.git " + "字" * 200)))
         self.run_("chat", "settle", a, "--evidence", "我自己看过", code=4)                      # 写的人不能自己验
         self.as_session("local_boss"); out = self.run_("chat", "next")
@@ -1159,6 +1160,8 @@ class Hosts(Base):
         self.fake("agy", 'echo "$@" > gem; echo 查到了'); t = self.task(worker="gemini", path=None); self.run_("run", "gemini", t, "--manual")
         self.assertIn("--mode plan", (d / "gem").read_text("utf-8")); self.assertEqual(co.load()["tasks"][t]["summary"], "查到了")
         self.assertIn("直接派给子代理", self.run_("run", "codex", self.task(worker="codex", path="y"), "--manual", code=2))
+        k = "gh" + "p_" + "aB3dE5gH" * 5; self.fake("claude", f"echo 用{k}登录"); t = self.task(worker="claude", path=None); self.run_("run", "claude", t, "--manual"); self.assertEqual(co.load()["tasks"][t]["summary"], "用[密钥已遮住]登录")      # 外包回话里的密钥也遮
+        self.fake("claude", f"echo 用{k}登录; exit 1"); self.assertIn("[密钥已遮住]", self.run_("run", "claude", self.task(worker="claude", path=None), "--manual", code=2)); self.assertNotIn(k, co.STATE.read_text("utf-8") + co.EVENTS.read_text("utf-8"))
 
     def test_private_stays_with_its_ai(self):
         self.on("claude"); self.firm(); self.run_("project", "set", "p1", "--as", "game", "--private"); t = self.task(); self.run_("task", "brief", t)
@@ -1863,6 +1866,49 @@ class Heard(Base):
         self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "刚挂的", "--source", "f", "--option", "甲", "--option", "乙"); self.speak("马上就答", (co.now() + dt.timedelta(seconds=20)).isoformat(), sid="sess-1"); self.assertIn("A002", chk())      # 同一分钟里答的也算
         self.run_("ask", "answer", "A002", "--pick", 1, "--quote", "马上就答"); os.environ["CO_NOW"] = self.late(3); chk("A001", "--as", "p1", "--why", "说的是别的事"); self.assertIn("没在这些对话里说过", chk()); self.speak("用乙", self.late(1)); self.assertIn("用乙", chk())
 
+    def test_secrets_are_hidden(self):
+        """从对话里摘的、写进账本的，都先遮掉密钥。假密钥拼出来，免得代码仓库把它当真的。"""
+        a, b, c = "gh" + "p_" + "aB3dE5gH" * 5, "GOC" + "SPX-" + "x9Yz" * 7, "Zq8Lm2Xw7Rt5Vb1Nc6Kd3Pf9"; gone = "[密钥已遮住]"
+        self.speak(f"用{a}登录，还有{b}和 {c}，密码就是hunter22，用甲", self.late()); out = self.run_("ask", "check"); self.assertIn("用甲", out); self.assertEqual(out.count(gone), 4)      # 紧挨着汉字也认得
+        for x in (a, b, c, "hunter22"):
+            self.assertNotIn(x, out)
+        self.run_("ask", "answer", "A001", "--pick", 1, "--quote", f"用甲，令牌：{c}"); self.run_("project", "tell", "p2", "--as", "game", "--text", f"用{a}登录"); os.environ.pop("CO_HOST", None)
+        for x in ("memory add", "post"):                                                                                 # 记忆、公告里有密钥就不收，不替人遮
+            self.run_(*x.split(), "--as", "game", *(["--key", "k"] if x == "post" else []), "--text", "密码：hunter22", "--source", "s", code=3)
+        d = co.HOME / "npm-package-publisher-tool-2025"; d.mkdir(); self.run_("project", "set", "p2", "--as", "game", "--dir", d); self.assertEqual(co.load()["projects"]["p2"]["dir"], str(d))      # 路径和网址照原样存
+        u = "https://example.com/112233445566778899?pwd=ab12"; self.run_("ask", "add", "--as", "p2", "--project", "p2", "--kind", "self", "--title", "看一下", "--source", "f", "--link", u); self.assertIn(u, [k.get("link") for k in co.load()["asks"].values()])
+        with mock.patch.object(co, "readers", lambda: [("甲", lambda: {"x:1": {"next": f"用{a}登录"}}), ("乙", lambda: 1 / 0 if not a else open("/没有/" + b))]):      # 各项目同步来的进度、读坏了的报错
+            self.assertIn(gone, co.do_sync()["x:1"]["next"])
+        for f in (co.STATE, co.EVENTS, co.SYNC, co.BOARD, co.STATE.with_suffix(".json.bak")):
+            x = f.read_text("utf-8"); self.assertFalse(any(k in x for k in (a, b, c, "hunter22")), f)
+        self.assertIn(gone, co.load()["asks"]["A001"]["quote"])
+
+    def test_what_counts_as_a_secret(self):
+        gone, k = "[密钥已遮住]", "Zq8Lm2Xw7Rt5Vb1Nc6Kd3Pf9"; no = next(x for x in ("11010119900307851" + c for c in "0123456789X") if words.id_no(x))
+        for x, y in (("密码 hunter22", "密码 "), ("密码就是hunter22", "密码就是"), ("验证码 482913", "验证码 "), ("password=letmein", "password="), ("密码改成 hunter22", "密码改成 "), ("验证码是：482913", "验证码是："), ("password is: hunter22", "password is: "), ("密码：Passw0rd(2024)", "密码："), ("用 " + "wJ4lrXUtnF3MI/K7MDENG/bPx8fiCYzz9kQ1vT2" + "x", "用 "), ("Authorization: Bearer " + k, "Authorization: Bearer "), ("Cookie: a=1; SESSDATA=abc%2C1", "Cookie: "), ("secret_access_key=wJalr/K7MDENG+bPx", "secret_access_key="), ("证件号" + no, "证件号")):
+            self.assertEqual(words.mask(x), y + gone); self.assertEqual(words.mask(y + gone, True), y + gone)              # 遮两遍也一样
+        self.assertEqual(words.mask("密码【hunter22】"), f"密码【{gone}】")
+        self.assertEqual(words.mask("postgres://me:s3cr3t@db/x"), f"postgres://me:{gone}@db/x")
+        for x in ("提交 " + "9b28a053f1e2d3c4b5a6" * 2, "https://docs.google.com/document/d/1AbC9dEf2GhI3jKl4MnO5pQr6StU7vWx8YzA/edit", "token：300000", "token: T006", "token=$MY_TOKEN", "密钥：~/.config/x.json", "密钥：macOS Keychain", "API key: Keychain", "SSH 密钥 id_ed25519", "验证码 120s 过期", "token：3.2M/天", "密码（至少 8 位）", "token：300k-500k", "密码 8~16 位", "api_key=os.getenv('X')", "secret: HMAC-SHA256", "http://127.0.0.1:5200，账号a@b.com", "密码由用户自己填", "密码 12-24 前改掉", "the password is yours", "api key: none", "封面-英文-16x9-B.png",
+                  "local_12ab34cd-56ef-4a78-9b01-23cd45ef6789", "https://example.com/112233445566778899", "/x/sk-design-notes-2025-final-draft", "-----BEGIN PRIVATE KEY----- 开头的别贴"):
+            self.assertEqual(words.mask(x), x)                                                                             # 编号、网址、文件名、放在哪，都不动
+        pem = "-----BEGIN PRIVATE KEY-----\n" + (k * 3)[:64] + "\n" + (k * 3)[:64] + "\nab12==\n"; end = "-----END PRIVATE KEY-----"
+        self.assertEqual(words.mask(pem + end + " then read the notes"), gone + " then read the notes"); self.assertEqual(words.mask(pem + "then read the notes"), gone + "\nthen read the notes")
+        self.assertEqual(co.scan("公告 https://example.com/112233445566778899"), []); self.assertEqual(co.scan("证件号" + no), ["身份证号"]); self.assertEqual(co.scan("接口用的密码：hunter22"), ["密钥（在「接口用的密码：」后面）"])      # 说得出在哪，不说是什么
+        for x in ("eyJ-" * 25000, "密码 " * 33000, "-----BEGIN PRIVATE KEY-----" * 3700):
+            n = time.process_time(); words.mask(x, True); self.assertLess(time.process_time() - n, 5)
+
+    def test_every_text_option_is_sorted(self):
+        """每个收文字的参数，要么写话（先遮密钥），要么是编号、路径、网址（不碰）。新加的要归一边。"""
+        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to value ver was word worker".split())
+        def walk(p):
+            for x in p._actions:
+                if isinstance(x.choices, dict) and x.nargs == "A...":
+                    [walk(q) for q in x.choices.values()]
+                elif x.type is None and x.nargs != 0 and not x.choices:
+                    got.add(x.dest)
+        walk(co.build()); self.assertEqual(got - co.PROSE - keep, set()); self.assertEqual((co.PROSE | keep) - got, set()); self.assertFalse(co.PROSE & keep)
+
     def test_reminds_once_per_message(self):
         env = {**os.environ, "CO_HOST": "claude", "CLAUDE_CODE_SESSION_ID": "sess-1", "PYTHONIOENCODING": "utf-8"}
         def hook(**kw):
@@ -2499,11 +2545,17 @@ class App(Base):
         r = self.do({"N-project": "做一个番茄钟\n要 A｜B <b>两种</b>", "N-dept": "管写作的"}); self.assertTrue(all(x["ok"] and x["ear"] == "" for x in r.values()), r); self.assertTrue(self.do({"N-project": "再来一个"})["N-project"]["ok"])
         self.assertFalse(any(x["ok"] for x in self.do({"N-project": "  ", "N-game": "x", "N-": "x"}).values()))
         op = lambda: [m for m in co.load()["inbox"] if m["state"] == "open"]; self.assertEqual([m["text"] for m in op()], ["新项目：做一个番茄钟\n要 A｜B <b>两种</b>", "部门：管写作的", "新项目：再来一个"])
-        h = self.req("")[1]; self.assertIn('id="add"', h); self.assertEqual(h.count('class="li new"'), 3); self.assertIn("要 A｜B &lt;b&gt;两种", h); self.assertEqual(h.count("提的，合伙人下次醒来就办<"), 3)
+        h = self.req("")[1]; self.assertIn('id="add"', h); self.assertEqual(h.count('class="li new"'), 3); self.assertIn("要 A｜B &lt;b&gt;两种", h); self.assertEqual(h.count("提的，等合伙人处理<"), 3)
         hear = lambda i: self.run_("listen", "--as", i, "--hours", "0.00001", "--every", "0.01"); self.assertIn("没有新的", hear("p1")); out = hear("partner"); self.assertIn("没有新的", hear("partner"))
         self.assertIn("新项目：做一个番茄钟\n要 A｜B", out); self.assertEqual((out.count("flow new"), out.count("hire --as partner --level dept")), (2, 1)); self.assertEqual(self.req("")[1].count("合伙人收到了，正在安排<"), 3)
         i = op()[0]["id"]; self.assertIn(f"heard {i} --note", self.run_("context")); self.run_("heard", i, code=2); self.run_("heard", i, "--as", "p1", "--note", "x", code=4); self.run_("heard", i, "--note", "建了番茄钟，归软件部")
         self.assertEqual(len(op()), 2); self.assertIn("建了番茄钟，归软件部", self.req("")[1])
+        self.assertTrue(all(self.do({"N-any": "A1：照这个做"})["N-any"]["ok"] for _ in "12")); self.assertEqual([m["text"] for m in op()][2:], ["A1：照这个做"])      # 写什么都不当成答复；连点两下只算一次
+        self.do({"N-tool": "长" * 900}); i = op()[-1]["id"]; self.run_("heard", i, "--to", "p1", "--note", "交给 p1"); x = co.told(co.load()["projects"]["p1"])[-1]["text"]; self.assertTrue(len(x) <= 400 and f"show {i}" in x); self.assertIn("长" * 900, self.run_("show", i))      # 太长的写明全文在哪
+        with co.edit() as s:
+            for n in range(210):
+                co.put_in(s, f"S-{n}", "p1", "x", False); s["inbox"][-1]["state"] = "done"
+        self.assertEqual(len(op()), 3)                                                                                   # 没办的不会被挤掉
         self.as_session("local_x"); self.run_("say", "--key", "N-project", "--text", "x", code=3)                             # 对话不能替用户提
 
     def test_written_answer_waits_for_the_partner(self):

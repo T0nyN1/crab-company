@@ -674,7 +674,7 @@ def boxes(ps):
 
 def adding(s):
     """点「新增」提过、还没办好的，写明走到哪了。"""
-    how = lambda m: _("合伙人收到了，正在安排") if m.get("got") else _("合伙人下次醒来就办")
+    how = lambda m: _("合伙人收到了，正在安排") if m.get("got") else _("等合伙人处理")
     return "".join(f'<div class="li new"><i class="dot amber"></i><div class="m"><b>{E(co.short(m["text"], 120))}</b><div class="small">{E(_("{} 提的，{}", m["t"][5:16], how(m)))}</div></div></div>'
                    for m in s["inbox"] if m["state"] == "open" and m["key"].startswith("N-"))
 
@@ -1013,15 +1013,15 @@ let bye=0;function show(){const n=Object.keys(full()).length;clearTimeout(bye);$
 document.addEventListener('click',async e=>{const b=e.target.closest('.askb');if(!b||b.disabled)return;const k=b.dataset.ask,t=txt(k);if(!t)return;b.disabled=true;
  try{const r=(await post('/do',{['Q-'+k]:t}))['Q-'+k];if(!r.ok)throw Error(r.msg);delete why[k];mem.set('why',why);again(['«问过去了»',r.ear==='lead'?'«负责人的对话收到了，回答会写在这张卡片上»':r.ear?'«合伙人收到了，会转给负责人，回答写在这张卡片上»':'«现在没有对话在听，下次醒来会回答，写在这张卡片上»'])}catch(x){b.disabled=false;note('«没问成»',x.message||'«连不上本机服务，重新打开 app 再试»')}});
 // 新增：选一类，写需求，交给合伙人。没提交就关掉的，下次打开还在
-const nb=$('#addb'),nx=$('#addx'),ny=$('#addy');let nk='project';
-const draft=()=>{ny.disabled=!nx.value.trim();mem.set('add',{k:nk,t:nx.value})};
+const nb=$('#addb'),nx=$('#addx'),ny=$('#addy');let nk='project',going=false;
+const draft=()=>{nx.readOnly=going;ny.disabled=going||!nx.value.trim();mem.set('add',{k:nk,t:nx.value})};
 const kind=k=>{nk=k;$$('[data-add]',nb).forEach(b=>{const v=b.dataset.add===k;press(b,v);if(v){$('#addt').textContent=b.dataset.h;nx.placeholder=b.dataset.p}});draft()};
 $('#add').onclick=()=>{const d=mem.get('add')||{};nx.value=d.t||'';$('#adde').hidden=true;ny.textContent=APP?'«提交»':'«复制»';kind(d.k||'project');nb.showModal();nx.focus()};
 nx.oninput=draft;nx.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing)$('form',nb).requestSubmit()};
 nb.onpointerdown=e=>{if(e.target===nb)nb.close()};nb.onclick=e=>{const b=e.target.closest('[data-add]');if(b){kind(b.dataset.add);nx.focus()}else if(e.target.closest('#addn'))nb.close()};
-$('form',nb).onsubmit=async e=>{e.preventDefault();const t=nx.value.trim(),k='N-'+nk;if(!t||ny.disabled)return;ny.disabled=true;
- if(!APP){nb.close();const ok=await clip(`«新增»${nk==='any'?'':' '+$(`[data-add=${nk}]`,nb).textContent}«：»${t}`);if(ok)mem.set('add',null);return note(ok?'«已复制»':'«没复制成»','«贴给合伙人才生效»')}
- try{const r=(await post('/do',{[k]:t}))[k];if(!r.ok)throw Error(r.msg);mem.set('add',null);nb.close();again(['«已经提交»',r.ear?'«合伙人收到了，正在安排»':'«合伙人下次醒来就办»'])}catch(x){ny.disabled=false;$('#adde').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#adde').hidden=false}};
+$('form',nb).onsubmit=async e=>{e.preventDefault();const t=nx.value.trim(),k='N-'+nk;if(!t||going)return;going=ny.disabled=nx.readOnly=true;
+ if(!APP){nb.close();going=nx.readOnly=false;const ok=await clip(`«新增»${nk==='any'?'':' '+$(`[data-add=${nk}]`,nb).textContent}«：»${t}`);if(ok)mem.set('add',null);return note(ok?'«已复制»':'«没复制成»',ok?'«贴给合伙人才生效»':'«写的内容还在，再点「新增」重试»')}
+ try{const r=(await post('/do',{[k]:t}))[k];if(!r.ok)throw Error(r.msg);mem.set('add',null);nb.close();again(['«已经提交»',r.ear?'«合伙人收到了，正在安排»':'«合伙人下次醒来就办»'])}catch(x){going=false;draft();$('#adde').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#adde').hidden=false}};
 // 图点开放大，左右键换一张
 const big=document.body.appendChild(Object.assign(document.createElement('dialog'),{className:'big'}));let zs=[],zi=0;
 const zoom=i=>{zi=(i+zs.length)%zs.length;const z=zs[zi];big.innerHTML=`<img src="${esc(z.dataset.zoom)}" alt=""><p>${esc(z.dataset.name)}</p><nav>${zs.length>1?`<button type="button" data-z="-1">«上一张»</button><button type="button" data-z="1">«下一张»</button>`:''}<button type="button" data-z="0">«关掉»</button></nav>`};

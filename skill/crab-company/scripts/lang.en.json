@@ -432,7 +432,6 @@
  "身份证号": "ID card number",
  "手机号": "phone number",
  "社会安全号": "social security number",
- "密钥": "secret key",
  "总览": "Overview",
  "待办": "To-dos",
  "项目": "Projects",
@@ -1423,7 +1422,7 @@
  "{} 一起了结": "{} settled with it",
  "  ← {}「{}」已经收到，归它办，不用再转": "  ← {}: \"{}\" already has this and is on it, no need to pass it on",
  "\n  → {}。能推出来的不问；要用户定的用 ask add 挂成待办，用户不一定在对话里。办好了用 {} heard {} --note \"建了什么，归哪个部门\" 销掉": "\n  → {0}. Do not ask what you can work out. Put anything the user must decide on the board with ask add; they may not be in this chat. When it is set up, clear it with {1} heard {2} --note \"what was set up, and under which department\"",
- "{} 提的，{}": "Added {0}. {1}",
+ "{} 提的，{}": "Requested {0}. {1}",
  "新项目": "Project",
  "工具项目组": "Tool team",
  "不确定": "Not sure",
@@ -1451,5 +1450,11 @@
  "贴给合伙人才生效": "Paste it to the partner to take effect",
  "这是用户点「新增」提的，写上 --note \"建了什么，归哪个部门\"，用户在「记录」里看得到": "The user asked for this with “Add”. Give --note \"what was set up, and under which department\"; the user sees it in Records",
  "部门由你招：hire --as partner --level dept": "You hire departments yourself: hire --as partner --level dept",
- "长期替别的项目办同一类事，例如统一上传视频。": "Does one recurring job for other projects, such as uploading every video."
+ "长期替别的项目办同一类事，例如统一上传视频。": "Does one recurring job for other projects, such as uploading every video.",
+ "[密钥已遮住]": "[secret hidden]",
+ "等合伙人处理": "Waiting for the partner",
+ "…（没写完，全文：{} show {}）": "… (cut short; full text: {0} show {1})",
+ "写的内容还在，再点「新增」重试": "Your text is kept. Click Add to try again",
+ "密钥（在「{}」后面）": "a secret (right after “{}”)",
+ "开头": "the start"
 }

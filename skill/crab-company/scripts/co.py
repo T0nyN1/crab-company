@@ -3295,7 +3295,7 @@ def cmd_listen(a):
     with ear(a.as_) as ok:
         if not ok:
             return print(_("已经有一个在听了，不用再开"))
-        while not end or time.time() < end:
+        while True:  # 时间再短也先看一眼
             if os.getppid() != dad:  # 开它的对话关了
                 return
             now_ = STATE.stat().st_mtime_ns if STATE.exists() else 0
@@ -3317,6 +3317,8 @@ def cmd_listen(a):
                         print("\n".join([y for _x, y in got] + more))
                         print(_("办完以后，再用后台命令跑一次 {} listen --as {}，接着听", ai.cli(), a.as_))
                         return
+            if end and time.time() >= end:
+                break
             time.sleep(a.every)
     print(_("到时间了，没有新的。还要听就再开一个"))
 
@@ -3507,7 +3509,8 @@ def put_in(s, key, pid, text, note=True):
     for m in s["inbox"]:
         if m["key"] == key and m["state"] == "open" and not key.startswith("N-"):  # 新增的一件是一件，不互相顶掉
             m["state"] = "dropped"  # 改主意了，以后一次为准
-    s["inbox"] = (s["inbox"] + [{"id": new_id(s, "M"), "key": key, "project": pid, "text": text, "t": ts(), "state": "open"}])[-200:]
+    xs = s["inbox"] + [{"id": new_id(s, "M"), "key": key, "project": pid, "text": text, "t": ts(), "state": "open"}]
+    s["inbox"] = [m for m in xs[:-200] if m["state"] == "open"] + xs[-200:]  # 只丢办完的旧话
     if note:
         log(s, "user", _("你说：{}", text), True)
 
@@ -3535,8 +3538,9 @@ def cmd_say(a):
             if pid not in ADDS or not text:
                 raise Stop(2, _("写一下要新增什么"))
             text = text if pid == "any" else _("{}：{}", ADDS[pid], text)
-            put_in(s, a.key, _("新增"), text, False)
-            log(s, "user", _("你要新增：{}", short(text)), True)
+            if not any(m["key"] == a.key and m["text"] == text and m["state"] == "open" for m in s["inbox"]):  # 点了两下的只算一次
+                put_in(s, a.key, _("新增"), text, False)
+                log(s, "user", _("你要新增：{}", short(text)), True)
             print(_("记下了"))
             return
         if re.fullmatch(r"A\d+", a.key):
@@ -3562,7 +3566,8 @@ def cmd_heard(a):
         m["state"] = "done"
         told_(s, m["key"])
         if a.to:
-            how = tell(s, a.to, "user", m["text"][:room(400)]) + "\n" + reach(s, a.to)
+            more = _("…（没写完，全文：{} show {}）", ai.cli(), m["id"]) if len(m["text"]) > room(400) else ""
+            how = tell(s, a.to, "user", m["text"][:room(400) - len(more)] + more) + "\n" + reach(s, a.to)
         if new:
             log(s, a.as_, _("你要新增的「{}」：{}", short(m["text"], 40), a.note), True)
         else:
@@ -3692,13 +3697,13 @@ def cmd_tick(a):
     cmd_next(argparse.Namespace(n=None))
 
 
-SENSITIVE = [(re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)"), "身份证号"), (re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "手机号"),
-             (re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"), "社会安全号"), (re.compile(r"[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}"), "邮箱"),
-             (re.compile(r"\b(sk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{16,}"), "密钥")]
+SENSITIVE = [(re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)"), "手机号"),
+             (re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"), "社会安全号"), (re.compile(r"[\w.+-]+@[\w-]+\.[a-zA-Z]{2,}"), "邮箱")]
 
 
 def scan(text):
-    return sorted({_(name) for rx, name in SENSITIVE if rx.search(text)})
+    at = words.spot(text)
+    return sorted({_(name) for rx, name in SENSITIVE if rx.search(text)} | ({_("身份证号")} if any(words.id_no(x) for x in words.ID_NO.findall(text)) else set()) | ({_("密钥（在「{}」后面）", at)} if at else set()))
 
 
 MEM_MAX = 30
@@ -3799,11 +3804,11 @@ def outside(cmd, say, prints, folder, last, logf, seconds, who):
         with open(logf, "w", encoding="utf-8") as lf, open(last if prints else os.devnull, "w", encoding="utf-8") as of:
             r = subprocess.run(cmd, input=say, text=True, encoding="utf-8", cwd=str(folder), stdout=of if prints else lf, stderr=lf if prints else subprocess.STDOUT, env=env, timeout=seconds)
         if r.returncode:
-            said = [x.strip() for f in (logf, last) if f.exists() for x in f.read_text("utf-8", "replace").splitlines() if x.strip()]
+            said = [words.mask(x.strip()) for f in (logf, last) if f.exists() for x in f.read_text("utf-8", "replace").splitlines()[-50:] if x.strip()]
             crashed, err = True, _("{} 退出码 {}", who, r.returncode) + (_("：{}", said[-1][:200]) if said else "")
     except subprocess.TimeoutExpired:
         err = _("{} 跑了 {} 秒没完", who, seconds)
-    return err, crashed, "" if err else last.read_text("utf-8").strip() if last.exists() else ""
+    return err, crashed, "" if err else words.mask(last.read_text("utf-8").strip()) if last.exists() else ""
 
 
 def worker_down(s, t, w, err):
@@ -4223,6 +4228,7 @@ def do_sync():
             except Exception as e:  # 一个来源坏了，别的照读
                 bad.append(_("{}（{}: {}）", n, type(e).__name__, e)[:200])
     d["_touch"], d["_t"], d["_bad"] = {**kept, **touch}, ts(), bad
+    d = words.mask(d)
     put(SYNC, json.dumps(d, ensure_ascii=False, indent=1))
     draw()
     return d
@@ -4443,6 +4449,9 @@ def newest(box, i):
 
 def cmd_show(a):
     s = load()
+    if m := next((m for m in s["inbox"] if m["id"] == a.id), None):  # 用户在看板上说的一句
+        not_here(s, m["project"])
+        return print(json.dumps(m, ensure_ascii=False, indent=1))
     for box in ("tasks", "asks", "issues", "grants", "projects", "org"):
         if a.id in s[box]:
             not_here(s, s[box][a.id].get("project") or a.id)
@@ -4644,6 +4653,11 @@ def build():
     return P
 
 
+# 写话用的参数。路径、编号、网址不在里面：改了就找不到东西了
+PROSE = {"best", "brief", "decision", "done_when", "evidence", "form", "goal", "name", "need", "note", "novelty", "option", "quote", "reason", "resources", "source", "stop", "summary", "text", "title", "ver_title", "what", "where", "why"}
+REFUSE = {cmd_mem_add: {"text", "source"}, cmd_post: {"text"}, cmd_lead: {"title", "source"}}  # 这几样里有密钥就不收，不替人遮
+
+
 def main(argv=None):
     with contextlib.suppress(OSError, ValueError, Stop):
         load()  # 先知道说哪种话，参数说明才跟着换
@@ -4651,6 +4665,8 @@ def main(argv=None):
     if a.cmd == "usage" and (a.used is None) != (a.resets is None):
         print(_("--used 和 --resets 要一起给"), file=sys.stderr)
         return 2
+    for k in PROSE & set(vars(a)) - REFUSE.get(a.fn, set()):  # 写进账本的话都从参数进来，在这一处遮掉密钥
+        setattr(a, k, words.mask(getattr(a, k)))
     try:
         a.fn(a)
         with contextlib.suppress(OSError, ValueError, LookupError, Stop):

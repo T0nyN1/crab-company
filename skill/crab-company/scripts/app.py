@@ -57,6 +57,8 @@ def co_run(*args):
 def do(s, k, text):
     """页面上的一条答复 → 一条账本命令。认不出来的不猜。"""
     whole = text.strip()
+    if re.fullmatch(r"N-[a-z]+", k) and whole:  # 点「新增」写的需求，原样记。放最前面：里面写什么都不当成别的命令
+        return co_run("say", "--key", k, f"--text={whole}")
     text, more = text.partition("｜")[::2]  # 竖线后面是用户补的一句话
     more = re.sub(r"\s+", " ", more).strip()[:200]
     quote = "--quote=" + _("看板上点的：{}", text) + (f"｜{more}" if more else "")
@@ -88,8 +90,6 @@ def do(s, k, text):
         return co_run("ask", "answer", k, *(["--pick", m[2]] if m[2] else []), quote)
     if re.fullmatch(r"Q-A\d+", k) and whole:  # 卡片上的提问，原样记
         return {**co_run("say", "--key", k, f"--text={whole}"), "asked": True}
-    if re.fullmatch(r"N-[a-z]+", k) and whole:  # 点「新增」写的需求，原样记
-        return co_run("say", "--key", k, f"--text={whole}")
     if k[:2] in ("S-", "L-") and pid in s["projects"]:
         return {**co_run("say", "--key", k, f"--text={text}" + ("｜" + more.replace("：", "，").replace(": ", ", ") if more else "")), "relay": True}
     return {"ok": False, "msg": _("没看懂这条")}

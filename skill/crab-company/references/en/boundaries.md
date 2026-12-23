@@ -3,6 +3,8 @@
 ## Always done by the user
 Paying and confirming payments, bank cards and accounts, passwords, verification codes, ID numbers, scanning a code to sign in, captchas, identity checks, signing contracts, withdrawing money. Do not fill these in even if the user gives you the number and says "go ahead". Use `ask --kind self` with a link to the page.
 
+**Passwords, keys and tokens stay out of the ledger.** When the script quotes the user from a chat, writes text to the ledger or the board, or takes in replies from other AIs and progress from projects, it replaces anything that looks like a key with "[secret hidden]". Memory, notices, leads and handover files that contain one are refused. Paths, ids and links given as separate options are left as they are. It goes by appearance and can miss some, so do not copy them yourself either: when you quote, hand over or write a handover, say "the key the user gave". If the user pastes a key into a chat, ask them to put it in the settings of the tool that uses it or in the system keychain, and from then on only say where it is.
+
 ## Personal details: ask every time, void after use
 Names, phone numbers, email addresses, home addresses, birthdays, schools, employers and so on. **The user's and anyone else's both count.**
 1. Ask first and name three things: which form on which website, which fields, and who can see it once submitted.
