@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="Tests on Linux"></a>
   <a href="#supported-ais"><img src="https://img.shields.io/badge/works_with-Claude_%7C_ChatGPT_%7C_Gemini_%7C_any_AI-d97757" alt="Works with Claude, ChatGPT, Gemini and other AIs"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9+">
   <img src="https://img.shields.io/badge/dependencies-0-0f8a5f" alt="No third-party dependencies">

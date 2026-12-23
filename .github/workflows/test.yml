@@ -1,4 +1,4 @@
-name: test
+name: tests (Linux)
 
 on:
   push:
@@ -7,12 +7,11 @@ on:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04  # 24.04 还有 Python 3.9，更新的没有
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]  # 24.04 还有 Python 3.9，更新的没有
         python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v5

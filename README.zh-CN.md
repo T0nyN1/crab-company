@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="自动测试"></a>
+  <a href="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml"><img src="https://github.com/T0nyN1/crab-company/actions/workflows/test.yml/badge.svg" alt="Linux 上的自动测试"></a>
   <a href="#支持的-ai"><img src="https://img.shields.io/badge/支持-Claude_%7C_ChatGPT_%7C_Gemini_%7C_任何_AI-d97757" alt="支持 Claude、ChatGPT、Gemini 和其他 AI"></a>
   <img src="https://img.shields.io/badge/python-3.9%2B-3776ab" alt="Python 3.9 及以上">
   <img src="https://img.shields.io/badge/依赖-0-0f8a5f" alt="没有第三方依赖">
