@@ -2411,7 +2411,7 @@ def cmd_project_brief(a):
 派不了子代理的，活自己依次做，做完停在待验收，最后多回一行，请派你来的人代叫一个审查员：「以 <审查员编号> 的身份，照 `{0} task brief <编号>` 检查，用 `{0} task review` 记下结果」。
 {6}""",
             "co.py", a.id, " --manual" if manual else "", _("组里还没有别人：先{}", hire_checker(a.id)) if not crew else _("能验的人：{}", _("、").join([a.id] + [x["id"] for x in s["org"].values() if x["id"] != a.id and x["status"] != "left" and under(s, x["id"], a.id)])), co,
-            _("用户关掉了这个项目的自动往下做：只做写着「这一轮做」的，和交办里用户明说要做的；其余的先不开工，也不用催。") if manual else "", go_on(s, p, n) if not manual else ""))
+            _("这个项目的自动往下做是关着的：只做写着「这一轮做」的，和交办里用户明说要做的；其余的先不开工，也不用催。") if manual else "", go_on(s, p, n) if not manual else ""))
 
 
 def go_on(s, p, n):
@@ -2544,7 +2544,7 @@ def why_not(s, t, worker=None, manual=False):
     if p["state"] not in LIVE:
         return _("项目「{}」", P_STATES[p['state']])
     if not p["auto"] and not manual:
-        return _("用户关掉了这个项目的自动往下做")
+        return _("这个项目的自动往下做是关着的")
     w = [d for d in t["deps"] if s["tasks"][d]["state"] != "done"]
     if w:
         return _("等前置任务 ") + _("、").join(w)
@@ -2577,7 +2577,7 @@ def start(s, t, worker, manual):
         raise Stop(6, _("先刷新用量再开工：") + plan["why"])
     r = why_not(s, t, worker, manual)
     if r:
-        raise Stop(5 if r == _("用户关掉了这个项目的自动往下做") else 2, _("{} 现在不能做：{}", t['id'], r))
+        raise Stop(5 if r == _("这个项目的自动往下做是关着的") else 2, _("{} 现在不能做：{}", t['id'], r))
     if home != me:
         raise Stop(4, _("{} 归 {} 那边的组做，不在这边开工。{}", t["id"], ai.name(home), reach(s, t["project"], f" --task {t['id']}")))
     t.update(state="doing", worker=worker, started=ts(), attempts=t["attempts"] + 1)

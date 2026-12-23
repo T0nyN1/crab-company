@@ -1392,7 +1392,7 @@ class HandsOff(Base):
 
     def test_without_autorun_only_what_the_user_asked_for(self):
         self.firm(auto=False); a, b = self.task(path="a"), self.task(path="b"); row = lambda o, t: next(x for x in o.splitlines() if x.startswith(f"- {t} "))
-        o = self.run_("project", "brief", "p1"); self.assertTrue(all("等用户说开工" in row(o, t) for t in (a, b))); self.assertNotIn("**这一轮做**", o); self.assertIn("用户关掉了这个项目的自动往下做", o)
+        o = self.run_("project", "brief", "p1"); self.assertTrue(all("等用户说开工" in row(o, t) for t in (a, b))); self.assertNotIn("**这一轮做**", o); self.assertIn("这个项目的自动往下做是关着的", o)
         o = self.run_("project", "brief", "p1", "--task", a); self.assertIn("**这一轮做**", row(o, a)); self.assertIn("等用户说开工", row(o, b)); self.assertIn("task start <编号> --manual", o)
         self.run_("project", "set", "p1", "--as", "game", "--auto", "on", "--quote", "开"); o = self.run_("project", "brief", "p1"); self.assertIn("**这一轮做**", row(o, b)); self.assertNotIn("没开自动运行", o)
 

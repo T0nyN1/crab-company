@@ -31,7 +31,7 @@ The lead follows `project brief`, and none of it leaves the group:
 
 ## Work the user asks for in person
 If they tell the partner, the partner hands it over with `project tell` and calls the lead. If they tell the project's own chat, the lead registers it directly.
-- In a project whose auto-run the user turned off, **only what the user said to start gets done**. Tasks registered earlier that the user has not mentioned show "waits for the user's go-ahead" in `project brief`; do not do them along the way. When the user says "start T006", hand over those words, or use `project brief <project> --task T006`.
+- In a project whose auto-run is off, **only what the user said to start gets done**. Tasks registered earlier that the user has not mentioned show "waits for the user's go-ahead" in `project brief`; do not do them along the way. When the user says "start T006", hand over those words, or use `project brief <project> --task T006`.
 - To do what the user named in such a project: after `task add`, use `task start <id> --manual`, and `run codex <id> --manual` for outside AI. Without `--manual` it exits with 5. Review works as usual.
 
 ## Out of work
