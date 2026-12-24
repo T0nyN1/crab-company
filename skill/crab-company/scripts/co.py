@@ -2098,7 +2098,10 @@ def cmd_task_add(a):
         log(s, a.as_, _("派活 {}「{}」给 {}", i, a.title, owner))
         for x in a.replaces or []:
             absorb(s, get_task(s, x), s["tasks"][i], a.as_)
+        t = s["tasks"][i]
     print(i)
+    if held(t):
+        print(_("{} 跟着原来那件一起等：{}，{} 再看。不用等就 --until now", i, t["wait"], t["until"]), file=sys.stderr)
     if not a.path:
         print(_("没写 --path，简报会写成「不改任何文件，只给结论」。要改文件的话：`{} task set {} --as {} --path <能改的文件或文件夹>`，整个项目都能改就写 --path .", ai.cli(), i, a.as_), file=sys.stderr)
 
@@ -2383,6 +2386,8 @@ def cmd_project_brief(a):
         elif t["state"] == "todo" and (not a.task or t["id"] in a.task):
             w = next((w for w in (who_does(s, x, t["owner"]) for x in t["workers"]) if w not in shut and not why_not(s, t, w, manual)), None)
             do = _("现在不能做：{}", why_not(s, t, None, manual) or _("用量到线了")) if not w else _("**这一轮做**") if w == boss_ai(s) else _("**这一轮做**，外包：`{} run {} {}{}`", co, w, t["id"], " --manual" if manual else "")
+            if w and t.get("wait"):
+                do += _("。先核对等到了没有：{}。没有就再写一次 --wait 和 --until", t["wait"])
         elif t["state"] == "review":
             do = _("等用户看") if t["judge"] == "user" else _("**这一轮验收**")
         rows.append(f"- {t['id']} [{T_STATES[t['state']]}] {t['title']}" + (_("（{} 做）", node(s, t["owner"])["name"]) if t["owner"] != a.id else "") + (f"  {do}" if do else ""))
@@ -2437,7 +2442,7 @@ def go_on(s, p, n):
     if not n.get("session") or n["session"] != session():
         return ""
     return _("""**一轮接一轮往下做，不问用户要不要继续。** 走完一轮再跑一次 `{0} project brief {1}`：还有「这一轮做」的接着做；手上没活了，照目标想下一步，登记任务再做，不编活。只有三种情况停：
-- 剩下的都在等用户。停之前把要用户定的都挂上看板，写得能在卡片上直接看、直接选。
+- 剩下的都在等用户，或者在等外面的事（写了 --wait 的）。停之前把要用户定的都挂上看板，写得能在卡片上直接看、直接选。
 - 用量到线，命令退出码 5。
 - 目标到了就上报，由部门收尾；暂时没有该做的，`{0} project set {1} --as {1} --rest <天数> --reason …`。""", ai.cli(), p["id"]) + (_("""
 停下以后，用后台命令（run_in_background）跑 `{0} listen --as {1}`：用户在看板上答了、问了，它会叫醒这个对话，办完再放一个。""", ai.cli(), p["id"]) if ai.host() == "claude" else "")
@@ -2468,17 +2473,30 @@ def settle_plan(s, t):
 def cmd_task_set(a):
     """没开工的活改内容。开工以后简报已经发出去了，改了做的人也看不到。"""
     new = {k: v for k, v in (("title", a.title), ("brief", a.brief), ("done_when", a.done_when), ("paths", a.path)) if v}
-    if not new:
-        raise Stop(2, _("没说改什么：--title、--brief、--done-when、--path 至少写一个"))
+    if not new and not a.wait and not a.until:
+        raise Stop(2, _("没说改什么：--title、--brief、--done-when、--path 至少写一个；要等别的事就写 --wait 和 --until"))
+    till = look_again(a.wait, a.until)
     with edit() as s:
         t = get_task(s, a.id)
         act_as(s, a.as_)
         owns_task(s, a.as_, t)
         if t.get("plan") or t["state"] not in ("todo", "blocked", "waiting"):
             raise Stop(2, _("{} 是「{}」，改不了", a.id, t_name(t)))
+        if till not in ("", "now") and t["state"] != "todo":
+            raise Stop(2, _("{} 是「{}」，不用另外写在等什么", a.id, t_name(t)))
         t.update(new)
-        log(s, a.as_, _("{}「{}」改了：{}", a.id, t["title"], _("、").join({"title": _("标题"), "brief": _("要做什么"), "done_when": _("做成什么样算完"), "paths": _("能改的文件")}[k] for k in new)))
-    print(_("改好了。只许动：{}", places(t) or _("不改任何文件，只给结论")))
+        if new:
+            log(s, a.as_, _("{}「{}」改了：{}", a.id, t["title"], _("、").join({"title": _("标题"), "brief": _("要做什么"), "done_when": _("做成什么样算完"), "paths": _("能改的文件")}[k] for k in new)))
+        if till == "now":
+            t.pop("wait", None), t.pop("until", None)
+            log(s, a.as_, _("{}「{}」不用等了", a.id, t["title"]))
+        elif till:
+            t.update(wait=a.wait, until=till)
+            log(s, a.as_, _("{}「{}」先等着：{}，{} 再看", a.id, t["title"], a.wait, till))
+    if new:
+        print(_("改好了。只许动：{}", places(t) or _("不改任何文件，只给结论")))
+    if till:
+        print(_("记下了，{} 再看，在那以前不派。提前等到了就 --until now", till) if till != "now" else _("不用等了，下一圈就会派") if t["state"] == "todo" and s["projects"][t["project"]]["auto"] else _("不用等了"))
 
 
 def cmd_task_drop(a):
@@ -2561,6 +2579,31 @@ def clash(s, t, u):
     return any(x.startswith(y) or y.startswith(x) for x in full(t) for y in full(u))
 
 
+def look_again(wait, until):
+    """--until 写的是什么时候：返回「年-月-日 时:分」，now 是不用等了，没写就是空。"""
+    if not wait and not until:
+        return ""
+    if until == "now" and not wait:
+        return "now"
+    if not wait or not until:
+        raise Stop(2, _("--wait 写在等什么事，--until 写什么时候再看，两样一起写。等到了只写 --until now"))
+    if len(wait) > room(60):
+        raise Stop(2, _("在等什么，压到 60 字以内"))
+    try:
+        d = dt.datetime.fromisoformat(until)
+    except ValueError:
+        raise Stop(2, _("--until 写成 2026-12-24 或 \"2026-12-24 22:30\"，按这台电脑的时间")) from None
+    d = d.astimezone().replace(tzinfo=None) if d.tzinfo else d
+    if not now() < d <= now() + dt.timedelta(days=30):
+        raise Stop(2, _("--until 要在现在以后、30 天以内"))
+    return ts(d)
+
+
+def held(t):
+    """在等一件外面的事，还没到再看的时候。"""
+    return t["state"] == "todo" and t.get("until", "") > ts()
+
+
 def why_not(s, t, worker=None, manual=False):
     p = s["projects"][t["project"]]
     if t["state"] != "todo":
@@ -2569,6 +2612,8 @@ def why_not(s, t, worker=None, manual=False):
         return _("项目「{}」", P_STATES[p['state']])
     if not p["auto"] and not manual:
         return _("这个项目的自动往下做是关着的")
+    if held(t):
+        return _("在等「{}」，{} 再看。已经等到了就先跑 `{} task set {} --as {} --until now`", t["wait"], t["until"], ai.cli(), t["id"], t["project"])
     w = [d for d in t["deps"] if s["tasks"][d]["state"] != "done"]
     if w:
         return _("等前置任务 ") + _("、").join(w)
@@ -2605,6 +2650,7 @@ def start(s, t, worker, manual):
     if home != me:
         raise Stop(4, _("{} 归 {} 那边的组做，不在这边开工。{}", t["id"], ai.name(home), reach(s, t["project"], f" --task {t['id']}")))
     t.update(state="doing", worker=worker, started=ts(), attempts=t["attempts"] + 1)
+    t.pop("wait", None), t.pop("until", None)
     if t.get("plan"):
         t.update(base=dict(s["seq"]), was=s["projects"][t["project"]]["state"])
     for k in skills_for(s, t["owner"]) if skill_lines(s, t["owner"], worker) else []:
@@ -2698,6 +2744,8 @@ def absorb(s, old, new, who):
     if old is new or old.get("plan") or new.get("plan") or old["state"] in ("done", "dropped", "doing") or new["state"] == "dropped":
         raise Stop(2, _("{} 是「{}」，{} 是「{}」，并不了", old["id"], t_name(old), new["id"], t_name(new)))
     look, now_look = open_look(s, old), open_look(s, new)
+    if held(old) and new["state"] == "todo" and not new.get("until"):
+        new.update(wait=old["wait"], until=old["until"])
     if old["judge"] == "user" and new["judge"] != "user":
         if new["state"] == "done":
             raise Stop(3, _("{} 要用户看过才算完，{} 没给用户看过，不能接替它", old["id"], new["id"]))
@@ -4589,6 +4637,7 @@ def build():
     for f in ("title", "brief", "done-when"):
         x.add_argument("--" + f)
     x.add_argument("--path", action="append", help=_("能改的文件或文件夹，可以写几个，会换掉原来写的"))
+    x.add_argument("--wait", help=_("要等外面的一件事才能开工：在等什么")); x.add_argument("--until", help=_("什么时候再看：2026-12-24 或 \"2026-12-24 22:30\"。等到了写 now"))
     x = c("drop", cmd_task_drop, tk); x.add_argument("id"); as_(x); x.add_argument("--reason", required=True)
     x = c("move", cmd_task_move, tk); x.add_argument("id"); as_(x); x.add_argument("--to", required=True, help=_("挪到哪个项目")); x.add_argument("--owner")
     x = c("brief", cmd_task_brief, tk); x.add_argument("id")
@@ -4654,7 +4703,7 @@ def build():
 
 
 # 写话用的参数。路径、编号、网址不在里面：改了就找不到东西了
-PROSE = {"best", "brief", "decision", "done_when", "evidence", "form", "goal", "name", "need", "note", "novelty", "option", "quote", "reason", "resources", "source", "stop", "summary", "text", "title", "ver_title", "what", "where", "why"}
+PROSE = {"best", "brief", "decision", "done_when", "evidence", "form", "goal", "name", "need", "note", "novelty", "option", "quote", "reason", "resources", "source", "stop", "summary", "text", "title", "ver_title", "wait", "what", "where", "why"}
 REFUSE = {cmd_mem_add: {"text", "source"}, cmd_post: {"text"}, cmd_lead: {"title", "source"}}  # 这几样里有密钥就不收，不替人遮
 
 

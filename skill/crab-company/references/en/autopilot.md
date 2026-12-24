@@ -65,6 +65,7 @@ Look something up once and everyone reads it:
 - If the task changes files, give `--path` and say which ones; for the whole project use `--path .`. **Without it the task is read-only.** Keep the range small: tasks that touch the same files cannot run together, and while a read-only task runs, other tasks in that project wait.
 - Put blocking tasks first, and get samples to the user early.
 - Before a task starts, `task set <id> --as <role>` changes `--title`, `--brief`, `--done-when` and `--path`. Not needed any more: `task drop <id> --as --reason`. In the wrong project: `task move <id> --as <shared superior> --to <project>`.
+- A task that has to wait for something outside (a video going public, a review passing, a reply): `task set <id> --as <role> --wait "what it waits for" --until "2026-12-24 22:30"`. Shifts leave it alone until then. When the time comes, check first: not there yet, set it again; there, just start. If it happens early, use `--until now`. For things that wait for the user, post a to-do instead.
 - Before a project is set to done, move or drop whatever is unfinished.
 
 ## The user's to-dos

@@ -192,6 +192,33 @@ class Org(Base):
 
 
 class Project(Base):
+    def test_task_can_wait_for_something_outside(self):
+        self.firm(); t = self.task(); hold = ("task", "set", t, "--as", "p1")
+        def at(when):
+            os.environ["CO_NOW"] = when; self.run_("usage", "--used", 1, "--resets", "2026-12-27T17:00:00-05:00")
+        self.assertIn(t, self.run_("next")); at("2026-12-22T09:00:00")
+        for bad in (("--wait", "视频公开"), ("--until", "2026-12-23"), ("--wait", "x", "--until", "now"), ("--wait", "x", "--until", "明天"), ("--wait", "x", "--until", "2026-12-22 08:59"), ("--wait", "x", "--until", "2027-02-01"), ("--wait", "长" * 61, "--until", "2026-12-23")):
+            self.run_(*hold, *bad, code=2)
+        self.assertNotIn("until", co.load()["tasks"][t])
+        self.assertIn("2026-12-22 22:30", self.run_(*hold, "--wait", "视频公开", "--until", "2026-12-22 22:30")); self.assertNotIn(t, self.run_("next"))      # 没到时间不派
+        b = self.run_("project", "brief", "p1", "--task", t); self.assertIn("在等「视频公开」", b); self.assertNotIn("**这一轮做**\n", b)
+        self.assertIn("视频公开", self.run_("task", "start", t, code=2)); self.assertIn("在等：视频公开。12-22 22:30 再看", self.html())
+        at("2026-12-22T22:30:00"); self.assertIn(t, self.run_("next")); self.assertIn("先核对等到了没有：视频公开", self.run_("project", "brief", "p1", "--task", t)); self.assertNotIn("在等：视频公开", self.html())
+        self.run_(*hold, "--wait", "视频公开", "--until", "2026-12-24"); self.assertEqual(co.load()["tasks"][t]["until"], "2026-12-24 00:00"); self.assertNotIn(t, self.run_("next"))      # 还没等到，再等
+        self.run_(*hold, "--until", "now"); self.assertIn(t, self.run_("next")); self.assertNotIn("wait", co.load()["tasks"][t])                                      # 提前等到了
+        self.run_(*hold, "--wait", "回信", "--until", "2026-12-23"); at("2026-12-23T00:00:00")
+        self.run_("task", "start", t); self.assertNotIn("until", co.load()["tasks"][t]); self.run_(*hold, "--wait", "x", "--until", "2026-12-24", code=2)
+
+    def test_waiting_survives_to_dos_staff_and_replacing(self):
+        self.firm("teams", p1=1, p2=1); self.run_("hire", "--as", "p1", "--id", "art", "--name", "美术组", "--level", "team", "--brief", "x"); t = self.task(owner="art"); hold = ("task", "set", t, "--as", "p1"); till = ("--wait", "视频公开", "--until", "2026-12-22 22:30")
+        self.run_(*hold, *till); said = self.run_("task", "start", t, code=2); cmd = re.search(r"`python3 \S+co\.py (.+?)`", said)[1].split(); self.assertIn("下一圈就会派", self.run_(*cmd))      # 提示里的命令照着跑得通
+        self.run_(*hold, *till); self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "choice", "--title", "选", "--source", "f", "--option", "a", "--option", "b", "--task", t)
+        self.run_(*hold, *till, code=2); self.assertNotIn("下一圈", self.run_(*hold, "--until", "now")); self.run_("ask", "answer", "A001", "--pick", 1, "--quote", "a"); self.assertIn(t, self.run_("next"))      # 等用户的时候等到了，也记得下
+        self.run_(*hold, *till); add = ("task", "add", "--as", "p1", "--project", "p1", "--title", "新的", "--brief", "b", "--done-when", "d", "--path", "a", "--replaces", t)
+        o = self.run_(*add); n = o.split("\n")[0]; self.assertIn("一起等：视频公开", o); self.assertNotIn(n, self.run_("next")); z = self.task(path="z"); self.assertNotIn("until", co.load()["tasks"][z])      # 接替的跟着等，别的不受影响
+        self.run_("task", "drop", n, "--as", "p1", "--reason", "r"); self.assertEqual(co.load()["tasks"][t]["wait"], "视频公开")
+        self.run_("project", "set", "p2", "--as", "game", "--auto", "off", "--quote", "先不用"); k = self.task("p2"); self.run_("task", "set", k, "--as", "p2", *till); self.assertNotIn("下一圈", self.run_("task", "set", k, "--as", "p2", "--until", "now"))
+
     def test_task_without_path_only_looks(self):
         self.firm("teams"); add = ("task", "add", "--as", "p1", "--project", "p1", "--title", "t", "--brief", "b", "--done-when", "d")
         o = self.run_(*add); t = o.split("\n")[0]; self.assertIn(f"task set {t} --as p1 --path", o); self.assertIn("只许动：不改任何文件", self.run_("task", "brief", t))
@@ -1900,7 +1927,7 @@ class Heard(Base):
 
     def test_every_text_option_is_sorted(self):
         """每个收文字的参数，要么写话（先遮密钥），要么是编号、路径、网址（不碰）。新加的要归一边。"""
-        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to value ver was word worker".split())
+        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to until value ver was word worker".split())
         def walk(p):
             for x in p._actions:
                 if isinstance(x.choices, dict) and x.nargs == "A...":

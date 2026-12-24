@@ -741,7 +741,7 @@ def own_steps(s, ts):
     m = {"todo": "todo", "doing": "doing", "review": "doing", "waiting": "wait", "blocked": "block", "done": "done", "dropped": "skip"}
     before = lambda t: _("；前面几版：{}", _("、").join(o["title"] for o in s["tasks"].values() if o.get("into") == t["id"])) if any(o.get("into") == t["id"] for o in s["tasks"].values()) else ""
     return [{"l": t["title"], "s": "wait" if t["state"] == "review" and t["judge"] == "user" else m[t["state"]], "who": ai.name(t.get("worker") or co.who_does(s, t["workers"][0], t["owner"])), "do": t["done_when"],
-             "note": (t.get("evidence") or t.get("summary", "")) + before(t), "lane": None, "t": t.get("finished", "")} for t in ts if not t.get("into")]
+             "note": (_("在等：{}。{} 再看", t["wait"], t["until"][5:]) if co.held(t) else t.get("evidence") or t.get("summary", "")) + before(t), "lane": None, "t": t.get("finished", "")} for t in ts if not t.get("into")]
 
 
 def versions(s, p, d, ts):
