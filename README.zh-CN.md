@@ -66,7 +66,7 @@ git clone https://github.com/T0nyN1/crab-company.git
 
 更新代码后，重新运行一次安装脚本即可获得新增的命令。
 
-**无需安装也可以体验。** 下面的命令会打开一家虚构的示例公司，可以任意操作，关闭后数据自动清除：
+**无需安装也可以体验。** 下面的命令会打开一家虚构的示例公司，可以任意操作。在终端按 Ctrl+C 或关闭终端窗口后，数据自动清除：
 
 ```bash
 python3 crab-company/skill/crab-company/scripts/app.py --sample --open

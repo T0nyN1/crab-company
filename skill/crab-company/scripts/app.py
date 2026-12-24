@@ -6,10 +6,11 @@
 代码更新后它自己换成新的，端口、口令和排队的请求都接着用，不用退出重开。
   --tied      跟着打开它的程序走，对方退出就停
   --demo      用账本的临时副本，端口 4791。AI 要试点按钮只能用这个，真看板只给用户点
-  --sample    示例公司，端口 4792。内容都是编的，关掉就没了
+  --sample    示例公司，端口 4792。内容都是编的。按 Ctrl+C 或关掉终端，数据就没了
   --open      起好以后用默认浏览器打开，给编不了看板 app 的电脑用
 """
 import argparse
+import atexit
 import datetime as dt
 import hashlib
 import html
@@ -19,6 +20,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import socket
 import socketserver
 import subprocess
@@ -322,6 +324,16 @@ def already(port, home):
         return False
 
 
+def scratch(name):
+    """临时账本的文件夹。按 Ctrl+C、关掉终端、被别的程序停掉，都会删干净。"""
+    tmp = tempfile.mkdtemp(prefix=name)
+    atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+    for x in (getattr(signal, k, None) for k in ("SIGTERM", "SIGHUP")):
+        if x and signal.getsignal(x) == signal.SIG_DFL:  # 用 nohup 开的，关终端时照样留着
+            signal.signal(x, lambda *_: sys.exit())
+    return tmp
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int)
@@ -336,7 +348,7 @@ def main():
         return print(board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s)))
     tmp = None
     if a.sample:
-        tmp = tempfile.mkdtemp(prefix="co-sample-")
+        tmp = scratch("co-sample-")
         os.environ["CO_HOME"], os.environ["CO_NO_FILES"] = tmp, "1"  # 演示里点什么都不动真的文件夹
         import sample
         sample.fill(a.lang or "zh")
@@ -344,7 +356,7 @@ def main():
         a.no_sync = True
     if a.demo:
         import co as real
-        tmp = tempfile.mkdtemp(prefix="co-demo-")
+        tmp = scratch("co-demo-")
         for f in (real.STATE, real.SYNC, real.EVENTS):
             if f.exists():
                 shutil.copy2(f, tmp)
@@ -380,9 +392,6 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
-    finally:
-        if tmp:
-            shutil.rmtree(tmp, ignore_errors=True)
     if site.renew:
         site.work.acquire()  # 等手上这件办完
         os.set_inheritable(srv.fileno(), True)

@@ -66,7 +66,7 @@ Besides `/crab-company`, the common flows have commands of their own (in Codex, 
 
 After updating the code, run the installer again to get any new commands.
 
-**Try it without installing.** This command opens a fictional sample company. You can change anything, and the data is removed when you close it:
+**Try it without installing.** This command opens a fictional sample company. You can change anything. Press Ctrl+C or close the terminal window, and the data is removed:
 
 ```bash
 python3 crab-company/skill/crab-company/scripts/app.py --sample --lang en --open

@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import struct
+import signal
 import subprocess
 import sys
 import tempfile
@@ -2456,6 +2457,20 @@ class First(Base):
         self.assertEqual(sum(1 for k in s["asks"].values() if k["state"] == "open"), 5)
         self.assertEqual({t["title"]: t["state"] for t in s["tasks"].values()}["跳跃手感小样"], "review")
         board.render(s, co.load_sync(), co.read_events(400), co.usage_plan(s))
+
+    def test_scratch_copies_are_always_removed(self):
+        """示例公司和账本副本：按 Ctrl+C、关终端、被停掉，临时文件夹都不能留下。"""
+        self.firm(); d = Path(self.tmp.name, "scratch"); d.mkdir(); on = []
+        fresh = lambda: [signal.signal(x, signal.SIG_DFL) for x in (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)]  # 测试在后台跑时 Ctrl+C 是被忽略的，会传给它起的程序
+        for mode, how in (("--sample", signal.SIGINT), ("--sample", signal.SIGHUP), ("--demo", signal.SIGTERM)):
+            p = subprocess.Popen([sys.executable, "-B", str(SCRIPTS / "app.py"), mode, "--port", "0", "--no-sync"], env={**os.environ, "CO_HOME": str(co.HOME), "TMPDIR": str(d)}, stdout=subprocess.PIPE, text=True, preexec_fn=fresh)
+            self.addCleanup(p.stdout.close); self.addCleanup(p.wait); self.addCleanup(p.kill); on.append((p, how))
+        for p, _how in on:
+            self.assertIn("READY", p.stdout.readline())
+        self.assertEqual(len(list(d.glob("co-*"))), 3)
+        for p, how in on:
+            p.send_signal(how); p.wait(30)
+        self.assertEqual(list(d.glob("co-*")), [])
 
 
 class App(Base):
