@@ -6,8 +6,8 @@ Work out the user's taste from their comments, for every project in the departme
 
 Record something only if all three hold. When in doubt, leave it out:
 
-1. **It is about taste**: art style, colour, type, composition, interface design, tone of writing, sound, camera work and pacing. Features, gameplay, numbers, factual corrections and process are not recorded. Security and permission belong to `boundaries.md`.
-2. **It would help any project in the department.** If it holds for one project only, do not record it, however strongly the user put it. That is the project's own requirement and goes into its tasks. The script refuses rules attached to a project and rules that name one.
+1. **It is about taste**: art style, colour, type, composition, interface design, tone of writing, storytelling, naming, sound, camera work and pacing. Features, gameplay, numbers, factual corrections, bug fixes, process and credits are not recorded. Security and permission belong to `boundaries.md`.
+2. **It would help any project in the department.** If it holds for one project only, do not record it, however strongly the user put it. That is the project's own requirement and goes into its tasks. The script refuses rules attached to a project and rules that name one. A test: strip away this project's theme and material and apply it to two other projects in the department. Record it only if it still guides a choice.
 3. **It states the standard, not this one answer.**
 
 | The user says | Record |
