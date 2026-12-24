@@ -729,9 +729,9 @@ def cmd_bind(a):
 
 def chat_parts(s, i):
     n, up = node(s, i), [i, *ancestors(s, i)]
-    if n["level"] in ("partner", "dept"):
+    top = next((x for x in up if x in s["projects"]), None) or next((x for x in up if s["org"][x]["level"] == "dept"), "")
+    if n["level"] in ("partner", "dept") or not top:  # 直接归合伙人的员工（全公司的记录员）上面没有部门
         return [_("公司"), n["name"]]
-    top = next((x for x in up if x in s["projects"]), None) or next(x for x in up if s["org"][x]["level"] == "dept")
     p = s["projects"].get(top)
     head = p["name"] if p else s["org"][top]["name"]
     cut = lambda x: x[len(head):].lstrip(" ·-—") if x.startswith(head) else x  # 名字里已经带了项目名的不重复写
@@ -5235,9 +5235,9 @@ def cmd_show(a):
     if m := next((m for m in s["inbox"] if m["id"] == a.id), None):  # 用户在看板上说的一句
         not_here(s, m["project"])
         return print(json.dumps(m, ensure_ascii=False, indent=1))
-    for box in ("tasks", "asks", "issues", "grants", "projects", "org"):
+    for box in ("tasks", "asks", "issues", "grants", "projects", "org", "rules"):
         if a.id in s[box]:
-            not_here(s, s[box][a.id].get("project") or a.id)
+            not_here(s, s[box][a.id].get("project") or s[box][a.id].get("at") or a.id)
             if (new := newest(s[box], a.id)) != a.id:  # done 是被接替了，不是用户点过头
                 print(_("{} 已经换成 {} 了，看新的那条", a.id, new), file=sys.stderr)
             print(json.dumps(s[box][a.id], ensure_ascii=False, indent=1))

@@ -75,6 +75,7 @@ class Base(unittest.TestCase):
         with redirect_stdout(o), redirect_stderr(e):
             r = co.main([str(x) for x in a])
         self.assertEqual(r, code, f"{a}\n{o.getvalue()}{e.getvalue()}")
+        self.assertNotIn("看板没画出来", e.getvalue(), a)  # 平时只提醒一句、不连累账本，测试里不能放过
         return o.getvalue() + e.getvalue()
 
     def skills(self, *names):
@@ -2008,7 +2009,7 @@ class Rules(RuleTools):
     def test_words_must_be_real(self):
         self.assertIn("没有这句原话", self.rule(quote="字幕要活泼一点", code=3)); self.assertIn("--draft", self.rule(source="某个文件", code=3)); self.assertEqual(co.load()["rules"], {})
         self.assertIn("参考", self.rule()); self.assertEqual((self.get()["state"], self.get()["kinds"]), ("try", ["视频字幕"]))
-        self.assertIn("过目", self.rule("--draft", source="旧文件", text="封面不放水印")); self.assertEqual(self.get("R002")["state"], "new")
+        self.assertIn("字幕太口语化了", self.run_("show", "R001")); self.assertIn("过目", self.rule("--draft", source="旧文件", text="封面不放水印")); self.assertEqual(self.get("R002")["state"], "new")
         self.assertIn("R001", self.rule(text="字幕要用书面语", quote="改成书面语", code=2)); self.assertIn("R003", self.rule("--anyway", text="字幕要用书面语", quote="改成书面语"))
 
     def test_quotes_cannot_be_gamed(self):
@@ -2134,6 +2135,15 @@ class Rules(RuleTools):
 
     def test_private_projects_are_not_read(self):
         self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertIn("没有新的话", self.run_("rule", "read", "game")); self.assertEqual(co.to_read(co.load()), [])
+
+
+    def test_the_company_recorder_has_no_department(self):
+        self.run_("bind", "--id", "partner", "--session", "sess-p", "--quote", "x"); self.speak("封面的人物要再大一点", self.late(-1), sid="sess-p"); self.run_("rule", "read", "partner"); s = co.load()
+        self.assertEqual((s["org"]["partner-rec"]["parent"], co.chat_title(s, "partner-rec"), co.chat_title(s, "game-rec") if "game-rec" in s["org"] else ""), ("partner", "公司·记录员", ""))
+        self.run_("rule", "read", "game"); self.assertEqual(co.chat_title(co.load(), "game-rec"), "游戏部·记录员"); self.assertIn("记录员", self.html())
+        for x in (("context",), ("board",), ("list", "org"), ("show", "partner-rec"), ("dismiss", "--as", "partner", "--id", "partner-rec", "--reason", "x")):
+            self.run_(*x)
+        self.run_("rule", "read", "partner"); self.as_session("sess-duty"); self.run_("config", "autopilot", "on", "--quote", "开"); self.run_("tick", "begin"); self.assertTrue((co.ROOT / "projects/p1/project.md").exists())
 
 
 class RuleChecks(RuleTools):
