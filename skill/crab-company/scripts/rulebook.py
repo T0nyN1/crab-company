@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""rulebook.py: 规则本。从用户的意见里归纳出的风格取舍，一条一句话；派活时带上，验收时逐条核对。
+"""rulebook.py: 规则本。部门记用户的风格取舍，派活时带上，验收时逐条核对；全公司记各部门都适用的经验，分三种（ABOUT）。
 
-规则挂在部门或全公司（合伙人）上，要对下面的所有项目都有参考价值；只管一个项目的不记。这里只算，不读写账本文件。
-一条规则：{id, at 挂在哪, kinds 管哪几类成品（空的是都管）, text, bad 反例, good 正例, show 样例图 [[文件, 说明]], said [{q 原话, src 出处, t}], state, t, by, on_t 什么时候起必须遵守}
+一条一句话，要对下面的所有项目都有参考价值；只管一个项目的不记。这里只算，不读写账本文件。
+一条规则：{id, at 挂在哪, about 全公司的是哪一种, kinds 管哪几类成品（空的是都管；全公司的不写）, text, bad 反例, good 正例, show 样例图 [[文件, 说明]], said [{q 原话, src 出处, t}], from 依据是哪几个项目, state, t, by, on_t 什么时候起必须遵守}
 """
 import difflib
 import re
@@ -10,9 +10,11 @@ import re
 from lang import _, Words
 
 STATES = Words({"new": "等你过目", "on": "必须遵守", "try": "参考", "off": "停用"})
+ABOUT = Words({"pick": "项目偏好", "run": "推进方式", "all": "通用标准"})  # 全公司的分三种：选什么项目、怎么推进、任何成品都要做到的
 MAX = 20       # 一个部门最多几条，多了没人看得过来
 TWICE = 2      # 说过几次就必须遵守
 STREAK = 3     # 连着几次没改，就问用户以后还要不要看
+SEEN = 3       # 没有原话、只从项目清单看出来的偏好，至少要几个项目作依据
 NONE = ("无", "none", "-")
 
 
@@ -32,14 +34,37 @@ def quoted(quote, text):
     return bool(a) and (a in b if len(a) > 3 else a == b)
 
 
+def about(r):
+    """全公司的是哪一种；部门的不分，是空的。"""
+    return (r.get("about") or "all") if r["at"] == "partner" else ""
+
+
+def made(r):
+    """管成品的，派活时带、验收时核对。项目偏好和推进方式不拿去核对成品。"""
+    return about(r) in ("", "all")
+
+
+def ways(r):
+    return about(r) == "run"
+
+
+def advice(r):
+    return not made(r)
+
+
+def names(k, text):
+    """文字里写了 k 这个词。英文按整个词算。"""
+    return bool(re.search(rf"\b{re.escape(k)}\b", text or "", re.I)) if k.isascii() else len(bare(k)) > 2 and bare(k) in bare(text)
+
+
 def fits(r, makes):
     """makes：None 是没写交什么，全给；空的是不出成品，不用规则。"""
     return makes is None or bool(makes) and (not r["kinds"] or bool(set(r["kinds"]) & set(makes)))
 
 
-def pick(s, chain, makes=None, states=("on", "try")):
-    """chain 是这个岗位和它的各级上级。必须遵守的在前。"""
-    return sorted((r for r in s["rules"].values() if r["at"] in chain and r["state"] in states and fits(r, makes)), key=lambda r: (r["state"] != "on", r["kinds"], r["id"]))
+def pick(s, chain, makes=None, states=("on", "try"), what=made):
+    """chain 是这个岗位和它的各级上级。必须遵守的在前。what 只收哪些，默认是管成品的；None 是全要。"""
+    return sorted((r for r in s["rules"].values() if r["at"] in chain and r["state"] in states and fits(r, makes) and (not what or what(r))), key=lambda r: (r["state"] != "on", r["kinds"], r["id"]))
 
 
 def kinds(s, chain):
@@ -47,18 +72,22 @@ def kinds(s, chain):
     return list(dict.fromkeys(k for r in s["rules"].values() if r["at"] in chain and r["state"] != "off" for k in r["kinds"]))
 
 
-def line(r):
+def line(r, tag=True):
     eg = _("（不要：{}；要：{}）", r["bad"], r["good"]) if r["bad"] and r["good"] else _("（不要：{}）", r["bad"]) if r["bad"] else _("（例如：{}）", r["good"]) if r["good"] else ""
-    return f"- {r['id']}" + (_("【{}】", _("、").join(r["kinds"])) if r["kinds"] else " ") + r["text"] + eg + (_("（样例图：{}）", _("、").join((f"{x} " if x else "") + f for f, x in r["show"])) if r.get("show") else "")
+    return f"- {r['id']}" + (_("【{}】", _("、").join(r["kinds"] or [ABOUT[about(r)]])) if r["kinds"] or tag and about(r) else " ") + r["text"] + eg + (_("（样例图：{}）", _("、").join((f"{x} " if x else "") + f for f, x in r["show"])) if r.get("show") else "")
 
 
 def block(rs):
     """写进简报的那一段。"""
-    out = []
-    if on := [line(r) for r in rs if r["state"] == "on"]:
+    out, once = [], lambda r: line(r, False) + (_("（只提过一次，供参考）") if r["state"] == "try" and ways(r) else "")
+    if on := [line(r, False) for r in rs if r["state"] == "on" and made(r)]:
         out += [_("用户的风格标准，必须遵守，具体做法按项目定。交活前自己逐条核对，验收时还会再查一遍："), *on]
-    if maybe := [line(r) for r in rs if r["state"] == "try"]:
+    if maybe := [line(r, False) for r in rs if r["state"] == "try" and made(r)]:
         out += [_("用户提过一次的，拿不准时往这边取舍："), *maybe]
+    if how := [once(r) for r in rs if ways(r)]:
+        out += [_("用户习惯的推进方式，安排工作时照着办："), *how]
+    if likes := [once(r) for r in rs if about(r) == "pick"]:
+        out += [_("用户的项目偏好，推荐新项目和立项时参考："), *likes]
     return "\n".join(out)
 
 
@@ -79,7 +108,8 @@ def full(s, at, states=("on",)):
 
 
 def turn_on(r, t):
-    r.update(state="on", on_t=t)
+    """开始用。项目偏好只供参考，没有「必须遵守」这一说。"""
+    r.update(state="try" if about(r) == "pick" else "on", on_t=t)
     for k in ("off_t", "off_by", "into", "why"):
         r.pop(k, None)
 

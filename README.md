@@ -140,10 +140,11 @@ Skills you already have can become the company's working standards. Attach a pro
 From your comments in the company's chats and on the board, it works out your taste in art style, type, colour, interface and tone of writing. Each department keeps its own book, and every project in the department draws on it, so you correct and confirm less.
 
 - **Standards, not one-off answers.** You say "use Source Han Sans for the title"; it records "title lettering should stand out, look good and suit the picture". Requests that concern a single project are not recorded.
-- **Every rule has a source.** It keeps your own words, with a bad and a good example where useful. Mention the same standard twice, or say it should always be so, and the rule must be followed. Something you said once is kept for reference.
+- **Departments and the company learn different things.** Departments record taste, such as art style and tone of writing. The company records only what is useful everywhere, such as the types of project you prefer and how you like work to proceed, and refers to it when suggesting or starting a project.
+- **Every rule has a source.** It keeps your own words or lists the projects it is based on, with a bad and a good example where useful. Mention the same standard twice, or say it should always be so, and the rule must be followed. Something you said once is kept for reference.
 - **Checked one by one.** Rules are written into the task brief. Before delivery, an AI that did not do the work checks each one. If the check is missing for a must-follow rule, the script refuses to accept the work. The results are filled in by an AI, so something can still slip through.
 - **Fewer confirmations over time.** When the same kind of work passes three times in a row without changes, the company asks whether another AI, the reviewer, should accept it from then on. Publishing still needs your approval, and you still make payments yourself.
-- **You are in control.** View, edit, turn off and add rules on the Memory page. A department's rules apply only there, and you are asked before one goes company-wide.
+- **You are in control.** View, edit, turn off and add rules on the Memory page. A department's rules apply only there, and you are asked before one becomes a standard for the whole company.
 
 <p align="center"><img src="docs/images/en/rules.webp" alt="The Memory page: an overview of every department, one dot per rule, above the chosen department's rules and how often you mentioned them" width="92%"></p>
 

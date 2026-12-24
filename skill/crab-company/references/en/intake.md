@@ -7,7 +7,7 @@
 
 A **tool team** is a project too, registered and approved the same way. It keeps doing one kind of job for other projects, such as uploading every video. Say in `--goal` whom it serves and with what; for feasibility, check whether an existing tool could do it instead; as the stop condition, say how long it may go unused before it is closed. When other projects have that kind of work, the tool team's own department hands it over with `project tell`; other departments go through the partner. No project does its own version.
 
-Ask the user three things: **what it is, what result they want, which folder it goes in**. Skip what you can work out.
+Ask the user three things: **what it is, what result they want, which folder it goes in**. Skip what you can work out. `flow new` prints the user's project preferences and ways of working. Compare against them when suggesting a project or writing the feasibility check, and if a project does not match, say why it is still worth doing. Never use a preference to hold back something the user has asked for.
 `project add --as <department> --id --name --goal --dir`. If it has no folder yet, use `--here` instead of `--dir` to create it inside `CrabProjects`. For money, résumés, school or personal records add `--private`, so the content stays away from outside AI. If you forgot: `project set <id> --as <department> --private`; to allow it again the user has to say so: `--share --quote "their words"`.
 
 Registering attaches the skills of the company and the department automatically. If there are none, see whether `skill find` has a match (`skills.md`).

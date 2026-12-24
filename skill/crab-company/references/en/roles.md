@@ -50,7 +50,7 @@ Only one person writes to the same files at a time. The script blocks overlaps b
 - Notes live in the ledger: `co.py memory add --as <self> --text --source`. One fact per note, under 600 characters, at most 30 per role. When full, merge or delete some (`memory drop`). Staff keep no notes; they put it in the hand-in and their manager notes it.
 - Each level only writes its own: project pitfalls with the project, shared methods with the department, staffing and rules with the company. If something is useful to the whole department, `route` it and let the department write it.
 - To read: `co.py memory show <role>` lists its notes and those of every level above. Briefs include them automatically; outside AI only gets notes up to project level.
-- The user's taste, where it would help the whole department, is not a note. Record it as a rule, see `rules.md`.
+- The user's taste, where it would help the whole department, is not a note, and neither is experience that is useful in any department, such as preferred types of project or ways of working. Record both as rules, see `rules.md`.
 - Notes are also written to files (`CrabProjects/projects/<id>/memory.md`, `CrabProjects/company/memory.md`). Read only: edits there are overwritten.
 - If a project has its own docs and memory (`CLAUDE.md`, `AGENTS.md`, `memory/`), they stay with the project itself; do not move or copy them. The ledger only holds what the next person must know first, with a source pointing there.
 - Before staff leave, their manager puts what is useful into the project notes. When a chat gets long, it is better to write a good handover and start fresh: the longer a chat is, the more every step has to reread.

@@ -859,19 +859,23 @@ def skills(s):
 
 def rule_card(s, r, record):
     """一条规则：怎么做、反例正例、说过几次、原话在哪说的。"""
-    kinds = "".join(f'<span class="kd">{E(k)}</span>' for k in r["kinds"]) or f'<span class="kd">{_("所有成品")}</span>'
+    one = rulebook.about(r)
+    kinds = "".join(f'<span class="kd">{E(k)}</span>' for k in r["kinds"] or ([] if one and r["state"] in ("on", "try") else [rulebook.ABOUT[one] if one else _("所有成品")])) + (f'<span class="kd">{rulebook.STATES["try"]}</span>' if one in ("run", "all") and r["state"] == "try" else "")
     eg = "".join(f'<div class="eg {c}"><b>{t}</b><span>{E(x)}</span></div>' for c, t, x in (("no", _("反例"), r["bad"]), ("ok", _("正例"), r["good"])) if x)
     def spoke(x):
         if u := chat_url(x["src"]) if x["src"] and record(x["src"]) else "":
             return _("，") + f'<a href="{E(u)}">{_("去那个对话")}</a>'
         return _("，") + E(_("看板上说的") if x["src"][1:].isdigit() else co.short(x["src"], 60)) if x["src"] else ""
     said = "".join(f'<div class="q">{E(x["q"])}<small>{E(x["t"][5:10])}{spoke(x)}</small></div>' for x in reversed(r["said"]))
-    say_n = _("你提过 {} 次", len(r["said"])) + (_("；核对时发现 {} 次未遵守", r["missed"]) if r.get("missed") else "")
-    data = {k: r[k] for k in ("text", "bad", "good")} | {"kinds": _("、").join(r["kinds"])}
+    seen = [s["projects"][i] for i in r.get("from", []) if i in s["projects"] and s["projects"][i]["share"]]
+    said += f'<div class="q">{E(_("、").join(x["name"] for x in seen))}<small>{_("从这些项目看出来的")}</small></div>' if seen else ""
+    say_n = _("；").join(([_("你提过 {} 次", len(r["said"]))] if r["said"] else []) + ([_("依据 {} 个项目", len(seen))] if seen else []) + ([_("核对时发现 {} 次未遵守", r["missed"])] if r.get("missed") else []))
+    data = {k: r[k] for k in ("text", "bad", "good", "at")} | {"kinds": _("、").join(r["kinds"]), "about": one}
     edit = f'<button type="button" data-re="{E(r["id"])}" data-j="{E(json.dumps(data, ensure_ascii=False))}">{_("修改")}</button>'
     use, stop = say(f"Ron:{r['id']}@{co.stamp(r)}", _("采用规则 {}", r["id"]), _("采用") if r["state"] != "off" else _("重新启用")), say(f"Roff:{r['id']}", _("停用规则 {}", r["id"]), _("停用"))
-    btns = {"on": edit + stop, "new": use + edit + stop, "try": use + edit + stop, "off": use}[r["state"]]
-    return (f'<article class="card rl {r["state"]}" id="r-{E(r["id"])}"><div class="kds">{kinds}</div><p class="rt">{E(r["text"])}</p>{eg}'
+    btns = {"on": edit + stop, "new": use + edit + stop, "try": ("" if one == "pick" else use) + edit + stop, "off": use}[r["state"]]
+    kinds = kinds and f'<div class="kds">{kinds}</div>'
+    return (f'<article class="card rl {r["state"]}" id="r-{E(r["id"])}">{kinds}<p class="rt">{E(r["text"])}</p>{eg}'
             + (shots({"show": r["show"], "options": [], "id": r["id"]}, [])[0] if r.get("show") else "")
             + f'<details class="more"><summary>{E(say_n)}</summary>{said}</details><div class="btns">{btns}</div></article>')
 
@@ -890,22 +894,28 @@ def rules(s):
     def cell(i, name):
         """总览里的一格：每类成品一行，一个点是一条规则。"""
         mine = sorted((r for r in rs if home_(r) == i and r["state"] in alive), key=lambda r: (alive.index(r["state"]), r["id"]))
-        by = {}
+        by, order = {}, [x for _k, x in rulebook.ABOUT.items()] if i == "partner" else []
         for r in mine:
-            for k in r["kinds"] or [_("所有成品")]:
+            for k in r["kinds"] or [rulebook.ABOUT[rulebook.about(r)] if i == "partner" else _("所有成品")]:
                 by.setdefault(k, []).append(r)
-        rows = "".join(f'<span class="mk"><span>{E(k)}</span><span class="ds">' + "".join(f'<i class="{r["state"]}" title="{E(r["text"])}"></i>' for r in xs) + "</span></span>" for k, xs in sorted(by.items(), key=lambda x: -len(x[1])))
+        rows = "".join(f'<span class="mk"><span>{E(k)}</span><span class="ds">' + "".join(f'<i class="{r["state"]}" title="{E(r["text"])}"></i>' for r in xs) + "</span></span>" for k, xs in sorted(by.items(), key=lambda x: order.index(x[0]) if x[0] in order else -len(x[1])))
         return len(mine), f'<button type="button" data-rd="{E(i)}" data-n="{len(mine)}" aria-pressed="false"><b>{E(name)}<em>{len(mine) or ""}</em></b>{rows or "<span class=small>" + _("还没有") + "</span>"}</button>'
     first, *others = [cell(i, name) for i, name in tabs]
-    out = (f'<p class="lead">{_("公司从你的意见中归纳出你的风格取舍，供部门内的所有项目参考，交付前逐条核对。只涉及单个项目的要求不记在这里。")}</p>'
-           + f'<div class="hd first"><h2>{_("各部门记住的取舍")}</h2><button type="button" id="rnew">{_("新增规则")}</button></div><div class="lg">' + "".join(f'<span><i class="{x}"></i>{rulebook.STATES[x]}</span>' for x in alive) + "</div>"
+    out = (f'<p class="lead">{_("各部门从你的意见中归纳出你的风格取舍，供部门内的所有项目参考，交付前逐条核对。全公司只记各部门都适用的经验，例如你偏好哪类项目。只涉及单个项目的要求不记在这里。")}</p>'
+           + f'<div class="hd first"><h2>{_("按部门查看")}</h2><button type="button" id="rnew">{_("新增规则")}</button></div><div class="lg">' + "".join(f'<span><i class="{x}"></i>{rulebook.STATES[x]}</span>' for x in alive) + "</div>"
            + f'<div class="mm" id="rds" role="group" aria-label="{_("选择部门")}">' + "".join(x[1] for x in [first, *sorted(others, key=lambda x: -x[0])]) + "</div>")
     for i, name in tabs:
         mine, body = [r for r in rs if home_(r) == i], f'<h2 class="rh">{E(name)}</h2>'
-        for st, tell in (("new", _("从以往的资料中整理，采用后才开始执行")), ("on", _("写入任务简报，验收时逐条核对")), ("try", _("你只提过一次，先作参考；再提一次即必须遵守"))):
-            if xs := sorted((r for r in mine if r["state"] == st), key=lambda r: (r["kinds"], r["id"])):
+        groups = [("new", rulebook.STATES["new"], _("从以往的资料中整理，采用后才开始执行"), lambda r: r["state"] == "new")]
+        if i == "partner":  # 全公司的按三种经验分
+            tells = {"pick": _("推荐新项目和立项时参考"), "run": _("项目负责人安排工作时照着办"), "all": _("写入所有任务的简报，验收时逐条核对")}
+            groups += [(k, x, tells[k], lambda r, k=k: r["state"] in ("on", "try") and rulebook.about(r) == k) for k, x in rulebook.ABOUT.items()]
+        else:
+            groups += [("on", rulebook.STATES["on"], _("写入任务简报，验收时逐条核对"), lambda r: r["state"] == "on"), ("try", rulebook.STATES["try"], _("你只提过一次，先作参考；再提一次即必须遵守"), lambda r: r["state"] == "try")]
+        for st, head, tell, fit in groups:
+            if xs := sorted((r for r in mine if fit(r)), key=lambda r: (r["state"] == "try", r["kinds"], list(rulebook.ABOUT).index(rulebook.about(r) or "all"), r["id"])):
                 every = f'<div class="btns">{say(f"Rpass:{i}@{len(co.shown(s, i))}", _("采用「{}」等着过目的 {} 条规则", name, len(xs)), _("全部采用"))}</div>' if st == "new" else ""
-                body += f'<div class="hd"><div><h3>{rulebook.STATES[st]}<i>{len(xs)}</i></h3><span class="small">{tell}</span></div>{every}</div><div class="rls">{"".join(rule_card(s, r, record) for r in xs)}</div>'
+                body += f'<div class="hd"><div><h3>{head}<i>{len(xs)}</i></h3><span class="small">{tell}</span></div>{every}</div><div class="rls">{"".join(rule_card(s, r, record) for r in xs)}</div>'
         body += "" if any(r["state"] in alive for r in mine) else f'<div class="card">{_("还没有规则。你对成品提出的意见会整理到这里，你也可以自己新增。")}</div>'
         if go := [k.split("|", 1)[1] for k, v in s["trust"].items() if v["on"] and k.split("|", 1)[0] == i]:
             body += f'<div class="hd"><div><h3>{_("已改由审查员验收的")}</h3><span class="small">{_("由另一个 AI 按规则核对，不再请你逐件确认。点击某一类，即可恢复为先由你确认")}</span></div></div><div class="chips">' + "".join(say(f"Rask:{i}|{k}", _("「{}」恢复为先由我确认", k), k + " ×", "chip") for k in go) + "</div>"
@@ -920,9 +930,10 @@ def rule_box(s):
     spots_ = [("partner", _("全公司"))] + [(d["id"], d["name"]) for d in depts(s)]
     line = lambda i, t, hint: f'<label for="{i}">{t}</label><input id="{i}" maxlength="{co.room(120)}" placeholder="{E(hint)}">'
     return (f'<dialog class="addb" id="rub" aria-labelledby="ruh"><form><h2 id="ruh"></h2><div id="ruw"><label for="rua">{_("适用范围")}</label><select id="rua">' + "".join(f'<option value="{E(i)}">{E(n)}</option>' for i, n in spots_) + "</select></div>"
-            f'<label for="rut">{_("规则")}</label><textarea id="rut" rows="3" maxlength="{co.room(120)}" placeholder="{E(_("用一句话写明在意什么、往哪边取舍，例如：封面的字体要醒目、美观，和画面协调"))}"></textarea>'
-            + line("ruk", _("适用的成品"), _("例如：视频字幕、封面。不填则适用于所有成品")) + line("rub1", _("反例"), _("选填")) + line("rug", _("正例"), _("选填"))
-            + f'<p class="small">{_("保存后立即生效，并成为必须遵守的规则。尚未验收的任务也按它核对。")}</p><p class="err" id="rue" role="alert" hidden></p><div class="btns"><button type="button" id="run">{_("取消")}</button><button type="submit" class="pri" id="ruy">{_("保存")}</button></div></form></dialog>')
+            + f'<div id="ruq"><label for="rut2">{_("类型")}</label><select id="rut2">' + "".join(f'<option value="{k}">{x}</option>' for k, x in rulebook.ABOUT.items()) + "</select></div>"
+            + f'<label for="rut">{_("规则")}</label><textarea id="rut" rows="3" maxlength="{co.room(120)}"></textarea>'
+            + '<div id="rukw">' + line("ruk", _("适用的成品"), _("例如：视频字幕、封面。不填则适用于所有成品")) + f'</div>' + line("rub1", _("反例"), _("选填")) + line("rug", _("正例"), _("选填"))
+            + f'<p class="small" id="rus"></p><p class="err" id="rue" role="alert" hidden></p><div class="btns"><button type="button" id="run">{_("取消")}</button><button type="submit" class="pri" id="ruy">{_("保存")}</button></div></form></dialog>')
 
 
 def records(s, ev):
@@ -1105,13 +1116,15 @@ $('form',nb).onsubmit=async e=>{e.preventDefault();const t=nx.value.trim(),k='N-
  try{const r=(await post('/do',{[k]:t}))[k];if(!r.ok)throw Error(r.msg);mem.set('add',null);nb.close();again(['«已经提交»',r.ear?'«合伙人收到了，正在安排»':'«合伙人下次醒来就办»'])}catch(x){going=false;draft();$('#adde').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#adde').hidden=false}};
 // 记忆页：换部门、改规则、加规则
 const RD=$$('#rds button'),rd=k=>{if(!RD.some(b=>b.dataset.rd===k))k=(RD.find(b=>+b.dataset.n&&b.dataset.rd!=='partner')||RD[0]).dataset.rd;RD.forEach(b=>press(b,b.dataset.rd===k));$$('.rd').forEach(x=>x.hidden=x.dataset.d!==k);mem.set('rd',k)};rd(mem.get('rd'));
-const ru=$('#rub'),rf={text:$('#rut'),kinds:$('#ruk'),bad:$('#rub1'),good:$('#rug')};let rk='',saving=false;
-const rule=(k,d)=>{rk=k;$('#ruh').textContent=k?'«修改规则»':'«新增规则»';$('#ruw').hidden=!!k;if(!k)$('#rua').value=mem.get('rd')||'partner';for(const x in rf)rf[x].value=d[x]||'';$('#rue').hidden=true;$('#ruy').textContent=APP?'«保存»':'«复制»';ru.showModal();rf.text.focus()};
+const ru=$('#rub'),rf={text:$('#rut'),kinds:$('#ruk'),about:$('#rut2'),bad:$('#rub1'),good:$('#rug')};let rk='',rat='',saving=false;
+const RT={pick:'«保存后立即生效，推荐新项目和立项时参考。»',run:'«保存后立即生效，项目负责人安排工作时照着办。»',all:'«保存后立即生效，并成为必须遵守的规则。尚未验收的任务也按它核对。»'},RP=['«用一句话写明在意什么、往哪边取舍，例如：封面的字体要醒目、美观，和画面协调»','«用一句话写明各部门都适用的经验，例如：先出小样，方向确认后再做完整版»'];
+const lay=()=>{const top=(rk?rat:$('#rua').value)==='partner';$('#rukw').hidden=top;$('#ruq').hidden=!top;rf.text.placeholder=RP[+top];$('#rus').textContent=RT[top?rf.about.value:'all']};$('#rua').onchange=rf.about.onchange=lay;
+const rule=(k,d)=>{rk=k;$('#ruh').textContent=k?'«修改规则»':'«新增规则»';$('#ruw').hidden=!!k;if(!k)$('#rua').value=mem.get('rd')||'partner';for(const x in rf)rf[x].value=d[x]||'';rf.about.value=d.about||'run';rat=d.at||'';lay();$('#rue').hidden=true;$('#ruy').textContent=APP?'«保存»':'«复制»';ru.showModal();rf.text.focus()};
 document.addEventListener('click',e=>{const a=e.target.closest('[data-re]'),b=e.target.closest('[data-rd]');if(a)rule(a.dataset.re,JSON.parse(a.dataset.j));else if(b){rd(b.dataset.rd);if(b.dataset.rr)$('#r-'+b.dataset.rr)?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'})}else if(e.target.closest('#rnew'))rule('',{})});
 ru.onpointerdown=e=>{if(e.target===ru)ru.close()};$('#run').onclick=()=>ru.close();
 $('form',ru).onsubmit=async e=>{e.preventDefault();const d={};for(const x in rf)d[x]=rf[x].value.trim();if(!d.text||saving)return;const k=rk?'Rset:'+rk:'Rnew:'+$('#rua').value;
- if(!APP){ru.close();const ok=await clip(`${rk?'«修改规则»':'«新增规则»'} ${rk||$('#rua').selectedOptions[0].textContent}«：»${[d.text,d.kinds&&'«适用的成品»«：»'+d.kinds,d.bad&&'«反例»«：»'+d.bad,d.good&&'«正例»«：»'+d.good].filter(Boolean).join('«，»')}`);return note(ok?'«已复制»':'«没复制成»','«贴给合伙人才生效»')}
- saving=true;try{const r=(await post('/do',{[k]:JSON.stringify(d)}))[k];if(!r.ok)throw Error(r.msg);ru.close();again(['«已经保存»','«尚未验收的任务也按它核对»'])}catch(x){$('#rue').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#rue').hidden=false}finally{saving=false}};
+ if(!APP){ru.close();const ok=await clip(`${rk?'«修改规则»':'«新增规则»'} ${rk||$('#rua').selectedOptions[0].textContent}«：»${[d.text,$('#ruq').hidden?d.kinds&&'«适用的成品»«：»'+d.kinds:rf.about.selectedOptions[0].textContent,d.bad&&'«反例»«：»'+d.bad,d.good&&'«正例»«：»'+d.good].filter(Boolean).join('«，»')}`);return note(ok?'«已复制»':'«没复制成»','«贴给合伙人才生效»')}
+ saving=true;try{const r=(await post('/do',{[k]:JSON.stringify(d)}))[k];if(!r.ok)throw Error(r.msg);ru.close();again(['«已经保存»',$('#ruq').hidden||d.about==='all'?'«尚未验收的任务也按它核对»':''])}catch(x){$('#rue').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#rue').hidden=false}finally{saving=false}};
 // 图点开放大，左右键换一张
 const big=document.body.appendChild(Object.assign(document.createElement('dialog'),{className:'big'}));let zs=[],zi=0;
 const zoom=i=>{zi=(i+zs.length)%zs.length;const z=zs[zi];big.innerHTML=`<img src="${esc(z.dataset.zoom)}" alt=""><p>${esc(z.dataset.name)}</p><nav>${zs.length>1?`<button type="button" data-z="-1">«上一张»</button><button type="button" data-z="1">«下一张»</button>`:''}<button type="button" data-z="0">«关掉»</button></nav>`};

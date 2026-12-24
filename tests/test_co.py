@@ -1936,7 +1936,7 @@ class Heard(Base):
 
     def test_every_text_option_is_sorted(self):
         """每个收文字的参数，要么写话（先遮密钥），要么是编号、路径、网址（不碰）。新加的要归一边。"""
-        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to until batch value ver was word worker".split())
+        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project projects replaces resets scope section session show site skip skip_file src tag task ticket to until batch value ver was word worker".split())
         def walk(p):
             for x in p._actions:
                 if isinstance(x.choices, dict) and x.nargs == "A...":
@@ -2089,7 +2089,7 @@ class Rules(RuleTools):
 
     def test_who_may_write(self):
         self.rule(who="p2", code=4); self.rule(who="p1", at="p2", code=4)
-        self.rule(who="partner", at="partner", text="全公司都写书面语"); self.assertEqual(self.get()["state"], "try")  # 全公司的也是说一次先参考
+        self.rule("--about", "all", who="partner", at="partner", makes="", text="全公司都写书面语"); self.assertEqual(self.get()["state"], "try")  # 全公司的也是说一次先参考
         self.run_("rule", "read", "game"); self.rule(who=self.rec, text="字幕最多两行")
         self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x"); self.rule(who=self.rec, at="media", text="别的部门", code=4)
 
@@ -2136,11 +2136,62 @@ class Rules(RuleTools):
         self.run_("rule", "user", "new", "p1", "--text", json.dumps({"text": "只管这个项目"}), code=2); self.assertEqual(list(co.load()["rules"]), ["R001"])
         out = self.run_("rule", "read", "game"); self.assertIn("不是这一次的答案", out); self.assertNotIn('value="p1"', self.html().split('id="rua"')[1].split("</select>")[0])
 
+    def top(self, about, text, *more, who="partner", quote="字幕太口语化了", makes="", code=0):
+        """记一条全公司的。quote 空着是从项目清单看出来的。"""
+        said = ["--quote", quote, "--source", "sess-1"] if quote else []
+        return self.run_("rule", "add", "--as", who, "--at", "partner", *(["--about", about] if about else []), "--makes", makes, "--text", text, *said, *more, code=code)
+
+    def test_company_keeps_only_what_fits_every_department(self):
+        self.rule(); self.assertIn("--about", self.top("", "文字用书面语", code=2)); self.assertIn("视频字幕", self.top("all", "文字用书面语", makes="视频字幕", code=2)); self.assertIn("视频字幕", self.top("all", "视频字幕用书面语", code=2))
+        self.rule("--about", "run", text="先出小样", code=2); self.top("all", "对外的文字用书面语"); self.assertEqual((self.get("R002")["about"], self.get("R002")["kinds"]), ("all", []))
+        self.run_("rule", "set", "R002", "--as", "partner", "--makes", "封面", code=2); self.run_("rule", "set", "R002", "--as", "partner", "--text", "视频字幕用书面语", code=2); self.assertIn("【通用标准】", self.run_("rule", "list", "partner"))
+        f = Path(self.tmp.name, "r.json"); go = lambda code=0, **kw: (f.write_text(json.dumps([{"at": "partner", "text": "给两三个方案再定", "said": [{"q": "出三个方案", "src": "旧对话", "t": "2026-11-01"}], **kw}]), "utf-8"), self.run_("rule", "load", f, "--as", "partner", code=code))[1]
+        go(2); go(2, about="run", kinds=["封面"]); go(about="run"); self.assertEqual((self.get("R003")["about"], self.get("R003")["state"]), ("run", "new"))
+
+    def test_project_preferences(self):
+        few = lambda *ids, code=0, about="pick", text="偏好马上用得上的小工具": self.top(about, text, "--projects", ",".join(ids), quote="", code=code)
+        self.run_("project", "add", "--as", "game", "--id", "p3", "--name", "第三个", "--goal", "g", "--dir", self.tmp.name, "--state", "active"); self.assertIn("3", few("p1", "p2", code=2)); few("p1", "p2", "没有", code=2); few("p1", "p2", "p3", about="run", code=2); few(code=2)
+        self.run_("project", "set", "p2", "--as", "game", "--private"); self.assertIn("p2", few("p1", "p2", "p3", code=2)); self.run_("project", "set", "p2", "--as", "game", "--share", "--quote", "可以公开"); few("p1", "p2", "p3")
+        self.assertEqual((self.get()["state"], self.get()["from"], self.get()["said"]), ("try", ["p1", "p2", "p3"], [])); self.speak("小工具优先做", self.late(-1)); self.speak("还是先做小工具", self.late(-2)); [self.run_("rule", "hit", "R001", "--as", "partner", "--quote", q, "--source", "sess-1") for q in ("小工具优先做", "还是先做小工具")]
+        self.assertEqual(self.get()["state"], "try"); self.run_("rule", "user", "on", "R001"); self.assertEqual((self.get()["state"], self.get()["seal"]), ("try", True))  # 只供参考，提过几次、采用了也不是「必须遵守」
+        self.assertIn("偏好马上", self.run_("flow", "new", "--as", "game")); self.assertNotIn("偏好马上", self.run_("project", "brief", "p1")); t = self.begin(makes="封面"); self.assertNotIn("偏好马上", self.run_("task", "brief", t)); h = self.html(); self.assertIn("从这些项目看出来的", h); self.assertIn("依据 3 个项目", h)
+        self.run_("rule", "user", "off", "R001"); few("p1", "p2", "p3", code=3)  # 用户停用的，不能换个依据再记一遍
+
+    def test_ways_of_working_go_to_the_lead(self):
+        self.qa(); self.run_("rule", "read", "game"); self.top("run", "先出小样，方向确认后再做完整版", "--always", who=self.rec); self.assertEqual(self.get()["state"], "on")  # 部门的记录员听到的，也能记到全公司
+        self.run_("rule", "off", "R001", "--as", self.rec, "--why", "x", code=4); self.run_("rule", "set", "R001", "--as", self.rec, "--text", "别的", code=4); self.top("run", "别的事情", who="p1", code=4)
+        self.assertIn("先出小样", self.run_("project", "brief", "p1")); self.assertIn("先出小样", self.run_("flow", "new", "--as", "game")); t = self.begin(makes="封面"); self.assertNotIn("先出小样", self.run_("task", "brief", t))
+        self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.run_("task", "review", t, "--as", "p1-qa", "accept", "--evidence", "看过")  # 不拿去核对成品
+        with co.edit() as s:
+            s["trust"]["game|封面"] = {"n": 3, "on": True, "tasks": []}
+        self.top("run", "给两三个方案再定", quote="改成书面语"); self.assertTrue(co.load()["trust"]["game|封面"]["on"])  # 说的不是成品，放过手的不收回
+        self.as_session("sess-1"); self.assertIn("先出小样", co.new_mail("list"))
+
+    def test_shared_standards_are_checked_everywhere(self):
+        self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x")
+        with co.edit() as s:
+            s["trust"].update({f"{d}|封面": {"n": 3, "on": True, "tasks": []} for d in ("game", "media")})
+        self.qa(); self.top("all", "对外的文字用书面语", "--always"); s = co.load(); self.assertEqual([s["trust"][f"{d}|封面"]["on"] for d in ("game", "media")], [False, True])  # 在哪个部门说的，就收回哪个部门的
+        t = self.begin(makes="封面"); self.assertIn("对外的文字", self.run_("task", "brief", t)); self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.assertIn("R001", self.run_("task", "review", t, "--as", "p1-qa", "accept", "--evidence", "看过", code=2))
+
+    def test_company_recorder_sees_the_projects(self):
+        self.run_("bind", "--id", "partner", "--session", "sess-p", "--quote", "x"); self.speak("先给我看小样", self.late(-1), sid="sess-p"); self.run_("project", "set", "p2", "--as", "game", "--private"); out = self.run_("rule", "read", "partner")
+        for x in ("项目偏好", "推进方式", "通用标准", "公司的项目", "■ 游戏部（1 个）", "p1（进行中）"):
+            self.assertIn(x, out)
+        self.assertNotIn("p2", out)
+
+    def test_the_company_page(self):
+        self.top("all", "对外的文字用书面语"); self.top("run", "先出小样", quote="改成书面语"); h = self.html(); box = h.split('class="rd" data-d="partner"')[1].split('class="rd" data-d="game"')[0]
+        self.assertLess(box.index("推进方式"), box.index("通用标准")); self.assertNotIn("所有成品", box); self.assertIn('<span class="kd">参考</span>', box); u = lambda what, i, **d: self.run_("rule", "user", what, i, "--text", json.dumps(d))
+        u("new", "partner", text="作品要能公开展示", about="pick", kinds="封面"); u("set", "R002", text="先出小样再做完整的", about="run"); u("new", "game", text="按钮要大", about="pick")
+        self.assertEqual([(r["at"], r.get("about"), r["state"], r["kinds"]) for r in co.load()["rules"].values()], [("partner", "all", "try", []), ("partner", "run", "on", []), ("partner", "pick", "try", []), ("game", None, "on", [])])
+
     def test_redo_the_whole_set(self):
         f = Path(self.tmp.name, "r.json"); f.write_text(json.dumps([{"at": "game", "kinds": ["封面"], "text": "封面的字体要醒目、美观", "said": [{"q": "改成书面语", "src": "旧对话", "t": "2026-11-01"}]}]), "utf-8")
         self.rule("--always"); self.rule(text="封面的字用粗黑体", makes="封面", quote="改成书面语"); u = lambda *a: self.run_("rule", "user", *a); u("new", "game", "--text", json.dumps({"text": "用户自己写的"})); u("off", "R002"); self.rule("--draft", source="旧文件", text="用户采用过的"); u("on", "R004"); self.rule("--draft", source="旧文件", text="还没过目的")
-        self.assertIn("换掉原来的 2 条：R001、R005", self.run_("rule", "load", f, "--as", "partner", "--fresh")); self.assertEqual({i: r["state"] for i, r in co.load()["rules"].items()}, {"R002": "off", "R003": "on", "R004": "on", "R006": "new"})
+        self.assertIn("换掉原来的 2 条：R001、R005", again := self.run_("rule", "load", f, "--as", "partner", "--fresh")); self.assertIn("1 条已经在用", again); self.assertEqual({i: r["state"] for i, r in co.load()["rules"].items()}, {"R002": "off", "R003": "on", "R004": "on", "R006": "new"})
         self.assertIn("1 条", next(k["title"] for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open")); self.run_("rule", "load", f, "--as", "p1", "--fresh", code=4); self.assertEqual(len(co.load()["rules"]), 4)
+        self.top("run", "先出小样"); self.run_("rule", "load", f, "--as", "partner", "--fresh"); self.assertIn("R007", co.load()["rules"])  # 文件里没写到的那本不动
 
     def test_private_projects_are_not_read(self):
         self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertIn("没有新的话", self.run_("rule", "read", "game")); self.assertEqual(co.to_read(co.load()), [])
@@ -2221,7 +2272,8 @@ class RuleChecks(RuleTools):
         self.rule("--always"); self.qa(); self.look("a"); self.look("b"); self.look("c", 2, "要改，字太小"); self.look("d"); self.assertEqual(co.load()["trust"]["game|视频字幕"]["n"], 1); self.assertFalse([k for k in co.load()["asks"].values() if k.get("trust")])
 
     def test_share_with_everyone(self):
-        self.rule(); k = self.run_("rule", "up", "R001", "--as", "game").strip(); self.run_("rule", "up", "R001", "--as", "game", code=2); self.run_("ask", "answer", k, "--pick", 1, "--quote", "都用"); self.assertEqual((self.get()["at"], self.get()["state"]), ("partner", "on"))
+        self.rule(); k = self.run_("rule", "up", "R001", "--as", "game").strip(); self.run_("rule", "up", "R001", "--as", "game", code=2); self.run_("ask", "answer", k, "--pick", 1, "--quote", "都用"); self.assertEqual((self.get()["at"], self.get()["state"], self.get()["about"], self.get()["kinds"]), ("partner", "on", "all", []))
+        self.rule(text="视频字幕不超过两行", quote="改成书面语"); self.run_("rule", "up", "R002", "--as", "game", code=2)  # 只管某类成品的，留在部门
 
     def test_open_chats_hear_new_rules_once(self):
         self.rule("--always"); self.as_session("sess-1"); self.assertIn("R001", co.new_mail("list")); self.assertEqual(co.new_mail("list"), "")

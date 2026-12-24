@@ -128,8 +128,8 @@ def build(real, day, at, code):
     do("ask", "reply", look, "--as", "dinner", "--text", _("看得清。近景那张缩到拇指大小，还能认出番茄和蛋；俯拍那张只看得出一口锅，所以建议近景。"))
 
     # 用户提过的意见，记成规则
-    def rule(at_, text, *quotes, makes="", bad="", good="", days=(6, 2), always=False):
-        dept = co.dept_of(co.load(), at_)
+    def rule(at_, text, *quotes, makes="", bad="", good="", days=(6, 2), always=False, about=""):
+        dept = "partner" if about else co.dept_of(co.load(), at_)
         for n, q in enumerate(quotes):
             at(days=days[n])
             do("say", "--key", "S-" + at_, "--text", f"{at_}：{_('要改')}｜{q}")
@@ -137,7 +137,7 @@ def build(real, day, at, code):
             if n:
                 do("rule", "hit", rid, "--as", dept, "--quote", q, "--source", m)
             else:
-                do("rule", "add", "--as", dept, "--at", dept, "--makes", makes, "--text", text, "--bad", bad, "--good", good, "--quote", q, "--source", m, *(["--always"] if always else []))
+                do("rule", "add", "--as", dept, "--at", dept, "--makes", makes, "--text", text, "--bad", bad, "--good", good, "--quote", q, "--source", m, *(["--always"] if always else []), *(["--about", about] if about else []))
                 rid = max(co.load()["rules"])
 
     rule("dinner", _("字幕写完整的短句，不用网络用语"), _("字幕太随意了，别写“绝绝子”这种"), _("怎么又是网络用语，写正常的句子"), makes=_("视频字幕"), bad=_("这个蛋绝绝子"), good=_("蛋液六成熟时关火"))
@@ -146,6 +146,12 @@ def build(real, day, at, code):
     rule("dinner", _("配乐衬托人声，不抢注意力"), _("音乐太吵了，听不清在说什么"), makes=_("视频配乐"), days=(2,))
     rule("cat", _("按钮的文字让人一眼看出按下去会发生什么"), _("“确定”是要确定什么？写清楚"), makes=_("游戏内文字"), bad=_("确定"), good=_("再来一局"), days=(3,))
     rule("cat", _("配色柔和，同一屏的主色不超过三种"), _("颜色太花了，看着累"), _("这一关又花了，收一收"), makes=_("游戏画面"), days=(5, 1))
+    rule("cat", _("先出小样，方向确认后再做完整版"), _("先做一小段给我看看"), about="run", days=(5,))
+    at(days=3)
+    do("say", "--key", "S-dinner", "--text", f"dinner：{_('要改')}｜{_('先给我看个样子，再往下做')}")
+    do("rule", "hit", max(co.load()["rules"]), "--as", "partner", "--quote", _("先给我看个样子，再往下做"), "--source", co.load()["inbox"][-1]["id"])
+    rule("resume", _("文字让外行也看得懂，不堆术语"), _("这段介绍外行看不懂"), about="all", days=(2,))
+    do("rule", "add", "--as", "partner", "--at", "partner", "--about", "pick", "--text", _("偏好自己马上用得上的小工具和小作品，做完放到网上"), "--projects", "cat,photos,resume")
 
     at(hours=5)
     do("ask", "add", "--as", "move", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))

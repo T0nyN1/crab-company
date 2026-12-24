@@ -20,7 +20,7 @@ It gets its own chat because every message makes the whole chat be read again, w
 3. **Put it on the board** in your own words:
    `co.py lead --as <your role> --key gmail:<thread id> --title "…" --source "Gmail “subject” 12-20" --due 2026-12-28 --project <project> --link <link to the original> --checked`
    - `--key` recognises the same matter: thread ID for mail, channel plus timestamp for Slack, event ID for the calendar, article address for news. The same key is never listed twice; if the date changes, the existing entry is updated. What the user answered with "Ignore it" does not come back.
-   - For ideas add `--what idea`, one a day at most, and say in the title how it relates to what the user is doing. If the user picks "Start this project", it shows up in `context` and the partner handles it as in `intake.md`, then `heard <id>`.
+   - For ideas add `--what idea`, one a day at most, and say in the title how it relates to what the user is doing. Run `co.py rule list partner` first to see the user's project preferences, and leave out ideas that have nothing to do with them. If the user picks "Start this project", it shows up in `context` and the partner handles it as in `intake.md`, then `heard <id>`.
    - The script blocks phone numbers, email addresses and ID numbers, and does not accept links found inside mail.
 4. **If a lead should know**: when it belongs to a project and affects its work (a deadline, a takedown, a review), tell that project's lead after posting it.
 5. Only post to the board. Do not reply to Duet, and do not answer mail, sign up or pay for the user.
