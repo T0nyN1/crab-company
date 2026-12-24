@@ -6,6 +6,7 @@
 深色下字一律纯白。页面里点选项、拖停线只是攒一段答复让用户复制，账本仍由合伙人用 co.py 写。
 """
 import datetime as dt
+import functools
 import html
 import json
 import os
@@ -15,6 +16,7 @@ from urllib.parse import quote
 
 import ai
 import co
+import rulebook
 import looks
 from lang import Words, _, langs
 import lang
@@ -110,6 +112,12 @@ td.d{width:1%}.set{display:grid;gap:18px;max-width:620px}.set .card{padding:22px
 #add{display:none;align-items:center;gap:6px;flex:none;border-radius:999px;background:var(--ind);color:#fff;padding:8px 16px 8px 12px;font-size:14px;font-weight:600}#add:hover{filter:brightness(1.12)}#add svg{width:17px;height:17px}body[data-at=projects] #add{display:flex}
 .addb{border:0;padding:0;margin:auto;width:min(540px,94vw);max-height:92vh;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 24px 70px rgba(12,10,50,.35)}.addb[open]{animation:in .16s ease-out}.addb::backdrop{background:rgba(8,7,20,.5)}.addb form{padding:24px}.addb h2{margin:0;font-size:19px}.addb .pills{margin-top:14px}.addb .small{margin:12px 0;line-height:1.5}
 .addb textarea{display:block;width:100%;min-height:132px;resize:vertical;border:0;border-radius:14px;padding:12px 14px;font:inherit;font-size:14px;line-height:1.55;background:var(--pill);color:var(--ink);user-select:text}.addb textarea::placeholder{color:var(--sub);opacity:1}.addb .btns{justify-content:flex-end;margin-top:16px}.addb .btns button{padding:9px 18px;font-size:14px}.addb .btns .pri{background:var(--ind);color:#fff;font-weight:600}.addb .btns .pri:disabled{opacity:.45}.addb .err{margin:0;color:var(--red);font-size:13px}
+.addb label{display:block;margin:14px 0 6px;font-size:13px;font-weight:600}.addb input,.addb select{display:block;width:100%;border:0;border-radius:12px;padding:10px 14px;font:inherit;font-size:14px;background:var(--pill);color:var(--ink);user-select:text}.addb input::placeholder{color:var(--sub);opacity:1}#rut{min-height:76px}
+.hd.first{margin-top:0}.hd h3{margin:0}.hd h3 i{font-style:normal;font-weight:500;margin-left:8px;color:var(--sub)}.rls{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:18px;align-items:start}.more>.rls{margin-top:14px}.nr{padding:6px 18px}.nr button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 16px;width:100%;padding:10px 0;text-align:left;border-top:1px solid var(--line)}.nr button:first-child{border:0}.nr b{font-weight:600;overflow-wrap:anywhere}
+.rl{display:flex;flex-direction:column;gap:10px;padding:16px 18px}.rl.new{box-shadow:var(--sh),inset 0 0 0 1.5px var(--ind)}.rl.off{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}.kds{display:flex;flex-wrap:wrap;gap:6px}.kd{border-radius:999px;background:var(--chip);padding:3px 10px;font-size:12px;font-weight:500}.kd.in1{background:none;box-shadow:inset 0 0 0 1px var(--line)}
+.rt{margin:0;font-size:15px;font-weight:600;line-height:1.5;overflow-wrap:anywhere}.eg{display:flex;gap:10px;font-size:13px;line-height:1.5}.eg b{flex:none;font-weight:600}.eg.no b{color:var(--red)}.eg.ok b{color:var(--indink)}.eg span{min-width:0;overflow-wrap:anywhere}.rl .more>summary{margin:0;font-weight:500;color:var(--sub);font-size:12px}
+.q{margin-top:10px;padding-left:12px;border-left:2px solid var(--line);font-size:13px;line-height:1.5;overflow-wrap:anywhere;user-select:text}.q small{display:block;color:var(--sub);font-size:12px}.rl .shots figure{background:var(--pill)}.rl .shots img{background:none}.rl .shots figcaption a,.rl .shots figcaption button{color:var(--ink)}
+.fs h4{margin:18px 0 6px;font-size:13px}.fs ul{margin:0;padding-left:18px;font-size:13px;line-height:1.6}.fs li{margin-bottom:6px;overflow-wrap:anywhere}.fs small{margin-left:8px;color:var(--sub)}
 .li.new b{overflow-wrap:anywhere}.li.new+.cols{margin-top:26px}
 #cols{display:none;background:var(--chip);border-radius:999px;padding:3px;gap:2px;flex:none}body[data-at=asks] #cols{display:flex}#cols button{width:36px;height:28px;border-radius:999px;display:grid;place-items:center;color:var(--sub)}#cols svg{width:17px;height:17px}#cols [aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(20,20,60,.16)}
 .set details[open]{display:grid;gap:10px;justify-items:start}
@@ -229,6 +237,7 @@ I = {k: f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
     "projects": '<path d="M3.500 6.500a1 1 0 0 1 1-1h4.800l2 2.500h8.200a1 1 0 0 1 1 1v9.500a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>',
     "tasks": '<path d="M10 6h11M10 12h11M10 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
     "people": '<circle cx="9" cy="8" r="3.300"/><path d="M3 19.500c0-7 12-7 12 0M15.500 5a3.200 3.200 0 0 1 0 6.100M18 14.300c2 .9 3 2.700 3 5.200"/>',
+    "rules": '<path d="M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2z"/><path d="M5 18.500A2 2 0 0 1 7 17h12M9.500 7.500h5.500M9.500 11h5.500"/>',
     "skills": '<path d="M10 4.500a2 2 0 0 1 4 0V6h4a1 1 0 0 1 1 1v3.500h-1.500a2 2 0 0 0 0 4H19V19a1 1 0 0 1-1 1h-3.500v-1.500a2 2 0 0 0-4 0V20H6a1 1 0 0 1-1-1v-4H3.800a2 2 0 0 1 0-4H5V7a1 1 0 0 1 1-1h4z"/>',
     "usage": '<path d="M4 20h16M6.500 16v-4M12 16V5M17.500 16V9"/>',
     "log": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
@@ -254,7 +263,7 @@ I = {k: f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-widt
 }.items()}
 HUE = {"game": "#d63377", "research": "#2f5fb0", "software": "#0e8a5f", "media": "#d3152c", "life": "#cf4a12", "tools": "#5a35d6"}
 MORE = ("#0f7c8a", "#8a3ffc", "#b0530a", "#3f7d20", "#9b2c5e", "#44546a")  # 别的部门按顺序拿
-VIEWS = Words({"home": "总览", "asks": "待办", "projects": "项目", "people": "人事", "skills": "插件", "usage": "用量", "log": "记录", "set": "设置"})
+VIEWS = Words({"home": "总览", "asks": "待办", "projects": "项目", "people": "人事", "rules": "记忆", "skills": "插件", "usage": "用量", "log": "记录", "set": "设置"})
 # 项目按「要不要你管」分组，不按内部状态
 GROUPS = Words({"you": ("等你", "amber"), "bad": ("有严重问题", "red"), "go": ("在推进", "blue"), "stale": ("停着没动", ""), "plan": ("还没开工", ""), "live": ("上线了，没事", "green"), "off": ("做完和暂停", "")})
 WEEK = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -428,6 +437,8 @@ def talk(s, k):
 
 def go_do(s, k, at=""):
     """「去完成」去哪：写明的去处；外面来的线索去那个东西；别的去办这件事的对话。要看的成品没有自己的对话，就直接打开成品；都没有就去项目页。"""
+    if k.get("book") or k.get("up"):
+        return f'<a href="#rules">{_("打开「记忆」页")}</a>'
     t, chat = _("去完成"), chat_url(co.ask_chat(s, k))
     return (link(k["link"], t) or (link(k["source"], t) if k.get("lead") else "")
             or (f'<a href="{chat}">{t}</a>' if chat else find_link(k["source"], t) or (f'<a href="#p/{E(k["project"])}">{t}</a>' if k["project"] in s["projects"] and k["project"] != at else "")))
@@ -582,6 +593,7 @@ def settings(s, plan):
             f'<div class="card"><h2>{_("每周额度")}</h2>{use}</div>'
             f'<div class="card"><h2>{up(_("自动运行"))}</h2>{sw("auto", c["autopilot"], _("打开自动运行"), _("关掉自动运行"), up(_("自动运行")))}<div class="note">{E(tell)}</div>'
             + (f'<details class="more"><summary>{_("自动往下做的项目：{} 个开着，{} 个关着", len(auto), len(mine) - len(auto))}</summary>' + "".join(sw("P-" + p["id"], p["auto"], _("「{}」打开自动运行", p["name"]), _("「{}」关掉自动运行", p["name"]), p["name"]) for p in sorted(mine, key=lambda p: p["auto"])) + "</details>" if mine else "") + "</div>"
+            f'<div class="card"><h2>{_("记忆")}</h2>{sw("learn", c["learn"], _("打开自动整理规则"), _("关掉自动整理规则"), _("自动整理规则"))}<div class="note">{_("由 AI 记录员读取你在各部门对话和看板上说的话，把对成品的意见整理成规则。私密项目的对话不读取。")}</div></div>'
             f'<div class="card"><h2>{_("外观")}</h2><div class="pills" id="looks">{looks}</div></div>'
             f'<div class="card"><h2>{up(_("语言"))}</h2><div class="pills" id="langs">{tongue}</div><div class="note">{_("看板、命令、公司的规矩和写给用户的话都跟着换。以前的记录还是原来的语言。")}</div></div></div>')
 
@@ -844,6 +856,69 @@ def skills(s):
             + (f'<h3>{_("这台电脑上装着、还没用上的")}</h3>{rest}' if rest else ""))
 
 
+def rule_card(s, r, record):
+    """一条规则：怎么做、反例正例、说过几次、原话在哪说的。"""
+    kinds = "".join(f'<span class="kd">{E(k)}</span>' for k in r["kinds"]) or f'<span class="kd">{_("所有成品")}</span>'
+    where = "" if s["org"].get(r["at"], {}).get("level") in ("dept", "partner") else f'<span class="kd in1">{E(_("仅用于「{}」", co.spot_name(s, r["at"])))}</span>'
+    eg = "".join(f'<div class="eg {c}"><b>{t}</b><span>{E(x)}</span></div>' for c, t, x in (("no", _("反例"), r["bad"]), ("ok", _("正例"), r["good"])) if x)
+    def spoke(x):
+        if u := chat_url(x["src"]) if x["src"] and record(x["src"]) else "":
+            return _("，") + f'<a href="{E(u)}">{_("去那个对话")}</a>'
+        return _("，") + E(_("看板上说的") if x["src"][1:].isdigit() else co.short(x["src"], 60)) if x["src"] else ""
+    said = "".join(f'<div class="q">{E(x["q"])}<small>{E(x["t"][5:10])}{spoke(x)}</small></div>' for x in reversed(r["said"]))
+    say_n = _("你提过 {} 次", len(r["said"])) + (_("；核对时发现 {} 次未遵守", r["missed"]) if r.get("missed") else "")
+    data = {k: r[k] for k in ("text", "bad", "good")} | {"kinds": _("、").join(r["kinds"])}
+    edit = f'<button type="button" data-re="{E(r["id"])}" data-j="{E(json.dumps(data, ensure_ascii=False))}">{_("修改")}</button>'
+    use, stop = say(f"Ron:{r['id']}@{co.stamp(r)}", _("采用规则 {}", r["id"]), _("采用") if r["state"] != "off" else _("重新启用")), say(f"Roff:{r['id']}", _("停用规则 {}", r["id"]), _("停用"))
+    btns = {"on": edit + stop, "new": use + edit + stop, "try": use + edit + stop, "off": use}[r["state"]]
+    return (f'<article class="card rl {r["state"]}" id="r-{E(r["id"])}"><div class="kds">{kinds}{where}</div><p class="rt">{E(r["text"])}</p>{eg}'
+            + (shots({"show": r["show"], "options": [], "id": r["id"]}, [])[0] if r.get("show") else "")
+            + f'<details class="more"><summary>{E(say_n)}</summary>{said}</details><div class="btns">{btns}</div></article>')
+
+
+def rules(s):
+    """记忆页：每个部门的规则，用户能看、能改、能停。"""
+    record = functools.lru_cache(None)(co.words.record)  # 一个对话只找一次
+    rs = co.living(s)
+    home_ = lambda r: "partner" if r["at"] == "partner" else co.dept_of(s, r["at"])
+    tabs = [("partner", _("全公司"))] + [(d["id"], d["name"]) for d in depts(s)]
+    week = co.ts(co.now() - co.dt.timedelta(days=7))
+    new = sorted(((r["said"][-1]["t"], r) for r in rs if r["state"] in ("on", "try") and r["said"] and r["said"][-1]["t"] > week), key=lambda x: x[0], reverse=True)[:4]
+    count = lambda r: _("第 {} 次提到", len(r["said"])) if len(r["said"]) > 1 else _("第一次提到")
+    fresh = "".join(f'<button type="button" data-rd="{E(home_(r))}" data-rr="{E(r["id"])}"><b>{E(r["text"])}</b><span class="small">{E(_("，").join([dict(tabs).get(home_(r), ""), count(r), t[5:10]]))}</span></button>' for t, r in new)
+    out = (f'<p class="lead">{_("公司把你对成品提出的意见整理成规则，交付前逐条核对。部门的规则只用于本部门，「全公司」的规则各部门都要遵守。")}</p>'
+           + (f'<div class="hd first"><h2>{_("最近学到的")}</h2></div><div class="card nr">{fresh}</div>' if fresh else ""))
+    n = {i: sum(1 for r in rs if home_(r) == i and r["state"] != "off") for i, _n in tabs}
+    out += f'<div class="hd"><h2>{_("规则")}</h2><button type="button" id="rnew">{_("新增规则")}</button></div><div class="pills" id="rds" role="group" aria-label="{_("选择部门")}">' + "".join(f'<button type="button" data-rd="{E(i)}" aria-pressed="false">{E(name)}{f" {n[i]}" if n[i] else ""}</button>' for i, name in tabs) + "</div>"
+    for i, name in tabs:
+        mine, body = [r for r in rs if home_(r) == i], ""
+        for st, tell in (("new", _("从以往的资料中整理，采用后才开始执行")), ("on", _("写入任务简报，验收时逐条核对")), ("try", _("你只提过一次，先作参考；再提一次即必须遵守"))):
+            if xs := sorted((r for r in mine if r["state"] == st), key=lambda r: (r["kinds"], r["id"])):
+                every = f'<div class="btns">{say(f"Rpass:{i}@{len(co.shown(s, i))}", _("采用「{}」等着过目的 {} 条规则", name, len(xs)), _("全部采用"))}</div>' if st == "new" else ""
+                body += f'<div class="hd"><div><h3>{rulebook.STATES[st]}<i>{len(xs)}</i></h3><span class="small">{tell}</span></div>{every}</div><div class="rls">{"".join(rule_card(s, r, record) for r in xs)}</div>'
+        body = body or f'<div class="card">{_("还没有规则。你对成品提出的意见会整理到这里，你也可以自己新增。")}</div>'
+        if go := [k.split("|", 1)[1] for k, v in s["trust"].items() if v["on"] and k.split("|", 1)[0] == i]:
+            body += f'<div class="hd"><div><h3>{_("已改由审查员验收的")}</h3><span class="small">{_("由另一个 AI 按规则核对，不再请你逐件确认。点击某一类，即可恢复为先由你确认")}</span></div></div><div class="chips">' + "".join(say(f"Rask:{i}|{k}", _("「{}」恢复为先由我确认", k), k + " ×", "chip") for k in go) + "</div>"
+        if off := [r for r in mine if r["state"] == "off" and not r.get("into")]:
+            body += f'<details class="more"><summary>{_("停用的 {} 条", len(off))}</summary><div class="rls">{"".join(rule_card(s, r, record) for r in off)}</div></details>'
+        ids = ["partner"] if i == "partner" else [x for x in s["org"] if co.under(s, x, i)]
+        facts = "".join(f'<h4>{E(co.spot_name(s, x))}</h4><ul>' + "".join(f'<li>{E(m["text"])}<small>{E(m["t"][5:10])}</small></li>' for m in reversed(s["memory"][x])) + "</ul>" for x in ids if s["memory"].get(x) and x in s["org"])
+        if facts:
+            body += f'<details class="more fs"><summary>{_("工作中记录的事实")}</summary>{facts}</details>'
+        out += f'<div class="rd" data-d="{E(i)}" hidden>{body}</div>'
+    return out
+
+
+def rule_box(s):
+    """改一条规则、加一条规则的弹窗。"""
+    spots_ = [("partner", _("全公司"))] + [(d["id"], d["name"]) for d in depts(s)] + [(p["id"], p["name"]) for p in s["projects"].values() if p["state"] not in ("done", "paused", "archived")]
+    line = lambda i, t, hint: f'<label for="{i}">{t}</label><input id="{i}" maxlength="{co.room(120)}" placeholder="{E(hint)}">'
+    return (f'<dialog class="addb" id="rub" aria-labelledby="ruh"><form><h2 id="ruh"></h2><div id="ruw"><label for="rua">{_("适用范围")}</label><select id="rua">' + "".join(f'<option value="{E(i)}">{E(n)}</option>' for i, n in spots_) + "</select></div>"
+            f'<label for="rut">{_("规则")}</label><textarea id="rut" rows="3" maxlength="{co.room(120)}" placeholder="{E(_("用一句话写明可以核对的要求，例如：字幕每行不超过 16 个字"))}"></textarea>'
+            + line("ruk", _("适用的成品"), _("例如：视频字幕、封面。不填则适用于所有成品")) + line("rub1", _("反例"), _("选填")) + line("rug", _("正例"), _("选填"))
+            + f'<p class="small">{_("保存后立即生效，并成为必须遵守的规则。尚未验收的任务也按它核对。")}</p><p class="err" id="rue" role="alert" hidden></p><div class="btns"><button type="button" id="run">{_("取消")}</button><button type="submit" class="pri" id="ruy">{_("保存")}</button></div></form></dialog>')
+
+
 def records(s, ev):
     st = lambda x: _("用完作废") if not x["left"] else _("过期作废") if co.now() > co.parse_ts(x["until"]) else _("还没用")
     g = sorted(s["grants"].values(), key=lambda x: x["id"], reverse=True)[:12]
@@ -1003,7 +1078,7 @@ function whys(){mem.set('why',why);$$('.why').forEach(x=>{const k=x.dataset.w;co
 document.addEventListener('input',e=>{const x=e.target;if(x.classList.contains('why')){const k=x.dataset.w;if(x.value)why[k]={q:x.dataset.q,t:x.value};else delete why[k];show()}});
 $$('.sw').forEach(b=>b.dataset.now=b.getAttribute('aria-checked'));
 // 已经处理掉的事，从攒着的答复里去掉
-Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`«停线调到 ${cap.dataset.now}%»`:k==='auto'?bag.auto.startsWith('«打开»')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('«打开»')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:/^H-/.test(k)?ORG[id]?.to&&!bag[k].endsWith(AIS[ORG[id].k]):k[0]==='K'||$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
+Object.keys(bag).forEach(k=>{const id=k.slice(2),ok=k==='cap'?cap&&bag.cap!==`«停线调到 ${cap.dataset.now}%»`:k==='auto'?bag.auto.startsWith('«打开»')===($('[data-k=auto]').dataset.now!=='true'):/^P-/.test(k)?PROJ[id]&&bag[k].includes('«打开»')!==PROJ[id].auto:/^S-/.test(k)?PROJ[id]&&PROJ[id].wait&&bag[k].includes(PROJ[id].wait):/^L-/.test(k)?PROJ[id]&&!PROJ[id].flow.length:/^H-/.test(k)?ORG[id]?.to&&!bag[k].endsWith(AIS[ORG[id].k]):k==='learn'?bag.learn.startsWith('«打开»')===($('[data-k=learn]').dataset.now!=='true'):k[0]==='K'||$$('[data-say]').some(b=>b.dataset.k===k&&b.dataset.say===bag[k]);if(!ok)delete bag[k]});
 Object.keys(why).forEach(k=>{const q=k[0]==='S'?PROJ[k.slice(2)]?.head:$$('.why').find(x=>x.dataset.w===k)?.dataset.q;if(!q||q!==why[k].q)delete why[k]});
 let bye=0;function show(){const n=Object.keys(full()).length;clearTimeout(bye);$('.bagw').classList.toggle('none',!n);$$('[data-say]').forEach(b=>press(b,b.dataset.k in bag?bag[b.dataset.k]===b.dataset.say:b.dataset.cur));$$('.sw').forEach(b=>b.setAttribute('aria-checked',(b.dataset.now==='true')!==(b.dataset.k in bag)));
  if(cap){cap.value=bag.cap?parseInt(bag.cap.match(/\d+/)[0]):cap.dataset.now;$('#capv').textContent=cap.value}
@@ -1022,6 +1097,15 @@ nb.onpointerdown=e=>{if(e.target===nb)nb.close()};nb.onclick=e=>{const b=e.targe
 $('form',nb).onsubmit=async e=>{e.preventDefault();const t=nx.value.trim(),k='N-'+nk;if(!t||going)return;going=ny.disabled=nx.readOnly=true;
  if(!APP){nb.close();going=nx.readOnly=false;const ok=await clip(`«新增»${nk==='any'?'':' '+$(`[data-add=${nk}]`,nb).textContent}«：»${t}`);if(ok)mem.set('add',null);return note(ok?'«已复制»':'«没复制成»',ok?'«贴给合伙人才生效»':'«写的内容还在，再点「新增」重试»')}
  try{const r=(await post('/do',{[k]:t}))[k];if(!r.ok)throw Error(r.msg);mem.set('add',null);nb.close();again(['«已经提交»',r.ear?'«合伙人收到了，正在安排»':'«合伙人下次醒来就办»'])}catch(x){going=false;draft();$('#adde').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#adde').hidden=false}};
+// 记忆页：换部门、改规则、加规则
+const RD=$$('#rds button'),rd=k=>{if(!RD.some(b=>b.dataset.rd===k))k=(RD.find(b=>/\d$/.test(b.textContent)&&b.dataset.rd!=='partner')||RD[0]).dataset.rd;RD.forEach(b=>press(b,b.dataset.rd===k));$$('.rd').forEach(x=>x.hidden=x.dataset.d!==k);mem.set('rd',k)};rd(mem.get('rd'));
+const ru=$('#rub'),rf={text:$('#rut'),kinds:$('#ruk'),bad:$('#rub1'),good:$('#rug')};let rk='',saving=false;
+const rule=(k,d)=>{rk=k;$('#ruh').textContent=k?'«修改规则»':'«新增规则»';$('#ruw').hidden=!!k;if(!k)$('#rua').value=mem.get('rd')||'partner';for(const x in rf)rf[x].value=d[x]||'';$('#rue').hidden=true;$('#ruy').textContent=APP?'«保存»':'«复制»';ru.showModal();rf.text.focus()};
+document.addEventListener('click',e=>{const a=e.target.closest('[data-re]'),b=e.target.closest('[data-rd]');if(a)rule(a.dataset.re,JSON.parse(a.dataset.j));else if(b){rd(b.dataset.rd);if(b.dataset.rr)$('#r-'+b.dataset.rr)?.scrollIntoView({behavior:still?'auto':'smooth',block:'center'})}else if(e.target.closest('#rnew'))rule('',{})});
+ru.onpointerdown=e=>{if(e.target===ru)ru.close()};$('#run').onclick=()=>ru.close();
+$('form',ru).onsubmit=async e=>{e.preventDefault();const d={};for(const x in rf)d[x]=rf[x].value.trim();if(!d.text||saving)return;const k=rk?'Rset:'+rk:'Rnew:'+$('#rua').value;
+ if(!APP){ru.close();const ok=await clip(`${rk?'«修改规则»':'«新增规则»'} ${rk||$('#rua').selectedOptions[0].textContent}«：»${[d.text,d.kinds&&'«适用的成品»«：»'+d.kinds,d.bad&&'«反例»«：»'+d.bad,d.good&&'«正例»«：»'+d.good].filter(Boolean).join('«，»')}`);return note(ok?'«已复制»':'«没复制成»','«贴给合伙人才生效»')}
+ saving=true;try{const r=(await post('/do',{[k]:JSON.stringify(d)}))[k];if(!r.ok)throw Error(r.msg);ru.close();again(['«已经保存»','«尚未验收的任务也按它核对»'])}catch(x){$('#rue').textContent=x.message||'«连不上本机服务，重新打开 app 再试»';$('#rue').hidden=false}finally{saving=false}};
 // 图点开放大，左右键换一张
 const big=document.body.appendChild(Object.assign(document.createElement('dialog'),{className:'big'}));let zs=[],zi=0;
 const zoom=i=>{zi=(i+zs.length)%zs.length;const z=zs[zi];big.innerHTML=`<img src="${esc(z.dataset.zoom)}" alt=""><p>${esc(z.dataset.name)}</p><nav>${zs.length>1?`<button type="button" data-z="-1">«上一张»</button><button type="button" data-z="1">«下一张»</button>`:''}<button type="button" data-z="0">«关掉»</button></nav>`};
@@ -1104,8 +1188,8 @@ def render(s, y, ev, plan):
             f'<div class="rp"><span class="cap tx">{_("置顶项目")}</span><div id="pins"></div><div class="hint tx">{_("常看的项目，点它卡片上的图钉，就会留在这里")}</div></div>{quota}{nav("set")}'
             f'<button type="button" class="ri fix" id="fix" aria-pressed="false" aria-label="{_("展开侧边栏")}">{I["fix"]}<span class="tx">{_("展开侧边栏")}</span></button>')
     urgent = sum(1 for r in act if r[0] >= 100)
-    titles = {**dict(VIEWS.items()), "skills": _("公司会用的 skill"), "home": (_("{} 件事等你", n) + (_("，{} 件今天就要", urgent) if urgent else "")) if n else _("今天没有等你的事"), "asks": _("等你处理的事"), "people": _("公司里都有谁"), "usage": _("额度够不够"), "log": _("公司做过什么")}
-    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent, told), "projects": projects(s, V, kept), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "skills": skills(s), "log": records({**s, "tasks": {**s["tasks"], **{i: t for i, t in every["tasks"].items() if any(t["project"] == p["id"] for p in kept)}}}, ev), "set": settings(s, plan)}
+    titles = {**dict(VIEWS.items()), "rules": _("公司记住了什么"), "skills": _("公司会用的 skill"), "home": (_("{} 件事等你", n) + (_("，{} 件今天就要", urgent) if urgent else "")) if n else _("今天没有等你的事"), "asks": _("等你处理的事"), "people": _("公司里都有谁"), "usage": _("额度够不够"), "log": _("公司做过什么")}
+    body = {"home": home(s, V, act, wait, tip), "asks": asks(s, act, wait, info, sent, told), "projects": projects(s, V, kept), "people": '<div class="tr" id="tree"></div>', "usage": usage(s, plan, tip), "rules": rules(s), "skills": skills(s), "log": records({**s, "tasks": {**s["tasks"], **{i: t for i, t in every["tasks"].items() if any(t["project"] == p["id"] for p in kept)}}}, ev), "set": settings(s, plan)}
     old = y.get("_t") and (co.now() - co.parse_ts(y["_t"])).total_seconds() > 86400
     say_it = lambda x: re.sub("«(.+?)»", lambda m: _(m[1]), x)  # 样式和脚本里要翻译的字用 « » 括着
     js = lambda x: json.dumps(x, ensure_ascii=False).replace("<", "\\u003c")
@@ -1115,4 +1199,4 @@ def render(s, y, ev, plan):
             f'<main class="main"><div class="head"><div class="ttl"><span id="tic"></span><div><div class="eye"><span id="hi">{_("进度是 {} 的，可能旧了", E(y["_t"][5:])) if old else ""}</span></div><h1 id="title">{_("公司总看板")}</h1></div></div><div id="cols" role="group" aria-label="{_("卡片怎么排")}"><button type="button" data-cols="3" aria-label="{_("三列")}" title="{_("三列")}">{I["c3"]}</button><button type="button" data-cols="1" aria-label="{_("一列，图和视频看得更大")}" title="{_("一列")}">{I["c1"]}</button></div><button type="button" id="add">{I["plus"]}{_("新增")}</button><button type="button" class="btn" id="pinit" hidden>{I["pin"]}<span></span></button></div>'
             + "".join(f'<section class="view" id="v-{k}" aria-label="{VIEWS[k]}">{v}</section>' for k, v in body.items())
             + f'<section class="view" id="v-p" aria-label="{_("项目详情")}"></section>'
-            + f"</main></div>{bag(s)}{add_box()}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},AIS={js(can_give(s))},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, CARDS))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")
+            + f"</main></div>{bag(s)}{add_box()}{rule_box(s)}<script>const DATA={js(d)},ME={js(me)},TITLES={js(titles)},AIS={js(can_give(s))},ORG={js(org_data(s, V))},PROJ={js(project_data(s, y, V, CARDS))},ICON={js({k: I[k] for k in (*HUE, 'user', 'send', 'people', 'self', 'un') if k in I})},HUE={js(HUE)};{say_it(JS)}</script></body></html>")

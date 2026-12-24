@@ -37,7 +37,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import ai  # noqa: E402
 from lang import _, langs  # noqa: E402
-MINE = ("app.py", "co.py", "ai.py", "words.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
+MINE = ("app.py", "co.py", "ai.py", "words.py", "rulebook.py", "lang.py", "lang.en.json")  # 起动时读进来就一直用着的，变了要整个换
 OPENABLE = {".md", ".txt", ".html", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".csv", ".gif", ".svg", ".mp4", ".mov", ".mp3", ".wav", ".m4a"}
 BUNDLE = re.compile(r"\.[A-Za-z][A-Za-z0-9]*")  # 名字像「某某.app」的文件夹是程序，点了会跑起来，不开；「v3.0.2-截图」这样的只是文件夹
 SYNC_EVERY = 300
@@ -61,6 +61,12 @@ def do(s, k, text):
     whole = text.strip()
     if re.fullmatch(r"N-[a-z]+", k) and whole:  # 点「新增」写的需求，原样记。放最前面：里面写什么都不当成别的命令
         return co_run("say", "--key", k, f"--text={whole}")
+    if (m := re.fullmatch(r"R(set|new):(\S+)", k)) and whole:  # 「记忆」页上改的、加的规则
+        return co_run("rule", "user", m[1], m[2], f"--text={whole}")
+    if m := re.fullmatch(r"R(on|off|pass|ask):(.+)", k):
+        return co_run("rule", "user", m[1], m[2])
+    if k == "learn":
+        return co_run("rule", "user", "learn", "on" if re.match("打开|Turn on", text) else "off")
     text, more = text.partition("｜")[::2]  # 竖线后面是用户补的一句话
     more = re.sub(r"\s+", " ", more).strip()[:200]
     quote = "--quote=" + _("看板上点的：{}", text) + (f"｜{more}" if more else "")

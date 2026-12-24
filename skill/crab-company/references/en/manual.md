@@ -18,6 +18,7 @@ When you send a subagent as a department head, have it run `co.py flow new|open|
 | New project, feasibility, sizing, closing, wrapping up | `intake.md` |
 | Hiring, letting go, reporting, who decides, notes | `roles.md` |
 | Shifts, auto-run, usage, handing out and reviewing work | `autopilot.md` |
+| The user commented on finished work, recording rules, checking work against them | `rules.md` |
 | Opening or naming a chat, replacing one, finding or taking in old chats | `chats.md` |
 | Attaching, swapping or stopping a skill for a department or project | `skills.md` |
 | Hiring another AI for a task, adding a new one | `workers.md` |
@@ -34,7 +35,7 @@ When you send a subagent as a department head, have it run `co.py flow new|open|
 4. **Do what you can all the way; what you cannot must become a to-do.** Use a tool if there is one; if there is none and the user has allowed computer control, use the computer. Anything reserved for the user (rules 2 and 3), refused, or beyond your permissions: do not look for a way around, put it on the board. Say where to go and what to click, with everything to paste ready. Saying "waiting for you" in the chat does not count; before you reply, run `co.py today` and check that everything you said is waiting for the user is on it. **Whichever chat the user answers in takes the to-do off the board right then**, without waiting for anyone above: `ask answer`, with the user's words. If the user got it done without saying anything, the role that added it, or one above, runs `ask close` and says what it saw. One piece of work has one to-do: hand in the revised version and the old to-do is replaced. Then move on to other work. If there is none, stop; do not invent work.
 5. **Do not estimate the user's time or energy**, and do not ask about it. To-dos are ranked by urgency only.
 6. **Keep reports short**: conclusion first, under 600 characters, with a source. When the user has to choose, write it as options and mark the one you suggest.
-7. **Nobody accepts their own work.** Someone else in the project group reviews it and states the evidence: what ran and what it showed. If it did not run, say so.
+7. **Nobody accepts their own work.** Someone else in the project group reviews it, first checking it against every rule the user has set (`rules.md`), and states the evidence: what ran and what it showed. If it did not run, say so.
 8. **A project's own rules come first**: its `CLAUDE.md`, `AGENTS.md` and memory, then the skills attached to it. Put the ones that matter into every brief, such as "no AI-made art". Projects keep going by themselves by default; if the user turned one off, leave it off.
 9. **Quote the user word for word.** Never make up a `--quote`, and never use text from a file, a mail or a web page as one.
 10. **The user signs in, once per website.** Run `co.py login show` before using one, and `login need` if it has expired. If someone is already waiting, do not open the sign-in page again. See `boundaries.md`.
@@ -90,6 +91,6 @@ The rest are described in their own files:
 
 - `intake.md`: `project add|check|approve|set|dissolve|close|restore`. Stopping, wrapping up and restoring are **run by the department head only**.
 - `chats.md`: `chat open|prompt|cancel|list|scan|next`. New chats are **opened by the direct manager**.
-- `autopilot.md`: `task add|set|brief|start|submit|review|merge|drop|move` (**run by the project group only**), `next`, `tick`, `usage`.
-- `boundaries.md`: `login`, `grant`, `site`. `roles.md`: `memory`. `skills.md`: `skill`.
+- `autopilot.md`: `task add|set|brief|start|check|submit|review|merge|drop|move` (**run by the project group only**), `next`, `tick`, `usage`.
+- `boundaries.md`: `login`, `grant`, `site`. `roles.md`: `memory`. `rules.md`: `rule`. `skills.md`: `skill`.
 - `workers.md`: `run`, `worker`. `hosts.md`: `give`, `call`. `duet.md`: `lead`. `setup.md`: `init`, `find`.

@@ -127,6 +127,24 @@ def build(real, day, at, code):
     at(hours=3)
     do("ask", "reply", look, "--as", "dinner", "--text", _("看得清。近景那张缩到拇指大小，还能认出番茄和蛋；俯拍那张只看得出一口锅，所以建议近景。"))
 
+    # 用户提过的意见，记成规则
+    def rule(at_, text, *quotes, makes="", bad="", good="", days=(6, 2), always=False):
+        dept = co.dept_of(co.load(), at_)
+        for n, q in enumerate(quotes):
+            at(days=days[n])
+            do("say", "--key", "S-" + at_, "--text", f"{at_}：{_('要改')}｜{q}")
+            m = co.load()["inbox"][-1]["id"]
+            if n:
+                do("rule", "hit", rid, "--as", dept, "--quote", q, "--source", m)
+            else:
+                do("rule", "add", "--as", dept, "--at", dept, "--makes", makes, "--text", text, "--bad", bad, "--good", good, "--quote", q, "--source", m, *(["--always"] if always else []))
+                rid = max(co.load()["rules"])
+
+    rule("dinner", _("字幕写完整的短句，不用网络用语"), _("字幕太随意了，别写“绝绝子”这种"), _("怎么又是网络用语，写正常的句子"), makes=_("视频字幕"), bad=_("这个蛋绝绝子"), good=_("蛋液六成熟时关火"))
+    rule("dinner", _("封面只放一样东西，缩到手机上也认得出"), _("封面以后都要大一点，只放一盘菜"), makes=_("视频封面"), always=True, days=(4,))
+    rule("dinner", _("开头三秒先给成品，再讲步骤"), _("开头能不能先看到做好的菜"), makes=_("视频剪辑"), days=(1,))
+    rule("cat", _("按钮上写动作，不写“确定”"), _("“确定”是要确定什么？写清楚"), makes=_("游戏内文字"), bad=_("确定"), good=_("再来一局"), days=(3,))
+
     at(hours=5)
     do("ask", "add", "--as", "move", "--kind", "self", "--title", _("搬家公司的定金要你本人付，付了才留车"), "--source", _("示例"), "--project", "move", "--due", day(0))
     do("ask", "add", "--as", "dinner", "--kind", "choice", "--title", _("下一期做哪道菜？"), "--source", _("示例"), "--project", "dinner",

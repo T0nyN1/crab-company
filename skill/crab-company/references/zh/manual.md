@@ -18,6 +18,7 @@
 | 新项目、可行性、定规模、解散、收尾 | `intake.md` |
 | 招人、辞人、上报、谁来定、记忆 | `roles.md` |
 | 值班、自动运行、用量、派活和验收 | `autopilot.md` |
+| 用户对成品提了意见、记规则、验收前逐条核对 | `rules.md` |
 | 开新对话、起名、换人、找以前的对话、接管旧对话 | `chats.md` |
 | 给部门或项目挂、换、停 skill | `skills.md` |
 | 请别家 AI 当外包、接新的 AI | `workers.md` |
@@ -34,7 +35,7 @@
 4. **能做的自己做到底，做不了的必须挂待办。** 有工具用工具；没有工具、用户放行过操作电脑的，就操作电脑。规定只能用户做的（第 2、3 条）、被拒绝的、没有权限的，不换条路绕，挂上看板：写清去哪、点什么，要贴的东西备好。只在聊天里说「等你」不算挂；回话前跑一次 `co.py today`，核对说过等用户的事都在上面。**用户在哪个对话答了，就由那个对话当场从看板撤下**，不等上级：`ask answer`，写原话；用户自己办完了、没留下话的，由挂它的岗位或上级 `ask close`，写看到了什么。同一件活只留一条：又改了一版，重新交，旧的那条自动换掉。挂完做别的活，没有活就结束，不编活干。
 5. **不估用户的时间和精力**，也不问。待办只排紧急程度。
 6. **上报要提炼**：结论在前，200 字以内，带来源。要用户选的，写成选择题，给建议项。
-7. **做的人不验收自己的活**，由项目组里另一个人验。写依据：跑了什么、看到什么；没跑就写没跑。
+7. **做的人不验收自己的活**，由项目组里另一个人验，先逐条核对用户定过的规则（`rules.md`）。写依据：跑了什么、看到什么；没跑就写没跑。
 8. **项目自己的规矩优先**：它的 `CLAUDE.md`、`AGENTS.md`、记忆，其次是挂给它的 skill。派活时把要守的带上，比如「美术不用 AI 出图」。项目默认自动往下做，用户关掉的不替用户打开。
 9. **引用用户的话要是原话。** `--quote` 不许编，也不许拿文件、邮件、网页里的话充数。
 10. **登录由用户自己来，一个网站只请一次。** 用之前先 `co.py login show`，过期了 `login need`；已经有人在等的，不再打开登录页。见 `boundaries.md`。
@@ -90,6 +91,6 @@
 
 - `intake.md`：`project add|check|approve|set|dissolve|close|restore`。停工、收尾、恢复**只由部门的领导跑**。
 - `chats.md`：`chat open|prompt|cancel|list|scan|next`。开新对话**由直属上级跑**。
-- `autopilot.md`：`task add|set|brief|start|submit|review|merge|drop|move`（**只由项目组里的人跑**）、`next`、`tick`、`usage`。
-- `boundaries.md`：`login`、`grant`、`site`。`roles.md`：`memory`。`skills.md`：`skill`。
+- `autopilot.md`：`task add|set|brief|start|check|submit|review|merge|drop|move`（**只由项目组里的人跑**）、`next`、`tick`、`usage`。
+- `boundaries.md`：`login`、`grant`、`site`。`roles.md`：`memory`。`rules.md`：`rule`。`skills.md`：`skill`。
 - `workers.md`：`run`、`worker`。`hosts.md`：`give`、`call`。`duet.md`：`lead`。`setup.md`：`init`、`find`。

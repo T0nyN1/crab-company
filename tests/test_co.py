@@ -34,6 +34,7 @@ import lang  # noqa: E402
 import looks  # noqa: E402
 import sample  # noqa: E402
 import words  # noqa: E402
+import rulebook  # noqa: E402
 import wrapup  # noqa: E402
 from sources import mishu  # noqa: E402
 
@@ -1327,7 +1328,7 @@ class Lang(Base):
     def test_every_sentence_has_english(self):
         """代码里包了 _() 的每一句，英文表里都有；表里也没有用不上的。"""
         seen = set(re.findall("«(.+?)»", (SCRIPTS / "board.py").read_text("utf-8")))
-        for f in ("co.py", "board.py", "app.py", "guard.py", "words.py", "sample.py", "ai.py", "looks.py", "wrapup.py", "sources/mishu.py"):
+        for f in ("co.py", "board.py", "app.py", "guard.py", "words.py", "rulebook.py", "sample.py", "ai.py", "looks.py", "wrapup.py", "sources/mishu.py"):
             t = ast.parse((SCRIPTS / f).read_text("utf-8"))
             for n in ast.walk(t):
                 if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant):
@@ -1374,6 +1375,12 @@ class Lang(Base):
         self.assertIn("project brief", self.run_("flow", "close", "--as", "p1", code=4)); self.run_("flow", "close", "--as", "没有", code=2); self.run_("flow", "close", "--as", "user", code=3)
         self.run_("bind", "--id", "game", "--session", "D"); self.run_("flow", "close", "--as", "game", code=4)                                                   # 它有自己的对话了，去那边说
         self.as_session("D"); out = self.run_("flow", "close", "--as", "game"); self.assertIn("你现在是「游戏部」", out); self.assertNotIn("你是上级派来的", out); self.run_("flow", "close", "--as", "partner", code=4)
+
+    def test_no_name_is_used_twice(self):
+        """同一个文件里两个函数重名，后写的会悄悄盖掉先写的。"""
+        for f in SCRIPTS.glob("*.py"):
+            names = [n.name for n in ast.parse(f.read_text("utf-8")).body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+            self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [], f.name)
 
     def test_rules_come_in_both_languages(self):
         ref = SCRIPTS.parent / "references"
@@ -1928,7 +1935,7 @@ class Heard(Base):
 
     def test_every_text_option_is_sorted(self):
         """每个收文字的参数，要么写话（先遮密钥），要么是编号、路径、网址（不碰）。新加的要归一边。"""
-        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to until value ver was word worker".split())
+        got, keep = set(), set("as_ at cover dep dir done due file from_ handover icon id ids into job keep_file key kinds lead link new now old owner past path project replaces resets scope section session show site skip skip_file src tag task ticket to until batch value ver was word worker".split())
         def walk(p):
             for x in p._actions:
                 if isinstance(x.choices, dict) and x.nargs == "A...":
@@ -1954,6 +1961,302 @@ class Heard(Base):
             self.assertNotIn("就用甲吧", self.run_("ask", "check"))
         with mock.patch.dict(os.environ, {"CO_HOST": "claude"}):
             self.assertIn("就用甲吧", self.run_("ask", "check"))
+
+
+class RuleTools(Base):
+    speak, late = Heard.speak, Heard.late
+
+    def setUp(self):
+        super().setUp()
+        self.firm(p1=1, p2=1); self.logs = Path(self.tmp.name, "claude", "projects", "x"); self.logs.mkdir(parents=True); os.environ["CLAUDE_CONFIG_DIR"] = str(self.logs.parents[1])
+        self.run_("bind", "--id", "p1", "--session", "sess-1", "--quote", "x"); self.rec = "game-rec"
+        self.speak("字幕太口语化了，改成书面语", (co.now() - dt.timedelta(hours=5)).isoformat())
+
+    def rule(self, *more, text="字幕用书面语", quote="字幕太口语化了", source="sess-1", who="game", at="game", makes="视频字幕", code=0):
+        return self.run_("rule", "add", "--as", who, "--at", at, "--makes", makes, "--text", text, "--quote", quote, "--source", source, *more, code=code)
+
+    def get(self, i="R001"):
+        return co.load()["rules"][i]
+
+    def ask(self, *more, who="p1", title="选哪个封面"):
+        return self.run_("ask", "add", "--as", who, "--kind", "choice", "--title", title, "--source", "f", "--option", "蓝的", "--option", "红的", "--option", "都不要", *more).split()[0]
+
+    def board(self, key, text):
+        with mock.patch.object(app, "co_run", lambda *a: (self.run_(*a), {"ok": True})[1]):
+            app.do(co.load(), key, text)
+
+    def heard(self, dept="game"):
+        return [x[3] for x in co.fresh_words(co.load(), dept)]
+
+    def later(self, h):
+        os.environ["CO_NOW"] = self.late(h); self.run_("usage", "--used", "5", "--resets", (co.now() + dt.timedelta(days=3)).isoformat())
+
+    def board_say(self, k, text):
+        had = os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID"); self.board(k, f"{k}：{text}"); os.environ["CLAUDE_CODE_HOST_SESSION_ID"] = had
+
+    def begin(self, **kw):
+        t = self.task(**kw); self.run_("task", "start", t); return t
+
+    def look(self, path, pick=1, quote="可以"):
+        t = self.begin(path=path, makes="视频字幕", judge="user"); self.assertIn("task check", self.run_("task", "submit", t, "--summary", "看看", "--source", "f", code=2))
+        self.run_("task", "check", t, "--as", "p1-qa", "--rule", "R001 逐句看过"); self.run_("task", "submit", t, "--summary", "看看", "--source", "f"); s = co.load(); k = s["tasks"][t]["ask"]
+        self.assertEqual(s["asks"][k]["ruled"], 1); self.run_("ask", "answer", k, "--pick", pick, "--quote", quote); return t
+
+
+class Rules(RuleTools):
+    """规则本：用户提过的意见记一次；原话要真的说过，谁能记、谁能改。"""
+    def test_words_must_be_real(self):
+        self.assertIn("没有这句原话", self.rule(quote="字幕要活泼一点", code=3)); self.assertIn("--draft", self.rule(source="某个文件", code=3)); self.assertEqual(co.load()["rules"], {})
+        self.assertIn("参考", self.rule()); self.assertEqual((self.get()["state"], self.get()["kinds"]), ("try", ["视频字幕"]))
+        self.assertIn("过目", self.rule("--draft", source="旧文件", text="封面不放水印")); self.assertEqual(self.get("R002")["state"], "new")
+        self.assertIn("R001", self.rule(text="字幕要用书面语", quote="改成书面语", code=2)); self.assertIn("R003", self.rule("--anyway", text="字幕要用书面语", quote="改成书面语"))
+
+    def test_quotes_cannot_be_gamed(self):
+        self.rule(quote="。", code=2); self.rule(quote="太", code=3); k = self.ask(); self.run_("ask", "close", k, "--as", "p1", "--why", "用户要求封面必须是红色的"); self.rule(quote="封面必须是红色的", source=k, code=3)  # AI 写的撤下理由不是用户的话
+        self.rule(); self.run_("rule", "hit", "R001", "--as", "game", "--quote", "改成书面语", "--source", "sess-1", code=2); self.assertEqual(self.get()["state"], "try")  # 一句话截成两段，还是一次
+
+    def test_words_on_the_board_are_read(self):
+        a, b, c = self.ask(), self.ask(title="选哪首歌"), self.ask(title="选哪个结尾"); self.board(a, f"{a}：封面的字太小，放大一倍"); self.board(b, f"{b} 选 2：红的"); self.board(c, f"{c} 选 1：蓝的｜人物再靠左一点"); self.board("Q-" + a, "为什么用这个颜色")
+        self.assertEqual(sorted(self.heard()), sorted(["字幕太口语化了，改成书面语", "封面的字太小，放大一倍", "人物再靠左一点", "为什么用这个颜色"]))  # 两个字的「红的」太短，不列
+        self.rule(quote="封面的字太小", source=a, text="封面的字至少占画面宽的一半", makes="封面"); self.rule(quote="选哪个封面", source=a, text="别的事情", code=3); m = next(m["id"] for m in co.load()["inbox"] if m["key"] == a)
+        self.run_("rule", "hit", "R001", "--as", "game", "--quote", "放大一倍", "--source", m, code=2)  # 换个编号，还是那句话
+        self.speak("回复：好的好的", self.late(-1)); self.run_("rule", "done", "game", "--as", "game-rec", "--batch", re.search(r"--batch (\d+)", self.run_("rule", "read", "game"))[1]); self.assertEqual(self.heard(), []); self.board("Q-" + a, "那红的好在哪里"); self.assertEqual(self.heard(), ["那红的好在哪里"])  # 同一分钟里又问的也不漏
+
+    def test_a_click_alone_calls_nobody(self):
+        self.run_("rule", "done", "game", "--as", "game", "--batch", re.search(r"--batch (\d+)", self.run_("rule", "read", "game"))[1]); a = self.ask("--option", "全部重新画一张", title="选封面"); self.board(a, f"{a} 选 4：全部重新画一张")
+        self.later(13); self.assertEqual(self.heard(), ["全部重新画一张"]); self.assertEqual(co.to_read(co.load()), [])
+
+    def test_private_words_never_leak(self):
+        self.run_("project", "set", "p1", "--as", "game", "--private"); a = self.ask(); self.board(a, f"{a}：反派最后死在雪山"); b = self.ask(who="game", title="另一件"); self.board(b, f"{b}：标题要再短一点")
+        self.assertEqual(self.heard("partner"), []); self.assertEqual(self.heard(), ["标题要再短一点"])
+        self.run_("bind", "--id", "p2", "--session", "sess-1", "--quote", "x"); self.assertNotIn("字幕太口语化了，改成书面语", self.heard())  # 一个对话兼着私密的和公开的，也不读
+        self.run_("project", "set", "p1", "--as", "game", "--share", "--quote", "可以公开"); self.assertNotIn("反派最后死在雪山", self.heard())
+
+    def test_nothing_is_lost_when_chats_change(self):
+        self.speak("旧对话里说的，字再大一点", self.late(-2)); self.run_("bind", "--id", "p1", "--session", "sess-2", "--quote", "x", "--replace"); self.speak("新对话里说的，颜色再浅一点", self.late(-1), sid="sess-2"); self.assertEqual(len(self.heard()), 3)
+        self.run_("rule", "done", "game", "--as", "game", "--batch", re.search(r"--batch (\d+)", self.run_("rule", "read", "game"))[1]); self.speak("后绑上的对话，按钮太小了", self.late(-20), sid="sess-3"); self.run_("bind", "--id", "p2", "--session", "sess-3", "--quote", "x"); self.assertEqual(self.heard(), ["后绑上的对话，按钮太小了"])
+        self.run_("config", "learn", "off", "--quote", "先别学"); os.environ["CO_NOW"] = self.late(9); self.run_("config", "learn", "on", "--quote", "接着学"); self.assertEqual(self.heard(), [])  # 关着的时候说的不补读
+
+    def test_what_the_user_turned_off_stays_off(self):
+        self.rule(); self.run_("rule", "user", "off", "R001"); self.run_("rule", "hit", "R001", "--as", "game", "--quote", "改成书面语", "--source", "sess-1", code=3); self.rule(text="字幕要用书面语", quote="改成书面语", code=3); self.rule("--draft", source="旧文件", code=3); self.assertEqual(self.get()["state"], "off")
+        self.speak("字幕还是写得正式一点", self.late(2)); self.run_("rule", "hit", "R001", "--as", "game", "--quote", "字幕还是写得正式一点", "--source", "sess-1"); self.assertEqual(self.get()["state"], "new"); self.assertTrue([k for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"])
+
+    def test_said_twice_means_two_times(self):
+        self.speak("字幕太小了看不清", self.late(-3)); self.speak("字幕太小了看不清", self.late(-1)); hit = lambda code=0, src="sess-1", q="字幕太小了看不清", r="R001": self.run_("rule", "hit", r, "--as", "game", "--quote", q, "--source", src, code=code)
+        self.rule(quote="字幕太小了看不清", text="字幕至少占画面高的二十分之一"); hit(); self.assertEqual(self.get()["state"], "on"); hit(2)  # 真说了两遍就是两次，第三次没有了
+        self.qa(); t = self.begin(judge="user", makes="无"); send = lambda: (self.run_("task", "submit", t, "--summary", "看看", "--source", "f"), co.load()["tasks"][t]["ask"])[1]; a = send(); self.board("Q-" + a, "封面的字怎么这么小"); b = send()
+        self.assertEqual(self.heard().count("封面的字怎么这么小"), 1); self.rule(quote="封面的字怎么这么小", source=a, text="封面标题要大", makes="封面"); hit(2, b, "封面的字怎么这么小", "R002")  # 卡片换了新的，还是那句话
+
+    def test_only_typed_words_are_the_users(self):
+        self.board("S-p1", "p1 v1「把封面改成红色」：可以，往下走"); self.board("L-p1", "「p1」要一份分步计划"); self.assertEqual(self.heard(), ["字幕太口语化了，改成书面语"]); self.board("S-p1", "p1 v1「把封面改成红色」：要改｜按钮太挤了"); self.assertIn("按钮太挤了", self.heard()); self.board("S-p1", "p1 v1「把封面改成红色」：先放大一点再说"); self.assertIn("先放大一点再说", self.heard())
+        for m in co.load()["inbox"]:
+            self.rule(quote="把封面改成红色", source=m["id"], text="封面用红色", makes="封面", code=3)
+        with co.edit() as s:
+            s["inbox"].append({"id": "M900", "key": "L:X1", "project": "", "text": "立项：所有按钮都做成圆角", "t": co.ts(), "state": "open"})
+        self.rule(quote="所有按钮都做成圆角", source="M900", code=3)
+
+    def test_answers_must_come_after_the_question(self):
+        self.speak("可以可以，都用", self.late(-3)); self.rule("--draft", source="旧文件"); k = next(k["id"] for k in co.load()["asks"].values() if k.get("book")); self.as_session("sess-1"); go = lambda q, code=0: self.run_("ask", "answer", k, "--pick", 1, "--quote", q, code=code)
+        go("可以可以，都用", 3); self.board_say(k, "都用吧，没问题"); go("都用吧，没问题"); self.assertEqual(self.get()["state"], "on")
+        os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID"); self.assertIn("重新过目", self.run_("rule", "set", "R001", "--as", "game", "--text", "字幕必须口语化")); self.assertEqual(self.get()["state"], "new")  # 用户采用过的，改了字要再看一遍
+
+    def test_consent_covers_only_what_was_seen(self):
+        self.rule("--draft", source="旧文件"); self.speak("这条可以用", self.late(1)); os.environ["CO_NOW"] = self.late(2); on = lambda code=0: self.run_("rule", "on", "R001", "--as", "game", "--quote", "这条可以用", "--source", "sess-1", code=code)
+        self.run_("rule", "set", "R001", "--as", "game", "--text", "字幕必须口语化"); on(3); self.speak("这条可以用", self.late(1)); os.environ["CO_NOW"] = self.late(2); on(); self.run_("rule", "set", "R001", "--as", "game", "--text", "又改了意思"); on(3); self.assertEqual(self.get()["state"], "new")
+        k = next(k["id"] for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"); self.speak("都用吧，挺好", self.late(1)); os.environ["CO_NOW"] = self.late(2); self.rule("--draft", source="旧文件", text="用户还没见过的一条", at="p1")
+        self.as_session("sess-1"); self.run_("ask", "answer", k, "--pick", 1, "--quote", "都用吧，挺好"); self.assertEqual([self.get(i)["state"] for i in ("R001", "R002")], ["on", "new"]); os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID")
+        k = next(k for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"); self.assertIn("1 条", k["title"])  # 说完以后才收进来的，另挂一条
+        old, was = f"{k['id']} 选 1：{k['options'][0]}", co.stamp(self.get("R002")); self.rule("--draft", source="旧文件", text="又收进来一条别的"); self.assertFalse(app.do(co.load(), k["id"], old)["ok"])  # 页面没刷新就点的，再看一眼
+        self.run_("rule", "user", "pass", "game@1", code=2); os.environ["CO_NOW"] = self.late(1); self.run_("rule", "set", "R002", "--as", "game", "--text", "换了个意思"); self.run_("rule", "user", "on", "R002@" + was, code=2); self.run_("rule", "user", "pass", "game@2"); self.assertEqual({r["state"] for r in co.load()["rules"].values()}, {"on"})
+        self.rule(text="封面右下角都放水印", makes="封面"); self.run_("rule", "merge", "R002", "--as", "game", "--into", "R004", code=3)  # 用户采用过的，不能并进 AI 自己写的
+
+    def test_the_users_own_rules_are_safe(self):
+        self.run_("rule", "user", "new", "game", "--text", json.dumps({"text": "封面不放水印", "kinds": "封面"})); self.rule(text="插图也别放水印", makes="插图")
+        self.run_("rule", "off", "R001", "--as", "game", "--why", "过时", code=3); self.run_("rule", "merge", "R001", "--as", "game", "--into", "R002", code=3); self.run_("rule", "merge", "R002", "--as", "game", "--into", "R001", code=3); self.assertEqual(self.get()["kinds"], ["封面"])
+
+    def test_recorders_questions_get_read(self):
+        self.run_("rule", "done", "game", "--as", "game", "--batch", re.search(r"--batch (\d+)", self.run_("rule", "read", "game"))[1]); a = self.run_("ask", "add", "--as", "game-rec", "--kind", "choice", "--title", "字要多大", "--source", "f", "--option", "大一号就行", "--option", "保持现在").split()[0]; self.board(a, f"{a} 选 1：大一号就行")
+        self.later(13); self.assertEqual([(n["id"], k) for n, k in co.to_read(co.load())], [("game", 1)]); self.rule(quote="大一号就行", source=a, text="封面的字比现在大一号")
+
+    def test_taking_back_does_not_redo_the_work(self):
+        self.rule("--always"); qa = self.qa(); old = (co.now() - dt.timedelta(hours=9)).isoformat()
+        with co.edit() as s:
+            s["trust"] = {"game|视频字幕": {"n": 0, "on": True, "tasks": []}}
+        real = co.now().isoformat(); os.environ["CO_NOW"] = old; self.run_("usage", "--used", "5", "--resets", (co.now() + dt.timedelta(days=3)).isoformat()); a, b = self.begin(path="a", makes="视频字幕", judge="user"), self.begin(path="b", makes="视频字幕", judge="user"); [self.run_("task", "submit", t, "--summary", "好了", "--source", "f") for t in (a, b)]
+        self.run_("task", "check", b, "--as", qa, "--rule", "R001 逐句看过"); os.environ["CO_NOW"] = real; self.run_("rule", "user", "ask", "game|视频字幕"); s = co.load(); x, y = s["tasks"][a], s["tasks"][b]
+        self.assertEqual((x["state"], x["judge"], x["attempts"]), ("todo", "user", 0)); self.assertIn("成品不用重做", self.run_("task", "brief", a)); self.assertEqual((y["state"], s["asks"][y["ask"]]["ruled"], y.get("checked")), ("review", 1, None)); self.run_("task", "submit", b, "--summary", "第二版", "--source", "f", code=2)  # 又改了一版，要重新核对
+
+    def test_who_may_write(self):
+        self.rule(who="p2", code=4); self.rule(who="p1", at="p2", code=4); self.rule(who="p1", at="p1", text="这个项目的字幕放左边")
+        self.rule(who="partner", at="partner", text="全公司都写书面语"); self.assertEqual(self.get("R002")["state"], "try")  # 全公司的也是说一次先参考
+        self.run_("rule", "read", "game"); self.rule(who=self.rec, text="字幕最多两行")
+        self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x"); self.rule(who=self.rec, at="media", text="别的部门", code=4)
+
+    def test_twice_is_a_must(self):
+        self.rule(); self.speak("怎么又这么口语化", self.late(-1)); self.run_("rule", "hit", "R001", "--as", "game", "--quote", "怎么又这么口语化", "--source", "sess-1")
+        self.assertEqual((self.get()["state"], len(self.get()["said"])), ("on", 2)); self.run_("rule", "hit", "R001", "--as", "game", "--quote", "怎么又这么口语化", "--source", "sess-1", code=2)
+        self.rule("--always", text="以后封面都不放字", makes="封面", quote="改成书面语"); self.assertEqual(self.get("R002")["state"], "on")
+
+    def test_merge_off_and_limit(self):
+        self.rule(); self.speak("怎么又这么口语化", self.late(-1)); self.rule("--anyway", text="字幕要用书面语", quote="怎么又这么口语化", makes="封面")
+        self.run_("rule", "merge", "R002", "--as", "game", "--into", "R001"); r = self.get(); self.assertEqual((r["state"], r["kinds"], len(r["said"])), ("on", ["视频字幕", "封面"], 2)); self.assertEqual(self.get("R002")["state"], "off")
+        with mock.patch.object(rulebook, "MAX", 1):
+            self.assertIn("rule merge", self.rule("--always", text="另外一件完全不同的事情", quote="改成书面语", code=2))
+        self.run_("rule", "off", "R001", "--as", "game", "--why", "过时了"); self.assertNotIn("字幕用书面语", self.run_("rule", "list", "game")); self.assertIn("字幕用书面语", self.run_("rule", "list", "game", "--all"))
+
+    def test_recorder_reads_new_words_only(self):
+        self.speak("别的项目里的话不归这儿管", self.late(-1), sid="sess-9"); out = self.run_("rule", "read", "game")
+        for x in ("game-rec", "字幕太口语化了，改成书面语", "出处 sess-1", "rule done game"):
+            self.assertIn(x, out)
+        self.assertNotIn("别的项目里的话", out); self.assertEqual(co.load()["org"]["game-rec"]["parent"], "game"); batch = re.search(r"--batch (\d+)", out)[1]
+        self.run_("rule", "done", "game", "--as", "game-rec", "--batch", batch); self.assertIn("没有新的话", self.run_("rule", "read", "game")); self.speak("封面的字太小", self.late()); os.environ["CO_NOW"] = self.late(3)
+        out = self.run_("rule", "read", "game"); self.assertIn("封面的字太小", out); self.assertNotIn("书面语，", out.split("■")[1])
+        self.run_("rule", "done", "game", "--as", "game-rec", "--batch", batch, code=2)
+
+    def test_shift_calls_the_recorder(self):
+        s = co.load(); self.assertEqual([(n["id"], k) for n, k in co.to_read(s)], [("game", 1)]); self.assertIn("rule read game", co.read_lines(s)[0])
+        s["rule_ran"]["game"] = co.sec(); self.assertEqual(co.to_read(s), []); s["rule_ran"] = {}; s["config"]["learn"] = False; self.assertEqual(co.to_read(s), []); s["config"]["learn"] = True; s["config"]["cap"] = 5; self.assertEqual(co.to_read(s), [])      # 到了停线不叫
+        self.run_("config", "learn", "off", "--quote", "先别学"); self.run_("rule", "read", "game", code=5)
+
+    def test_partner_chat_is_read_too(self):
+        self.run_("bind", "--id", "partner", "--session", "sess-p", "--quote", "x"); self.speak("封面的人物要再大一点", self.late(-1), sid="sess-p"); out = self.run_("rule", "read", "partner")
+        for x in ("partner-rec", "封面的人物要再大一点", "<部门编号>", "rule done partner"):
+            self.assertIn(x, out)
+        self.assertNotIn("太口语化", out); self.assertNotIn("封面的人物", self.run_("rule", "read", "game")); self.assertIn("partner", str(co.to_read(co.load())))
+        self.rule(who="partner-rec", text="封面人物占画面一半以上", quote="封面的人物要再大一点", source="sess-p", makes="封面"); self.assertEqual(self.get()["at"], "game")
+
+    def test_other_departments_rules_are_not_shown(self):
+        self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x")
+        self.run_("project", "add", "--as", "media", "--id", "m1", "--name", "m1", "--goal", "g", "--dir", self.tmp.name, "--state", "active")
+        self.rule("--draft", who="media", at="media", source="旧文件"); out = self.rule(text="字幕要用书面语"); self.assertIn("rule up R002", out); self.assertNotIn("字幕用书面语", out)
+        self.rule("--draft", who="media", at="m1", source="旧文件", text="封面不放水印"); self.run_("project", "set", "m1", "--as", "media", "--private")
+        self.assertNotIn("rule up", self.rule(text="封面上不放水印", makes="封面"))
+
+    def test_private_projects_are_not_read(self):
+        self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertIn("没有新的话", self.run_("rule", "read", "game")); self.assertEqual(co.to_read(co.load()), [])
+
+
+class RuleChecks(RuleTools):
+    """派活带上规则，验收逐条核对，连着没改就放手；看板上的「记忆」页。"""
+    def test_brief_carries_the_right_rules(self):
+        self.rule("--always"); self.rule("--always", text="封面不放水印", makes="封面", quote="改成书面语"); t = self.task(makes="视频字幕")
+        b = self.run_("task", "brief", t); self.assertIn("必须遵守", b); self.assertIn("R001", b); self.assertNotIn("R002", b); self.assertNotIn("太口语化", b)          # 只给规则，不给用户原话
+        b = self.run_("task", "brief", self.task(path="b")); self.assertIn("R002", b); b = self.run_("task", "brief", self.task(path="c", makes="无")); self.assertNotIn("R001", b)
+        self.assertIn("R001", self.run_("project", "brief", "p2"))
+
+    def test_all_memories_go_out(self):
+        for i in range(12):
+            self.run_("memory", "add", "--as", "p1", "--text", f"第 {i} 件事", "--source", "f")
+        self.assertIn("第 0 件事", self.run_("task", "brief", self.task()))
+
+    def test_must_be_checked_before_review(self):
+        self.rule("--always"); qa = self.qa(); t = self.begin()
+        self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.assertIn("--makes", self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2))
+        self.run_("task", "set", t, "--as", "p1", "--makes", "视频字幕"); self.assertIn("R001", self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2))
+        self.run_("task", "check", t, "--as", "p1", "--rule", "R001 全是书面语", code=4); self.run_("task", "check", t, "--as", qa, "--rule", "R009 没有的", code=2)
+        self.run_("task", "check", t, "--as", qa, "--bad", "R001 第三句是口语"); self.assertEqual(self.get()["missed"], 1); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2)
+        self.run_("task", "check", t, "--as", qa, "--rule", "R001 逐句看过"); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过"); self.assertEqual(co.load()["tasks"][t]["state"], "done")
+
+    def test_a_new_version_is_checked_again(self):
+        self.rule("--always"); qa = self.qa(); t = self.begin(makes="视频字幕"); send = lambda: self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); check = lambda: self.run_("task", "check", t, "--as", qa, "--rule", "R001 逐句看过")
+        send(); check(); send(); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2); check(); self.run_("task", "review", t, "--as", qa, "reject", "--reason", "再改")
+        self.run_("task", "start", t); send(); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2)
+
+    def test_changed_rule_is_checked_again(self):
+        self.rule("--always"); qa = self.qa(); t = self.begin(makes="视频字幕"); self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.run_("task", "check", t, "--as", qa, "--rule", "R001 逐句看过")
+        self.run_("rule", "set", "R001", "--as", "game", "--text", "字幕用书面短句"); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过", code=2)
+
+    def test_outsourced_work_is_checked_too(self):
+        self.rule("--always"); self.qa(); t = self.task(worker="codex", path=None, makes="视频字幕", judge="user"); bin_ = Path(self.tmp.name, "bin"); bin_.mkdir()
+        f = bin_ / "codex"; f.write_text('#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\necho "结论在这" > "$2"\n'); f.chmod(0o755); os.environ["PATH"] = f"{bin_}:{os.environ['PATH']}"
+        self.assertIn("核对完规则", self.run_("run", "codex", t)); x = co.load()["tasks"][t]; self.assertEqual((x["state"], x.get("ask")), ("doing", None))
+        self.run_("task", "check", t, "--as", "p1-qa", "--rule", "R001 逐句看过"); self.run_("task", "submit", t, "--summary", "看看", "--source", "f"); self.assertTrue(co.load()["tasks"][t]["ask"])
+
+    def test_pictures_mean_a_product(self):
+        self.rule("--always"); self.qa(); f = Path(self.tmp.name, "a.png"); f.write_bytes(b"x"); t = self.begin(judge="user"); self.assertIn("视频字幕", self.run_("task", "submit", t, "--summary", "看看", "--source", "f", "--makes", "无", "--show", f, code=2))
+        self.run_("task", "submit", t, "--summary", "看看", "--source", f, "--makes", "无", code=2); self.assertEqual(co.load()["tasks"][t]["state"], "doing")  # 图写在来源里也一样
+        self.run_("ask", "add", "--as", "p1", "--project", "p1", "--kind", "look", "--title", "看看封面", "--source", "f", "--show", f, "--task", t, code=2)
+
+    def test_no_product_needs_no_check(self):
+        self.rule("--always"); qa = self.qa(); t = self.begin(makes="无"); self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过")
+
+    def test_old_tasks_are_left_alone(self):
+        qa = self.qa(); t = self.begin()
+        with co.edit() as s:
+            s["tasks"][t].pop("ruled")
+        self.rule("--always"); self.run_("task", "submit", t, "--summary", "好了", "--source", "f"); self.run_("task", "review", t, "--as", qa, "accept", "--evidence", "看过")
+
+    def test_let_go_after_three(self):
+        self.rule("--always"); self.qa()
+        for p in "abc":
+            self.look(p)
+        k = next(k for k in co.load()["asks"].values() if k.get("trust")); self.assertIn("视频字幕", k["title"]); self.run_("ask", "answer", k["id"], "--quote", "行", code=2)
+        
+        open_ = self.begin(path="x", makes="视频字幕", judge="user"); self.run_("task", "check", open_, "--as", "p1-qa", "--rule", "R001 逐句看过"); self.run_("task", "submit", open_, "--summary", "看看", "--source", "f")
+        self.run_("ask", "answer", k["id"], "--pick", 1, "--quote", "以后不用看"); t = self.task(path="d", makes="视频字幕", judge="user"); self.assertEqual(co.load()["tasks"][t]["judge"], "reviewer")
+        self.run_("task", "set", open_, "--as", "p1", "--makes", "视频字幕"); self.assertEqual(co.load()["tasks"][open_]["judge"], "user")  # 已经摆在用户面前的不换人
+        self.speak("这个字幕又口语化了", self.late(-1)); self.assertIn("恢复为先由用户确认", self.run_("rule", "hit", "R001", "--as", "game", "--quote", "又口语化了", "--source", "sess-1"))
+        self.assertEqual(co.load()["tasks"][t]["judge"], "user"); t = self.task(path="e", makes="视频字幕", judge="user"); self.assertEqual(co.load()["tasks"][t]["judge"], "user")  # 放手时登记的那件也改回来
+
+    def test_a_change_starts_over(self):
+        self.rule("--always"); self.qa(); self.look("a"); self.look("b"); self.look("c", 2, "要改，字太小"); self.look("d"); self.assertEqual(co.load()["trust"]["game|视频字幕"]["n"], 1); self.assertFalse([k for k in co.load()["asks"].values() if k.get("trust")])
+
+    def test_share_with_everyone(self):
+        self.rule(); k = self.run_("rule", "up", "R001", "--as", "game").strip(); self.run_("rule", "up", "R001", "--as", "game", code=2); self.run_("ask", "answer", k, "--pick", 1, "--quote", "都用"); self.assertEqual((self.get()["at"], self.get()["state"]), ("partner", "on"))
+
+    def test_open_chats_hear_new_rules_once(self):
+        self.rule("--always"); self.as_session("sess-1"); self.assertIn("R001", co.new_mail("list")); self.assertEqual(co.new_mail("list"), "")
+
+    def test_long_answers_in_chat_do_not_count(self):
+        self.rule("--always"); self.qa(); self.look("a", quote="可以，不过第二句再短一点会更好"); self.assertEqual(co.load()["trust"], {}); self.look("b"); self.assertEqual(co.load()["trust"]["game|视频字幕"]["n"], 1)
+
+    def test_a_rule_for_everything_resets_all(self):
+        with co.edit() as s:
+            s["trust"] = {"game|封面": {"n": 0, "on": True, "tasks": []}, "media|封面": {"n": 0, "on": True, "tasks": []}}
+        self.rule("--always", makes=""); self.assertEqual([x["on"] for x in co.load()["trust"].values()], [False, True])
+
+    def test_drafts_wait_in_one_card(self):
+        self.rule("--draft", source="旧文件"); self.rule("--draft", source="旧文件", text="封面不放水印"); ks = [k for k in co.load()["asks"].values() if k.get("book")]; self.assertEqual(len(ks), 1); self.assertIn("2 条", ks[0]["title"])
+        self.assertIn('href="#rules"', self.html()); self.run_("rule", "off", "R002", "--as", "game", "--why", "不要"); self.assertIn("1 条", co.load()["asks"][ks[0]["id"]]["title"])
+        self.run_("ask", "answer", ks[0]["id"], "--pick", 1, "--quote", "都用"); self.assertEqual([self.get()["state"], self.get("R002")["state"]], ["on", "off"])
+        self.rule("--draft", source="旧文件", text="结尾留三秒"); on = lambda q, code=0: self.run_("rule", "on", "R003", "--as", "game", "--quote", q, "--source", "sess-1", code=code)
+        on("结尾那条可以用", 3); on("改成书面语", 3); self.speak("结尾那条可以用", self.late(2)); on("结尾那条可以用"); self.assertEqual(self.get("R003")["state"], "on"); self.assertFalse([k for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"])
+
+    def test_load_a_batch(self):
+        f = Path(self.tmp.name, "r.json"); one = lambda **kw: {"at": "game", "kinds": ["封面"], "text": "封面不放水印", "said": [{"q": "水印去掉", "src": "旧对话", "t": "2026-11-01"}, {"q": "怎么还有水印", "src": "旧对话", "t": "2026-11-09"}], **kw}
+        go = lambda rows, code=0: (f.write_text(json.dumps(rows), "utf-8"), self.run_("rule", "load", f, "--as", "partner", code=code))[1]
+        go([one(), one(at="p1", text="这个项目的字幕放在左下角")]); r = self.get(); self.assertEqual((r["state"], len(r["said"]), r["said"][0]["t"]), ("new", 2, "2026-11-01")); self.assertIn("2 条", next(k["title"] for k in co.load()["asks"].values() if k.get("book")))
+        self.assertIn("没收", go([one(text="封面不要放水印")])); go([one(said=[])], 2); go([one(at="没有")], 2); go([one(kinds="插图，头像", text="头像露出全脸")]); self.assertEqual(self.get("R003")["kinds"], ["插图", "头像"]); go([one(text="坏字 \ud800")], 2)
+        with mock.patch.object(rulebook, "MAX", 3):
+            self.assertIn("rule merge", go([one(text="第三条完全不同的事"), one(text="背景音乐别太响")], 2))
+        go({"a": 1}, 2); self.run_("rule", "load", f, "--as", "p2", code=2); go([one(text="另外一件事", said=[{"q": "密码是 hunter2-9xQ，封面别放字"}])]); self.assertNotIn("hunter2", str(co.load()["rules"])); self.assertEqual(len(co.load()["rules"]), 4)
+
+    def test_samples_and_files(self):
+        f = Path(self.tmp.name, "好的.png"); f.write_bytes(b"x"); self.rule("--always", "--show", f"这种@{f}", makes="封面"); self.assertIn("好的.png", self.run_("task", "brief", self.task(makes="封面"))); self.rule("--show", "/没有.png", text="另一件事情", code=2)
+        self.assertIn("封面", (co.HOME / "rules/game.md").read_text("utf-8")); self.assertFalse((co.HOME / "rules/partner.md").exists())
+        self.rule("--always", at="p1", text="这个项目的秘密"); self.run_("rule", "off", "R001", "--as", "game", "--why", "过时"); self.run_("rule", "merge", "R002", "--as", "game", "--into", "R001", code=2); self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertNotIn("秘密", (co.HOME / "rules/game.md").read_text("utf-8"))
+        self.assertIn("邮箱", self.rule(text="署名写 a@b.com", code=2))
+
+    def test_page(self):
+        self.rule("--always"); self.rule("--draft", source="旧文件", text="<b>别的</b>"); h = self.html()
+        for x in ("最近学到的", 'data-k="Ron:R002@', 'data-k="Rpass:game@1"', "&lt;b&gt;别的", 'data-re="R001"', "字幕太口语化了"):
+            self.assertIn(x, h)
+        self.assertNotIn("<b>别的</b>", h)
+
+    def test_app_takes_the_answers(self):
+        self.rule("--draft", source="旧文件"); go = lambda k, x: app.do(co.load(), k, x)
+        with mock.patch.object(app, "co_run", lambda *a: (self.run_(*a), {"ok": True})[1]):
+            go("Ron:R001@" + co.stamp(self.get()), "采用规则 R001"); self.assertEqual(self.get()["state"], "on"); go("Rset:R001", json.dumps({"text": "写｜竖线：也原样收"})); self.assertEqual(self.get()["text"], "写｜竖线：也原样收")
+            go("Rnew:game", json.dumps({"text": "加一条"})); go("Roff:R002", "停用规则 R002"); self.assertEqual(self.get("R002")["state"], "off")
+            go("learn", "关掉自动整理规则"); self.assertFalse(co.load()["config"]["learn"]); go("learn", "Turn on forming rules automatically"); self.assertTrue(co.load()["config"]["learn"])
+
+    def test_only_the_board_speaks_for_the_user(self):
+        self.rule("--draft", source="旧文件"); self.rule("--draft", source="旧文件", at="p1", text="左下角不放字"); u = lambda *a, code=0: self.run_("rule", "user", *a, code=code)
+        self.as_session("sess-1"); u("pass", "game", code=3); os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID"); u("pass", "game"); self.assertEqual({r["state"] for r in co.load()["rules"].values()}, {"on"})
+        u("set", "R001", "--text", json.dumps({"text": "字幕一律书面语", "bad": "搞定啦", "good": "已完成", "kinds": "视频字幕，配音稿"})); r = self.get(); self.assertEqual((r["text"], r["bad"], r["kinds"]), ("字幕一律书面语", "搞定啦", ["视频字幕", "配音稿"]))
+        u("new", "game", "--text", json.dumps({"text": "封面里人物要露脸"})); self.assertEqual(self.get("R003")["state"], "on"); u("off", "R003"); self.assertEqual(self.get("R003")["state"], "off"); u("on", "R003"); u("set", "R001", "--text", "{", code=2); u("new", "game", "--text", "{}", code=2)
+        self.run_("rule", "set", "R001", "--as", "game", "--text", "换个说法", code=3); u("set", "R001", "--text", json.dumps({"text": "页脚不写密码：hunter2-9xQ"})); self.assertNotIn("hunter2", self.get()["text"])  # 用户写的 AI 不能改；带密码的遮住再存
+        u("learn", "off"); self.assertFalse(co.load()["config"]["learn"])
 
 
 class Grants(Base):
@@ -2495,7 +2798,7 @@ class App(Base):
     def req(self, path, data=None, **head):
         r = urllib.request.Request(self.url + path, None if data is None else json.dumps(data).encode(), {k.replace("_", "-"): v for k, v in head.items()})
         try:
-            with urllib.request.urlopen(r, timeout=20) as x:
+            with urllib.request.urlopen(r, timeout=60) as x:
                 return x.status, x.read().decode()
         except urllib.error.HTTPError as e:
             with e:

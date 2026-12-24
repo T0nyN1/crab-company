@@ -5,7 +5,7 @@ Levels are responsibilities. Not every level needs an open chat.
 | Role | Responsible for | May decide | May not | Can hire |
 |---|---|---|---|---|
 | Partner | coordinating department staffing and priorities, keeping the main board, reporting to the user | creating and closing departments, moving projects between them, each project's weight | touch project work; start projects, open project chats or wrap up on behalf of a department | departments |
-| Department | staffing and the board for its own projects, reporting to the partner | starting and stopping projects, opening the lead's chat, changing leads, weights and budgets | touch project work | project leads, staff (researchers, reviewers) |
+| Department | staffing and the board for its own projects, reporting to the partner | starting and stopping projects, opening the lead's chat, changing leads, weights and budgets | touch project work | project leads, staff (researchers, reviewers, recorders) |
 | Project lead | everything inside the project: splitting and assigning work, testing, review, sign-ins, handovers, project notes | size, division of work and methods | raise its own quota, accept its own work | teams, staff |
 | Team | the team's work, its roster | how the team works | touch other teams' folders | staff |
 | Staff | the one task at hand | nothing; issues get reported | decide, contact anyone outside, hire | nobody |
@@ -49,7 +49,8 @@ Only one person writes to the same files at a time. The script blocks overlaps b
 
 - Notes live in the ledger: `co.py memory add --as <self> --text --source`. One fact per note, under 600 characters, at most 30 per role. When full, merge or delete some (`memory drop`). Staff keep no notes; they put it in the hand-in and their manager notes it.
 - Each level only writes its own: project pitfalls with the project, shared methods with the department, staffing and rules with the company. If something is useful to the whole department, `route` it and let the department write it.
-- To read: `co.py memory show <role>` lists its notes and those of every level above. Briefs include the most recent ones automatically; outside AI only gets notes up to project level.
+- To read: `co.py memory show <role>` lists its notes and those of every level above. Briefs include them automatically; outside AI only gets notes up to project level.
+- What the user says about finished work is not a note. Record it as a rule, see `rules.md`.
 - Notes are also written to files (`CrabProjects/projects/<id>/memory.md`, `CrabProjects/company/memory.md`). Read only: edits there are overwritten.
 - If a project has its own docs and memory (`CLAUDE.md`, `AGENTS.md`, `memory/`), they stay with the project itself; do not move or copy them. The ledger only holds what the next person must know first, with a source pointing there.
 - Before staff leave, their manager puts what is useful into the project notes. When a chat gets long, it is better to write a good handover and start fresh: the longer a chat is, the more every step has to reread.

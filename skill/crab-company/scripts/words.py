@@ -187,6 +187,9 @@ def by_script(f, who):
 def said(sid, since):
     """since 之后用户在这个对话里说过的：[(时间, 话)]，早的在前。"""
     path, who, out = record(sid), ai.maker(sid), []
+    with contextlib.suppress(OSError, ValueError):
+        if path and path.stat().st_mtime < dt.datetime.fromisoformat(since).timestamp() - 60:  # 那以后文件没动过，不用打开
+            return []
     with contextlib.suppress(OSError):
         with open(path or os.devnull, "rb") as f:
             for line in () if by_script(f, who) else back(f):
@@ -195,6 +198,15 @@ def said(sid, since):
                         break
                     out.append(x)
     return out[::-1]
+
+
+def uttered(sid, match):
+    """用户在这个对话里说过这句的时间，最近的在前。要一个读一个，找到就能停。"""
+    path, who = record(sid), ai.maker(sid)
+    with contextlib.suppress(OSError):
+        with open(path or os.devnull, "rb") as f:
+            if not by_script(f, who):
+                yield from (x[0] for x in (human(y, who) for y in back(f)) if x and match(x[1]))
 
 
 def latest(sid, path, start=0):

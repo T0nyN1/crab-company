@@ -10,7 +10,7 @@ A registered project keeps going by itself by default; the user is not asked sep
 ## A shift
 1. `co.py get usage`. On exit code 6, look it up once the way it prints: Claude uses the desktop app's built-in `get_usage` tool, takes "Weekly · all models" and runs `co.py usage --used <percent> --resets <reset time>`; ChatGPT runs `co.py usage --check`. If you cannot look it up yourself, ask the user to run `/usage` and tell you. If you cannot get it, do not hand out work automatically.
 2. `co.py tick begin`. On exit code 5, stop: auto-run is off or someone else is on shift. It lists the work for this round.
-3. `co.py sync`, then look at open reports. For the ones a department decides, send a subagent as the department and record `issue … --decision`.
+3. If it says that comments from the user have not been sorted into rules, send a recorder the way it prints (`rules.md`). Then `co.py sync`, and look at open reports. For the ones a department decides, send a subagent as the department and record `issue … --decision`.
 4. **Call the leads** on the `co.py next` list, one per project, together where possible, the way the line under each entry says. The shift only calls people and shares out quota; it does not assign staff or look at the results.
    - The lead has no chat of its own: send a subagent as the lead and let it run `project brief <project> --task …`.
    - The lead has its own chat: send it a message asking it to run that.
@@ -24,9 +24,9 @@ When the shift chat is past half its context, hand over and stop. The next one c
 
 ## A round inside the project group
 The lead follows `project brief`, and none of it leaves the group:
-1. **Split**: turn handovers into tasks first, then answer with `project tell … --done`.
+1. **Split**: turn handovers into tasks first, then answer with `project tell … --done`. Say what kind of work is delivered with `--makes`, so that the brief carries the rules the user has set.
 2. **Do**: `task start <id>`, send a subagent as staff and let it run `task brief <id>` itself. When it returns: `task submit --summary --source --tokens <subagent usage>`. For tasks marked "outsourced", run the `co.py run …` it gives in the background.
-3. **Review**: the lead reviews what staff did; what the lead did goes to the group's reviewer (if there is none, `hire --level staff`; a one-person project may hire one too). Check it against "Done when", run the check command if there is one, then `task review <id> --as <reviewer> accept --evidence …`.
+3. **Review**: the lead reviews what staff did; what the lead did goes to the group's reviewer (if there is none, `hire --level staff`; a one-person project may hire one too). First check every rule with `task check` (`rules.md`). Then check it against "Done when", run the check command if there is one, then `task review <id> --as <reviewer> accept --evidence …`.
 4. **Report**: progress goes into `project set --note`, questions for the user into `ask add`, anything beyond the project into `route`.
 
 ## Work the user asks for in person

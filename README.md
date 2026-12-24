@@ -135,6 +135,17 @@ Skills you already have can become the company's working standards. Attach a pro
 
 <p align="center"><img src="docs/images/en/skills.webp" alt="Skills page: where each skill is attached and how many projects use it" width="92%"></p>
 
+### It remembers what you asked for
+
+What you say about finished work, in the company's chats and on the board, becomes rules for the department concerned. Later tasks of the same kind carry them automatically, so you correct and confirm less.
+
+- **Every rule has a source.** It keeps your own words, with a bad and a good example where useful. Say something twice, or say it should always be so, and the rule must be followed. Something you said once is kept for reference.
+- **Checked one by one.** Rules are written into the task brief. Before delivery, an AI that did not do the work checks each one. If the check is missing for a must-follow rule, the script refuses to accept the work. The results are filled in by an AI, so something can still slip through.
+- **Fewer confirmations over time.** When the same kind of work passes three times in a row without changes, the company asks whether another AI, the reviewer, should accept it from then on. Publishing still needs your approval, and you still make payments yourself.
+- **You are in control.** View, edit, turn off and add rules on the Memory page. A department's rules apply only there, and you are asked before one goes company-wide.
+
+<p align="center"><img src="docs/images/en/rules.webp" alt="The Memory page: rules by department, each showing the kind of work it covers and how often you mentioned it" width="92%"></p>
+
 ## Usage
 
 | You say | The company |
@@ -178,7 +189,7 @@ The company consists of management and project groups. Management handles staffi
 - **Public actions need confirmation on the spot**: publishing, sending messages, permanent deletion and creating accounts, in the chat that performs them.
 - **Scheduled shifts are off by default.** A project keeps going while its lead's chat is open. Working on a schedule when no chat is running requires you to turn on the main auto-run switch. Each project can also be switched off on its own.
 - **Data stays on your computer.** The ledger is in `CrabProjects/company/`, and the board listens on the local address only. Your conversation goes to the provider of the AI that runs the company. When a task is outsourced to another AI, its content is sent to that provider too.
-- **Chat records are read only to check to-dos.** To find to-dos you have already answered in a chat, the script reads the local records of the chats involved. It extracts only what you typed and keeps no copy.
+- **Chat records are read for two purposes: checking to-dos and forming rules.** The script reads the local records of the chats that hold a role in the company. It extracts only what you typed and passes it to the AI that runs the company. If the meaning is unclear, that AI looks at the messages around it. Words used as the source of a rule or as the answer to a to-do are kept in the ledger. Rules are written into task briefs and go along when a task is outsourced; the words they are based on do not. Chats of private projects are not read when forming rules, and you can turn this off in Settings.
 - **Secrets are hidden before they reach the ledger.** When it quotes you, records text or takes in outsourced results, the script first hides passwords, keys and ID numbers. It goes by format, can miss some, and leaves links and file paths entered on their own unchanged, so avoid pasting keys into a chat.
 
 Most of these are rules written for the AI and depend on the AI following them. A guard script adds protection: it blocks the AI from typing bank card and ID numbers into pages and apps, requires a one-time permission for phone numbers and email addresses, and prevents direct edits to the ledger.
@@ -201,7 +212,8 @@ skill/crab-company/
     ├── co.py           the only way to write to the ledger
     ├── ai.py           what differs between AIs: detection, quota, hiring
     ├── board.py        generates the board
-    ├── words.py        reads what you typed in local chat records, to check to-dos
+    ├── words.py        reads what you typed in local chat records, to check to-dos and form rules
+    ├── rulebook.py     matches rules to work, finds duplicates, tracks checks
     ├── looks.py        project icons and covers: finding, resizing, defaults
     ├── wrapup.py       wrapping up a project: pack the source, move to the Trash, restore
     ├── app.py          local board server, listens on 127.0.0.1 only

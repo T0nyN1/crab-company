@@ -10,7 +10,7 @@
 ## 值班一轮
 1. `co.py get usage`。退出码 6 就照它打印的办法查一次：Claude 用桌面 App 自带的 `get_usage` 工具，取「Weekly · all models」，再 `co.py usage --used <百分比> --resets <重置时间>`；ChatGPT 用 `co.py usage --check`。自己没法查的，请用户跑一次 `/usage` 告诉你；查不到就不自动派活。
 2. `co.py tick begin`。退出码 5 就直接结束：没开自动，或者有人在值班。它会列出这一轮该做的活。
-3. `co.py sync`，看没处理的上报。归部门定的，派子代理当部门去定，`issue … --decision`。
+3. 打印里写着有用户的话没整理成规则的，照它给的那句派记录员（`rules.md`）。再 `co.py sync`，看没处理的上报。归部门定的，派子代理当部门去定，`issue … --decision`。
 4. 按 `co.py next` 的名单**叫负责人**，一个项目叫一个，能同时叫的一起叫，照名单下面打印的那句办。值班的只叫人、分额度，不派到员工，不看成品。
    - 负责人没有自己的对话：派一个子代理当，让它跑 `project brief <项目> --task …`。
    - 有自己的对话：发消息请它跑。
@@ -24,9 +24,9 @@
 
 ## 项目组里的一轮
 负责人照 `project brief` 走，全程不出项目组：
-1. **拆**：有交办的先拆成任务，回一声 `project tell … --done`。
+1. **拆**：有交办的先拆成任务，回一声 `project tell … --done`。登记时用 `--makes` 写明交的是哪类成品，简报才带得上用户定过的规则。
 2. **做**：`task start <编号>`，派子代理当员工，让它自己跑 `task brief <编号>`，回来后 `task submit --summary --source --tokens <子代理用量>`。写着「外包」的跑它给的 `co.py run …`，放后台。
-3. **验**：组员做的由负责人验，负责人自己做的派组里的审查员验（没有就 `hire --level staff` 招一个，一个人做的项目也能招）。照「做成什么样算完」检查一遍，有检查命令就跑，再 `task review <编号> --as <验的人> accept --evidence …`。
+3. **验**：组员做的由负责人验，负责人自己做的派组里的审查员验（没有就 `hire --level staff` 招一个，一个人做的项目也能招）。先用 `task check` 逐条核对规则（`rules.md`），再照「做成什么样算完」检查一遍，有检查命令就跑，再 `task review <编号> --as <验的人> accept --evidence …`。
 4. **报**：进度写进 `project set --note`，要用户定的 `ask add`，超出项目的 `route`。
 
 ## 用户当面派的活
