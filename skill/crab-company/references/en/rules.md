@@ -1,32 +1,45 @@
 # The rule book
 
-When the user comments on finished work, write it down once and follow it from then on. Each department has its own book. It is used only there and is not passed on to other departments. The company-wide book is kept by the partner, and every department follows it.
+Work out the user's taste from their comments, for every project in the department to draw on. Each department has its own book. It is used only there and is not passed on to other departments. The company-wide book is kept by the partner, and every department follows it.
 
-How it differs from notes: a **rule** says how the user wants the work to turn out (wording, visuals, sound, gameplay, controls). **Notes** hold project facts and known pitfalls. Security and permission belong to `boundaries.md` and are never recorded as rules.
+## What to record
+
+Record something only if all three hold. When in doubt, leave it out:
+
+1. **It is about taste**: art style, colour, type, composition, interface design, tone of writing, sound, camera work and pacing. Features, gameplay, numbers, factual corrections and process are not recorded. Security and permission belong to `boundaries.md`.
+2. **It would help any project in the department.** If it holds for one project only, do not record it, however strongly the user put it. That is the project's own requirement and goes into its tasks. The script refuses rules attached to a project and rules that name one.
+3. **It states the standard, not this one answer.**
+
+| The user says | Record |
+|---|---|
+| Use Source Han Sans for the title | Title lettering should stand out, look good and suit the picture |
+| This tooltip grabs too much attention, move it to the corner | Secondary information does not compete with the main picture |
+| Make the hero's scarf red | Nothing: it concerns one project |
+| Level three is too hard, halve the enemy's health | Nothing: it is not about taste |
 
 ## Who writes them
 
 The department's recorder: a subagent, called only when there is something new, gone when done. `tick begin` and a department's `context` say which department has unsorted comments and how many. Start a subagent for it and have it run `co.py rule read <department>`. The partner's chat has a recorder too: use `partner`. The command prints the user's own words, the existing rules and how to record them. No recorder is called when there is nothing new, when the stop line is reached, or when the user has turned this off in Settings. Chats of private projects are not read; their lead records comments directly.
 
-There is no need to wait for the recorder. When the user points out a problem in a chat, the project lead can record a rule for that project right away (`--at <project>`), or tell the department.
+There is no need to wait for the recorder. When the user states a general preference in a chat, the project lead tells the department, and the department records it.
 
 ## How to write one
 
-- `co.py rule add --as <recorder> --at <department> --makes <kind of work> --text "what to do" --bad "bad example" --good "good example" --quote "exact words" --source <chat id or to-do id>`
+- `co.py rule add --as <recorder> --at <department> --makes <kind of work> --text "what matters and which way to lean" --bad "what falls short" --good "what meets it" --quote "exact words" --source <chat id or to-do id>`
 - `--quote` must be something the user actually said. The script checks it against that chat and sends it back if it is not there; quote very short messages whole. For what the user answered or asked on the board, `--source` is the to-do id; for answers given in a chat, the chat id. The same sentence counts once. For rules collected from older files add `--draft`: they take effect only after the user has reviewed them on the board.
-- Starting out, or with a pile of older material: put the rules in one JSON file and run `rule load <file> --as <partner or department>`. They come in together as one to-do for the user to review.
-- Record only what will matter again for the next piece of the same kind. One-off fixes, over once corrected (a button off centre, one missing word), are not rules; turn off any that got in.
-- One rule covers one thing, in a sentence that someone without the background can check point by point. "Mind the quality" or "sound more professional" cannot be checked: give a bad and a good example.
+- Starting out, or with a pile of older material: put the rules in one JSON file and run `rule load <file> --as <partner or department>`. They come in together as one to-do for the user to review. If the user wants the whole set redone, add `--fresh`: it removes the current rules first, except those the user wrote, adopted or turned off.
+- A different occasion but the same standard counts as another mention (`rule hit`), not a new rule.
+- One sentence each, clear about which way to lean even to someone without the background. "Mind the quality" says nothing. Word the bad and good examples as standards too, without a project's name, material or figures.
 - For comments on visuals, attach the picture the user was looking at with `--show "caption@image"`.
 - Reuse the existing names for kinds of work. The last line of `co.py rule list <department>` shows them. If the same sort of text has different requirements in different places, make two kinds, such as "video captions" and "fan posts".
-- For rules that say the same thing use `rule merge <old> --into <new>`; for outdated ones `rule off --why`; to reword, `rule set`. Only the user can reword or turn off a rule the user wrote; a rule the user adopted goes back for review once reworded and takes effect when the user agrees again. A department, a project and the whole company can each have at most 40 rules, including those waiting for review.
+- For rules that state the same standard use `rule merge <old> --into <new>`; reword those that are too specific with `rule set`; turn off outdated ones with `rule off --why`. Only the user can reword or turn off a rule the user wrote; a rule the user adopted goes back for review once reworded and takes effect when the user agrees again. Each department and the whole company can have at most 20 rules, including those waiting for review.
 
 ## When a rule counts
 
 | State | How it gets there | For whoever does the work |
 |---|---|---|
-| Must follow | the user said it twice (`rule hit`), said it should always be so (`--always`), or adopted, added or edited it on the board | follow every one; work that has not been checked against it cannot go to the user or be accepted |
-| For reference | said once | follow it when in doubt; the review does not check it |
+| Must follow | the user mentioned the same standard twice (`rule hit`), said it should always be so (`--always`), or adopted, added or edited it on the board | meet every one, in whatever way suits the project; work that has not been checked against it cannot go to the user or be accepted |
+| For reference | said once | lean this way when in doubt; the review does not check it |
 | To review | collected from older material | not sent out yet |
 | Off | outdated, merged, or turned off by the user | not sent out, kept on record; it comes back only if the user mentions it again afterwards |
 

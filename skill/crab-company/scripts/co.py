@@ -384,11 +384,11 @@ def memo(s, ids):
 
 
 def rules_page(s, at):
-    """一个部门的规则，写成一份 md。私密项目的不写进来。"""
-    out, mine = "", [r for r in living(s) if r["at"] == at or at != "partner" and r["at"] in s["projects"] and s["projects"][r["at"]]["share"] and under(s, r["at"], at)]
+    """一个部门的规则，写成一份 md。"""
+    out, mine = "", [r for r in living(s) if r["at"] == at]
     for st in rulebook.STATES:
         if rs := [r for r in mine if r["state"] == st]:
-            out += f"\n## {rulebook.STATES[st]}\n\n" + "".join(rulebook.line(r) + ("" if r["at"] == at else _("（只管「{}」）", s["org"][r["at"]]["name"])) + "\n" + "".join("  - " + _("「{}」（{}）", x["q"], x["t"][:10]) + "\n" for x in r["said"]) for r in rs)
+            out += f"\n## {rulebook.STATES[st]}\n\n" + "".join(rulebook.line(r) + "\n" + "".join("  - " + _("「{}」（{}）", x["q"], x["t"][:10]) + "\n" for x in r["said"]) for r in rs)
     return out
 
 
@@ -3913,11 +3913,17 @@ def recorder(s, dept):
     return i
 
 
+def for_all(s, at, text=""):
+    """规则要对部门里的所有项目都有参考价值：不挂在项目上，也不写某个项目的名字。"""
+    if node(s, at)["level"] not in ("partner", "dept"):
+        raise Stop(2, _("规则只挂在部门或全公司（partner）上，要对下面的所有项目都有参考价值。只管一个项目的要求，写进那个项目的任务"))
+    if p := next((p["name"] for p in s["projects"].values() if len(rulebook.bare(p["name"])) > 2 and rulebook.bare(p["name"]) in rulebook.bare(text)), ""):
+        raise Stop(2, _("规则里写了项目「{}」。换个项目就用不上的不记；用得上的，改成标准再记", p))
+
+
 def may_rule(s, who, at):
     """规则由谁记：挂着的那一级自己、它的上级，或者部门的记录员。"""
     n, x = act_as(s, who), node(s, at)
-    if x["level"] not in ("partner", "dept", "project"):
-        raise Stop(2, _("规则挂在部门、项目或全公司（partner）上"))
     if who != at and who not in ancestors(s, at) and not (n.get("rec") and under(s, at, n["parent"])):
         raise Stop(4, _("「{}」的规则由它自己、它的上级或部门的记录员来记", x["name"]))
 
@@ -4056,6 +4062,7 @@ def cmd_rule_add(a):
     tight(a.text, a.bad, a.good)
     with edit() as s:
         may_rule(s, a.as_, a.at)
+        for_all(s, a.at, a.text)
         if not a.anyway and (r := rulebook.near(s, a.text, lineup(s, a.at))):
             raise Stop(2, _("和 {} 很像：{}。说的是同一件事，就 `rule hit {} --quote …`；确实是另一件，加 --anyway", r["id"], r["text"], r["id"]))
         found, src, at, uid = proof(s, a.source, a.quote)
@@ -4083,11 +4090,17 @@ def cmd_rule_load(a):
         rows = [{"at": str(x["at"]), "kinds": rulebook.split(x["kinds"] if isinstance(x.get("kinds"), str) else "，".join(x.get("kinds") or [])), **{k: str(x.get(k) or "").strip() for k in ("text", "bad", "good")}, "said": [{k: str(y.get(k) or "") for k in ("q", "src", "t")} for y in x["said"]]} for x in rows]
         json.dumps(rows, ensure_ascii=False).encode()  # 残缺的字存不进账本
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
-        raise Stop(2, _("文件写成一个 JSON 列表，每条是 {\"at\": 部门或项目, \"kinds\": [...], \"text\": …, \"bad\": …, \"good\": …, \"said\": [{\"q\": 原话, \"src\": 从哪来, \"t\": 日期}]}"))
-    rows, done, skip = words.mask(rows, True), [], []
+        raise Stop(2, _("文件写成一个 JSON 列表，每条是 {\"at\": 部门, \"kinds\": [...], \"text\": …, \"bad\": …, \"good\": …, \"said\": [{\"q\": 原话, \"src\": 从哪来, \"t\": 日期}]}"))
+    rows, done, skip, gone = words.mask(rows, True), [], [], []
     with edit() as s:
+        if a.fresh:  # 用户写的、采用过的、停用的都留着
+            gone = [i for i, r in s["rules"].items() if not (r.get("mine") or r.get("seal") or r.get("off_by") == "user")]
+            for i in gone:
+                may_rule(s, a.as_, s["rules"][i]["at"])
+                del s["rules"][i]
         for x in rows:
             may_rule(s, a.as_, x["at"])
+            for_all(s, x["at"], x["text"])
             if not x["text"] or not any(y["q"] for y in x["said"]):
                 raise Stop(2, _("每条都要有 text 和用户的原话：{}", x["text"] or x["at"]))
             tight(x["text"], x["bad"], x["good"])
@@ -4100,8 +4113,8 @@ def cmd_rule_load(a):
                              "show": [], "state": "new", "t": ts(), "by": a.as_}
             done.append(i)
         book_ask(s)
-        log(s, a.as_, _("从旧资料整理出 {} 条规则，等用户过目", len(done)), True)
-    print("\n".join([_("收进 {} 条：{}", len(done), _("、").join(done) or _("没有")), *(_("没收：{}", x) for x in skip)]))
+        log(s, a.as_, _("从旧资料整理出 {} 条规则，等用户过目", len(done)) + (_("；换掉原来的 {} 条", len(gone)) if gone else ""), True)
+    print("\n".join([*([_("换掉原来的 {} 条：{}", len(gone), _("、").join(gone))] if gone else []), _("收进 {} 条：{}", len(done), _("、").join(done) or _("没有")), *(_("没收：{}", x) for x in skip)]))
 
 
 def twin(s, r):
@@ -4147,6 +4160,7 @@ def cmd_rule_set(a):
     with edit() as s:
         r = get_rule(s, a.id)
         may_rule(s, a.as_, r["at"])
+        for_all(s, r["at"], a.text or "")
         if r.get("mine") and set(new) & {"text", "bad", "good", "kinds"}:
             raise Stop(3, _("{} 是用户亲自写的，要改请用户在看板的「记忆」页改", a.id))
         if a.show is not None:
@@ -4340,19 +4354,23 @@ def cmd_rule_read(a):
         w["rule_from"] = w["rule_from"] or read_from(s)
         w["rule_batch"][a.id] = {"id": batch, "marks": marks}
     up, co = lineup(s, a.id), ai.cli()
-    below = [a.id, *up[1:], *(i for i, n in s["org"].items() if n["level"] in ("dept", "project") and under(s, i, a.id) and not private(s, i))]
-    print(_("""你是「{0}」的记录员（{1}）。下面是用户在这个部门说过的话，从里面找出对成品的意见，记成规则，让做的人下次不再犯。
-只看跟成品有关的：文字、画面、声音、玩法、操作、做法。派活、催进度、问情况、只说「好」「推送」的都跳过。只修一处、改完就没事的也跳过（某个按钮没居中、某一页漏了一个字）：下一件同类成品还用得上的才记。安全和授权方面的话不记成规则，那归公司的规矩管。
+    below = [a.id, *up[1:], *(n["id"] for n in s["org"].values() if n["level"] == "dept" and a.id == "partner")]
+    print(_("""你是「{0}」的记录员（{1}）。下面是用户在这个部门说过的话。从里面归纳用户的风格取舍，记成规则，供本部门所有项目参考。
 
-1. 说的是下面已有的规则：`{2} rule hit <编号> --as {1} --quote "原话" --source <出处>`，不另记一条。说过两次就必须遵守。
-2. 新的意见：`{2} rule add --as {1} --at {3} --makes <哪类成品> --text "要怎么做" --bad "反例" --good "正例" --quote "原话" --source <出处>`。
-   明说「以后都这样」「所有……都要」的，加 --always。说的是画面，就用 --show "说明@图片" 附上用户看的那张。只对一个项目说的，--at 写那个项目的编号。成品类型沿用已有的叫法。
-3. 写成没见过前情的人也能照做、能逐条核对的一句话。不写「注意质量」这种没法核对的。原话照抄，不改字。
+三条都满足才记。拿不准就不记，一批里一条都没有也正常：
+- 说的是风格取舍：画风、配色、字体、构图、界面设计、文案语气、声音、镜头和节奏。功能、玩法、数值、内容对错、流程、派活、进度、安全和授权都不记。
+- 换成本部门的任何一个项目都有参考价值。只对一个项目成立的不记，用户说得再重也不记，那归项目自己管。
+- 写的是标准，不是这一次的答案。用户说「标题换成思源黑体」，记「标题的字体要醒目、美观，和画面协调」；用户说「主角的围巾画成红色」，不记。
+
+1. 和下面已有的规则是同一个标准，说的事不同也算：`{2} rule hit <编号> --as {1} --quote "原话" --source <出处>`，不另记一条。说过两次就必须遵守。
+2. 新的标准：`{2} rule add --as {1} --at {3} --makes <哪类成品> --text "在意什么、往哪边取舍" --bad "不好的样子" --good "好的样子" --quote "原话" --source <出处>`。
+   反例和正例也写成看得出标准的样子，不写某个项目的名字、素材和参数。明说「以后都这样」「所有……都要」的，加 --always。成品类型沿用已有的叫法。
+3. 一条一句话，没见过前情的人也看得懂往哪边取舍。「注意质量」等于没说。原话照抄，不改字。
 4. 看不懂指什么，先用 list_events 翻那句话的前后；还是不清楚，或者和已有的规则互相矛盾，就问用户：`{2} ask add --as {1} --kind choice --title … --source <出处> --option … --option …`，一次只问一件。
-5. 保持简短：说同一件事的合并（rule merge），过时的、只管修一处的停用（rule off）。必须遵守的最多 {4} 条。
+5. 保持简短：同一个标准的合并（rule merge），写得太具体的改成标准（rule set），过时的、只管一个项目的停用（rule off）。最多 {4} 条。
 6. 读完：`{2} rule done {6} --as {1} --batch {5}`。最后只回一行：新记几条，又提到几条，问了用户什么。
 """, node(s, a.id)["name"], rec, co, a.id if a.id != "partner" else _("<部门编号>"), rulebook.MAX, batch, a.id)
-          + (_("这是合伙人的对话，说的多半是某个部门或项目的成品：--at 写那个部门或项目。用户明说全公司都要这样的，才写 partner。\n") if a.id == "partner" else ""))
+          + (_("这是合伙人的对话，说的多半是某个部门的成品：--at 写那个部门。用户明说全公司都要这样的，才写 partner。\n") if a.id == "partner" else ""))
     here = ""
     for t, sid, where, x, _key, _wrote in sorted(xs, key=lambda x: (x[1], x[2], x[0])):
         if (sid, where) != here:
@@ -4433,8 +4451,7 @@ def cmd_rule_user(a):
                 r.update(new, mine=True)
                 recheck(s, a.id)
             else:
-                if node(s, a.id)["level"] not in ("partner", "dept", "project"):
-                    raise Stop(2, _("规则挂在部门、项目或全公司（partner）上"))
+                for_all(s, a.id)
                 i = new_id(s, "R")
                 r = s["rules"][i] = {"id": i, "at": a.id, "said": [{"q": new["text"], "src": "", "t": ts(), "at": ""}], "show": [], "t": ts(), "by": "user", "mine": True, "state": "new", **new}
             if r["state"] != "on":
@@ -5393,11 +5410,11 @@ def build():
     x = c("list", cmd_rule_list, ru); x.add_argument("id", help=_("部门、项目或 partner")); x.add_argument("--makes", help=MK); x.add_argument("--all", action="store_true")
     x = c("read", cmd_rule_read, ru); x.add_argument("id"); x.add_argument("--since", type=dt.date.fromisoformat, help=_("从哪天开始读，不写就接着上次的"))
     x = c("done", cmd_rule_done, ru); x.add_argument("id"); as_(x); x.add_argument("--batch", required=True, help=_("rule read 给的那串数字"))
-    x = c("add", cmd_rule_add, ru); as_(x); x.add_argument("--at", required=True, help=_("挂在哪：部门、项目，全公司写 partner")); x.add_argument("--makes", default="", help=MK)
+    x = c("add", cmd_rule_add, ru); as_(x); x.add_argument("--at", required=True, help=_("挂在哪：部门，全公司写 partner")); x.add_argument("--makes", default="", help=MK)
     x.add_argument("--text", required=True); x.add_argument("--bad", help=_("反例")); x.add_argument("--good", help=_("正例")); x.add_argument("--quote", required=True); x.add_argument("--source", required=True, help=_("用户说这句话的对话编号或待办编号"))
     x.add_argument("--show", action="append", help=PIC)
     x.add_argument("--always", action="store_true", help=_("用户明说以后都要这样，只说一次也必须遵守")); x.add_argument("--draft", action="store_true", help=_("从旧资料整理来的，先给用户过目")); x.add_argument("--anyway", action="store_true")
-    x = c("load", cmd_rule_load, ru, help=_("从旧资料整理好的一批规则，一次收进来，等用户过目")); x.add_argument("file"); as_(x)
+    x = c("load", cmd_rule_load, ru, help=_("从旧资料整理好的一批规则，一次收进来，等用户过目")); x.add_argument("file"); as_(x); x.add_argument("--fresh", action="store_true", help=_("整批重做：先去掉现有的，用户写过、采用过、停用过的留着"))
     x = c("hit", cmd_rule_hit, ru); x.add_argument("id"); as_(x); x.add_argument("--quote", required=True); x.add_argument("--source", required=True); x.add_argument("--always", action="store_true")
     x = c("set", cmd_rule_set, ru); x.add_argument("id"); as_(x); x.add_argument("--text"); x.add_argument("--bad"); x.add_argument("--good"); x.add_argument("--makes", help=MK); x.add_argument("--show", action="append", help=PIC)
     x = c("on", cmd_rule_on, ru); x.add_argument("id", nargs="+"); as_(x); x.add_argument("--quote", default=""); x.add_argument("--source", required=True)

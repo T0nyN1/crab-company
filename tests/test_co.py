@@ -2064,7 +2064,7 @@ class Rules(RuleTools):
     def test_consent_covers_only_what_was_seen(self):
         self.rule("--draft", source="旧文件"); self.speak("这条可以用", self.late(1)); os.environ["CO_NOW"] = self.late(2); on = lambda code=0: self.run_("rule", "on", "R001", "--as", "game", "--quote", "这条可以用", "--source", "sess-1", code=code)
         self.run_("rule", "set", "R001", "--as", "game", "--text", "字幕必须口语化"); on(3); self.speak("这条可以用", self.late(1)); os.environ["CO_NOW"] = self.late(2); on(); self.run_("rule", "set", "R001", "--as", "game", "--text", "又改了意思"); on(3); self.assertEqual(self.get()["state"], "new")
-        k = next(k["id"] for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"); self.speak("都用吧，挺好", self.late(1)); os.environ["CO_NOW"] = self.late(2); self.rule("--draft", source="旧文件", text="用户还没见过的一条", at="p1")
+        k = next(k["id"] for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"); self.speak("都用吧，挺好", self.late(1)); os.environ["CO_NOW"] = self.late(2); self.rule("--draft", source="旧文件", text="用户还没见过的一条")
         self.as_session("sess-1"); self.run_("ask", "answer", k, "--pick", 1, "--quote", "都用吧，挺好"); self.assertEqual([self.get(i)["state"] for i in ("R001", "R002")], ["on", "new"]); os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID")
         k = next(k for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open"); self.assertIn("1 条", k["title"])  # 说完以后才收进来的，另挂一条
         old, was = f"{k['id']} 选 1：{k['options'][0]}", co.stamp(self.get("R002")); self.rule("--draft", source="旧文件", text="又收进来一条别的"); self.assertFalse(app.do(co.load(), k["id"], old)["ok"])  # 页面没刷新就点的，再看一眼
@@ -2088,8 +2088,8 @@ class Rules(RuleTools):
         self.assertEqual((x["state"], x["judge"], x["attempts"]), ("todo", "user", 0)); self.assertIn("成品不用重做", self.run_("task", "brief", a)); self.assertEqual((y["state"], s["asks"][y["ask"]]["ruled"], y.get("checked")), ("review", 1, None)); self.run_("task", "submit", b, "--summary", "第二版", "--source", "f", code=2)  # 又改了一版，要重新核对
 
     def test_who_may_write(self):
-        self.rule(who="p2", code=4); self.rule(who="p1", at="p2", code=4); self.rule(who="p1", at="p1", text="这个项目的字幕放左边")
-        self.rule(who="partner", at="partner", text="全公司都写书面语"); self.assertEqual(self.get("R002")["state"], "try")  # 全公司的也是说一次先参考
+        self.rule(who="p2", code=4); self.rule(who="p1", at="p2", code=4)
+        self.rule(who="partner", at="partner", text="全公司都写书面语"); self.assertEqual(self.get()["state"], "try")  # 全公司的也是说一次先参考
         self.run_("rule", "read", "game"); self.rule(who=self.rec, text="字幕最多两行")
         self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x"); self.rule(who=self.rec, at="media", text="别的部门", code=4)
 
@@ -2128,10 +2128,19 @@ class Rules(RuleTools):
 
     def test_other_departments_rules_are_not_shown(self):
         self.run_("hire", "--as", "partner", "--id", "media", "--name", "媒体部", "--level", "dept", "--kind", "role", "--brief", "x")
-        self.run_("project", "add", "--as", "media", "--id", "m1", "--name", "m1", "--goal", "g", "--dir", self.tmp.name, "--state", "active")
         self.rule("--draft", who="media", at="media", source="旧文件"); out = self.rule(text="字幕要用书面语"); self.assertIn("rule up R002", out); self.assertNotIn("字幕用书面语", out)
-        self.rule("--draft", who="media", at="m1", source="旧文件", text="封面不放水印"); self.run_("project", "set", "m1", "--as", "media", "--private")
-        self.assertNotIn("rule up", self.rule(text="封面上不放水印", makes="封面"))
+
+    def test_only_what_helps_every_project(self):
+        self.assertIn("所有项目", self.rule(who="p1", at="p1", code=2)); self.run_("project", "add", "--as", "game", "--id", "p3", "--name", "像素猫快跑", "--goal", "g", "--dir", self.tmp.name, "--state", "active")
+        self.assertIn("像素猫快跑", self.rule(text="「像素猫快跑」的背景用暖色", code=2)); self.rule(text="背景的颜色衬托主角"); self.run_("rule", "set", "R001", "--as", "game", "--text", "像素猫快跑的背景衬托主角", code=2)
+        self.run_("rule", "user", "new", "p1", "--text", json.dumps({"text": "只管这个项目"}), code=2); self.assertEqual(list(co.load()["rules"]), ["R001"])
+        out = self.run_("rule", "read", "game"); self.assertIn("不是这一次的答案", out); self.assertNotIn('value="p1"', self.html().split('id="rua"')[1].split("</select>")[0])
+
+    def test_redo_the_whole_set(self):
+        f = Path(self.tmp.name, "r.json"); f.write_text(json.dumps([{"at": "game", "kinds": ["封面"], "text": "封面的字体要醒目、美观", "said": [{"q": "改成书面语", "src": "旧对话", "t": "2026-11-01"}]}]), "utf-8")
+        self.rule("--always"); self.rule(text="封面的字用粗黑体", makes="封面", quote="改成书面语"); u = lambda *a: self.run_("rule", "user", *a); u("new", "game", "--text", json.dumps({"text": "用户自己写的"})); u("off", "R002"); self.rule("--draft", source="旧文件", text="用户采用过的"); u("on", "R004"); self.rule("--draft", source="旧文件", text="还没过目的")
+        self.assertIn("换掉原来的 2 条：R001、R005", self.run_("rule", "load", f, "--as", "partner", "--fresh")); self.assertEqual({i: r["state"] for i, r in co.load()["rules"].items()}, {"R002": "off", "R003": "on", "R004": "on", "R006": "new"})
+        self.assertIn("1 条", next(k["title"] for k in co.load()["asks"].values() if k.get("book") and k["state"] == "open")); self.run_("rule", "load", f, "--as", "p1", "--fresh", code=4); self.assertEqual(len(co.load()["rules"]), 4)
 
     def test_private_projects_are_not_read(self):
         self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertIn("没有新的话", self.run_("rule", "read", "game")); self.assertEqual(co.to_read(co.load()), [])
@@ -2235,7 +2244,7 @@ class RuleChecks(RuleTools):
     def test_load_a_batch(self):
         f = Path(self.tmp.name, "r.json"); one = lambda **kw: {"at": "game", "kinds": ["封面"], "text": "封面不放水印", "said": [{"q": "水印去掉", "src": "旧对话", "t": "2026-11-01"}, {"q": "怎么还有水印", "src": "旧对话", "t": "2026-11-09"}], **kw}
         go = lambda rows, code=0: (f.write_text(json.dumps(rows), "utf-8"), self.run_("rule", "load", f, "--as", "partner", code=code))[1]
-        go([one(), one(at="p1", text="这个项目的字幕放在左下角")]); r = self.get(); self.assertEqual((r["state"], len(r["said"]), r["said"][0]["t"]), ("new", 2, "2026-11-01")); self.assertIn("2 条", next(k["title"] for k in co.load()["asks"].values() if k.get("book")))
+        go([one(), one(text="字幕不挡住人物的脸")]); go([one(at="p1", text="只管这个项目")], 2); r = self.get(); self.assertEqual((r["state"], len(r["said"]), r["said"][0]["t"]), ("new", 2, "2026-11-01")); self.assertIn("2 条", next(k["title"] for k in co.load()["asks"].values() if k.get("book")))
         self.assertIn("没收", go([one(text="封面不要放水印")])); go([one(said=[])], 2); go([one(at="没有")], 2); go([one(kinds="插图，头像", text="头像露出全脸")]); self.assertEqual(self.get("R003")["kinds"], ["插图", "头像"]); go([one(text="坏字 \ud800")], 2)
         with mock.patch.object(rulebook, "MAX", 3):
             self.assertIn("rule merge", go([one(text="第三条完全不同的事"), one(text="背景音乐别太响")], 2))
@@ -2244,12 +2253,12 @@ class RuleChecks(RuleTools):
     def test_samples_and_files(self):
         f = Path(self.tmp.name, "好的.png"); f.write_bytes(b"x"); self.rule("--always", "--show", f"这种@{f}", makes="封面"); self.assertIn("好的.png", self.run_("task", "brief", self.task(makes="封面"))); self.rule("--show", "/没有.png", text="另一件事情", code=2)
         self.assertIn("封面", (co.HOME / "rules/game.md").read_text("utf-8")); self.assertFalse((co.HOME / "rules/partner.md").exists())
-        self.rule("--always", at="p1", text="这个项目的秘密"); self.run_("rule", "off", "R001", "--as", "game", "--why", "过时"); self.run_("rule", "merge", "R002", "--as", "game", "--into", "R001", code=2); self.run_("project", "set", "p1", "--as", "game", "--private"); self.assertNotIn("秘密", (co.HOME / "rules/game.md").read_text("utf-8"))
+        self.rule("--always", text="另外一件事情"); self.run_("rule", "off", "R001", "--as", "game", "--why", "过时"); self.run_("rule", "merge", "R002", "--as", "game", "--into", "R001", code=2)
         self.assertIn("邮箱", self.rule(text="署名写 a@b.com", code=2))
 
     def test_page(self):
         self.rule("--always"); self.rule("--draft", source="旧文件", text="<b>别的</b>"); h = self.html()
-        for x in ("最近学到的", 'data-k="Ron:R002@', 'data-k="Rpass:game@1"', "&lt;b&gt;别的", 'data-re="R001"', "字幕太口语化了"):
+        for x in ("最近学到的", 'data-rd="game" data-n="2"', '<i class="on" title="字幕用书面语">', 'data-k="Ron:R002@', 'data-k="Rpass:game@1"', "&lt;b&gt;别的", 'data-re="R001"', "字幕太口语化了"):
             self.assertIn(x, h)
         self.assertNotIn("<b>别的</b>", h)
 
@@ -2261,7 +2270,7 @@ class RuleChecks(RuleTools):
             go("learn", "关掉自动整理规则"); self.assertFalse(co.load()["config"]["learn"]); go("learn", "Turn on forming rules automatically"); self.assertTrue(co.load()["config"]["learn"])
 
     def test_only_the_board_speaks_for_the_user(self):
-        self.rule("--draft", source="旧文件"); self.rule("--draft", source="旧文件", at="p1", text="左下角不放字"); u = lambda *a, code=0: self.run_("rule", "user", *a, code=code)
+        self.rule("--draft", source="旧文件"); self.rule("--draft", source="旧文件", text="左下角不放字"); u = lambda *a, code=0: self.run_("rule", "user", *a, code=code)
         self.as_session("sess-1"); u("pass", "game", code=3); os.environ.pop("CLAUDE_CODE_HOST_SESSION_ID"); u("pass", "game"); self.assertEqual({r["state"] for r in co.load()["rules"].values()}, {"on"})
         u("set", "R001", "--text", json.dumps({"text": "字幕一律书面语", "bad": "搞定啦", "good": "已完成", "kinds": "视频字幕，配音稿"})); r = self.get(); self.assertEqual((r["text"], r["bad"], r["kinds"]), ("字幕一律书面语", "搞定啦", ["视频字幕", "配音稿"]))
         u("new", "game", "--text", json.dumps({"text": "封面里人物要露脸"})); self.assertEqual(self.get("R003")["state"], "on"); u("off", "R003"); self.assertEqual(self.get("R003")["state"], "off"); u("on", "R003"); u("set", "R001", "--text", "{", code=2); u("new", "game", "--text", "{}", code=2)

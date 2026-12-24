@@ -18,7 +18,7 @@ When you send a subagent as a department head, have it run `co.py flow new|open|
 | New project, feasibility, sizing, closing, wrapping up | `intake.md` |
 | Hiring, letting go, reporting, who decides, notes | `roles.md` |
 | Shifts, auto-run, usage, handing out and reviewing work | `autopilot.md` |
-| The user commented on finished work, recording rules, checking work against them | `rules.md` |
+| The user's taste, recording rules, checking work against them | `rules.md` |
 | Opening or naming a chat, replacing one, finding or taking in old chats | `chats.md` |
 | Attaching, swapping or stopping a skill for a department or project | `skills.md` |
 | Hiring another AI for a task, adding a new one | `workers.md` |

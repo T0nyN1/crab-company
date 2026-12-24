@@ -135,16 +135,17 @@ Skills you already have can become the company's working standards. Attach a pro
 
 <p align="center"><img src="docs/images/en/skills.webp" alt="Skills page: where each skill is attached and how many projects use it" width="92%"></p>
 
-### It remembers what you asked for
+### It learns your taste
 
-What you say about finished work, in the company's chats and on the board, becomes rules for the department concerned. Later tasks of the same kind carry them automatically, so you correct and confirm less.
+From your comments in the company's chats and on the board, it works out your taste in art style, type, colour, interface and tone of writing. Each department keeps its own book, and every project in the department draws on it, so you correct and confirm less.
 
-- **Every rule has a source.** It keeps your own words, with a bad and a good example where useful. Say something twice, or say it should always be so, and the rule must be followed. Something you said once is kept for reference.
+- **Standards, not one-off answers.** You say "use Source Han Sans for the title"; it records "title lettering should stand out, look good and suit the picture". Requests that concern a single project are not recorded.
+- **Every rule has a source.** It keeps your own words, with a bad and a good example where useful. Mention the same standard twice, or say it should always be so, and the rule must be followed. Something you said once is kept for reference.
 - **Checked one by one.** Rules are written into the task brief. Before delivery, an AI that did not do the work checks each one. If the check is missing for a must-follow rule, the script refuses to accept the work. The results are filled in by an AI, so something can still slip through.
 - **Fewer confirmations over time.** When the same kind of work passes three times in a row without changes, the company asks whether another AI, the reviewer, should accept it from then on. Publishing still needs your approval, and you still make payments yourself.
 - **You are in control.** View, edit, turn off and add rules on the Memory page. A department's rules apply only there, and you are asked before one goes company-wide.
 
-<p align="center"><img src="docs/images/en/rules.webp" alt="The Memory page: rules by department, each showing the kind of work it covers and how often you mentioned it" width="92%"></p>
+<p align="center"><img src="docs/images/en/rules.webp" alt="The Memory page: an overview of every department, one dot per rule, above the chosen department's rules and how often you mentioned them" width="92%"></p>
 
 ## Usage
 
