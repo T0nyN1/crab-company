@@ -1668,6 +1668,29 @@ class Asks(Base):
         self.run_("chat", "open", "p1", "--as", "game"); s = co.load(); look, new = s["tasks"][u]["ask"], co.opening(s)["id"]
         close(look, "p1", code=3); close(new, "game", code=2); self.assertEqual({co.load()["asks"][i]["state"] for i in (look, new)}, {"open"})      # 验收要用户说，开对话的由脚本管
 
+    def test_a_report_on_the_board_can_be_taken_off_once_settled(self):
+        self.firm(p1=1, p2=1); s = lambda: co.load()
+        up = lambda: self.run_("route", "--from", "p1", "--scope", "company", "--text", "记账程序报错", "--source", "f")
+        close = lambda i, who, *a, code=0: self.run_("ask", "close", i, "--as", who, "--why", "已经修好，重画没有再报错", *a, code=code)
+        up(); self.assertEqual((s()["asks"]["A001"]["by"], s()["asks"]["A001"]["issue"]), ("p1", "I001"))
+        self.assertIn("「p1·负责人」", close("A001", "p2", "--done", code=4))                                                      # 说得出是谁挂的
+        for who in ("p1", "game", "partner"):
+            self.assertIn("--done", close("A001", who, code=3))                                                                    # 要用户定的，谁都不能替用户定
+        self.assertEqual((s()["asks"]["A001"]["state"], s()["issues"]["I001"]["state"]), ("open", "open")); self.assertFalse(co.need_plan(s(), s()["projects"]["p1"]))
+        close("A001", "partner", "--done"); k, i = s()["asks"]["A001"], s()["issues"]["I001"]
+        self.assertEqual((k["state"], k["quote"], i["state"]), ("done", "", "closed")); self.assertIn("没有请用户定", i["decision"]); self.assertTrue(co.need_plan(s(), s()["projects"]["p1"]))
+        up(); self.run_("ask", "answer", "A002", "--quote", "先不管"); self.assertEqual(s()["issues"]["I002"]["decision"], "先不管")      # 用户答的照旧
+
+    def test_every_todo_has_someone_who_can_take_it_off(self):
+        self.firm(p1=1, p2=1); close = lambda i, who, *a, code=0: self.run_("ask", "close", i, "--as", who, "--why", "已经办完了", *a, code=code)
+        self.run_("route", "--from", "p1", "--scope", "company", "--text", "t", "--source", "f")
+        with co.edit() as s:
+            s["asks"]["A001"]["by"] = ""                                   # 旧账本没记是谁挂的
+            co.make_ask(s, "self", "没主的", "f"); co.make_ask(s, "self", "只记了项目的", "f", project="p1")
+        self.assertIn("「p1·负责人」", close("A001", "p2", "--done", code=4)); close("A001", "game", "--done")
+        self.assertIn("「合伙人」", close("A002", "p1", code=4)); close("A002", "partner")
+        close("A003", "p2", code=4); close("A003", "game")
+
     def test_needs_quote(self):
         self.add("x", "--option", "a", "--option", "b")
         self.run_("ask", "answer", "A001", "--pick", 1, "--quote", " ", code=3)

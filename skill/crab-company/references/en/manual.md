@@ -75,7 +75,7 @@ The everyday ones. If you forget the options, run `co.py <command> --help`.
 | `get usage\|progress\|project <id>\|<notice>` `post --as --key --text --source [--hours 24]` | Read the bulletin; post a notice and say how long it is valid |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due date] [--option …] [--best] [--task T001] [--show file]` | Put something on the board for the user. `--show` places pictures and videos right on the card; `--option "wording@picture"` gives an option its picture |
 | `ask answer <id> [--pick N] --quote "their words"` | The user answered: record it and take it off the board. Whoever hears it records it, then tells the role in charge |
-| `ask close <id> --as --why "what you saw"` | The user already did it without saying so, or the question no longer matters: take it off. Not for anything the user has to decide |
+| `ask close <id> --as --why "what you saw" [--done]` | The user already did it without saying so, or the question no longer matters: take it off. Not for anything the user has to decide. For a to-do made from a report, add `--done` only when the matter is already settled; the report closes with it |
 | `ask set <id> --as [--link address\|file\|here] [--urgency] [--due] [--title] [--show]` | Change where a to-do gets done, how urgent it is, its wording or its pictures; `here` is this chat |
 | `ask check [--as role]` `ask reply <id> --as --text` `ask merge <choice> --into <review item> --as` | Find to-dos that may already be answered, with the user's words; answer a question on the card; merge two to-dos about the same work |
 | `listen --as <role>` | Runs in the background and ends when the user says something on the board, which wakes the chat |

@@ -37,6 +37,7 @@ Look at **which level it affects**. The nearest person one level above that deci
 
 - Staff who find a project-level problem use `--scope project` directly, without going through the team or project lead, and the lead cannot hold it back.
 - How to write it: conclusion first, then why, under 600 characters, with only the background needed to decide. `--source` names a file, a commit or a chat. If the reader does not understand, they ask the author through the source; do not retell it level by level.
+- `company` becomes a to-do for the user. Use it only for a direction the user has to set, and write it for the user to read. A fault in a tool or script does not count: report it to the partner with `dept`.
 - Managers decide only: go on, stop, change people, add quota or not, what comes first. How to solve it goes back to the lead. If unsure, ask the lead for more evidence, or have the department hire a reviewer who was not involved.
 
 ## What a hire needs to know

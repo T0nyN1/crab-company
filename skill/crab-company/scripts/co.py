@@ -1435,7 +1435,7 @@ def cmd_route(a):
                           "state": "open", "t": ts()}
         log(s, a.from_, _("上报 {} 给「{}」：{}", i, s['org'][d]['name'], a.text))
         if d == "user":
-            make_ask(s, "choice", a.text, a.source, "now", issue=i)
+            make_ask(s, "choice", a.text, a.source, "now", by=a.from_, issue=i)
     print(_("{} → {}（{}）定", i, s['org'][d]['name'], d) + (_("，同时告诉 {}", _("、").join(cc)) if cc else ""))
 
 
@@ -3126,8 +3126,7 @@ def cmd_ask_merge(a):
         act_as(s, a.as_)
         q, k = live_ask(s, a.id), live_ask(s, a.into)
         for x in (q, k):
-            if not asked_by(s, x, a.as_):
-                raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", x["id"], s["org"].get(x.get("by"), {}).get("name") or _("合伙人")))
+            must_own(s, x, a.as_)
         if q["kind"] != "choice" or not q["options"] or by_code(q) or not k.get("accept") or q["project"] != k["project"]:
             raise Stop(2, _("只能把同一个项目的选择题，并进「要你看」的那条"))
         fold(k, q["title"], q["options"], q["best"], q["source"], q.get("pics", {}), q.get("show", []), q["tasks"])
@@ -3252,8 +3251,7 @@ def cmd_ask_check(a):
         with edit() as s:
             act_as(s, a.as_)
             for i in a.id:
-                if not asked_by(s, live_ask(s, i), a.as_) and a.as_ != "partner":
-                    raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", i, s["org"].get(s["asks"][i].get("by"), {}).get("name") or _("合伙人")))
+                must_own(s, live_ask(s, i), a.as_)
                 s["asks"][i]["heard"] = sec()
             log(s, a.as_, _("核对过 {}，用户还没答：{}", _("、").join(a.id), a.why))
         return print(_("记下了。用户再说话之前，不再列这几条"))
@@ -3280,8 +3278,7 @@ def cmd_ask_reply(a):
     with edit() as s:
         act_as(s, a.as_)
         k = live_ask(s, a.id)
-        if not asked_by(s, k, a.as_) and a.as_ != "partner":
-            raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", k["id"], s["org"].get(k.get("by"), {}).get("name") or _("合伙人")))
+        must_own(s, k, a.as_)
         k.setdefault("qa", []).append({"who": a.as_, "text": a.text, "t": ts()})
         if a.show:
             k["show"] = k.get("show", []) + files_to_show(s, k["project"], a.show)
@@ -3448,9 +3445,19 @@ def nudge(s, sid, path=None):
              _("、").join(f"{k['id']}「{k['title'][:20]}」" for k in ks[:6]) + (_(" 等 {} 条", len(ks)) if len(ks) > 6 else ""), ai.cli())
 
 
+def asker(s, k):
+    """这条算谁挂的。脚本挂的没写：算上报的人、项目负责人的，都没有就算合伙人的，总有人能撤。"""
+    return next((i for i in (k.get("by"), s["issues"].get(k.get("issue"), {}).get("from"), k["project"]) if i in s["org"]), "partner")
+
+
 def asked_by(s, k, i):
     """这条是这个岗位、它手下，或者它的项目挂的。"""
-    return k["project"] == i or k.get("by") in s["org"] and under(s, k["by"], i)
+    return k["project"] == i or under(s, asker(s, k), i)
+
+
+def must_own(s, k, i):
+    if not asked_by(s, k, i):
+        raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", k["id"], s["org"][asker(s, k)]["name"]))
 
 
 def cmd_ask_close(a):
@@ -3460,15 +3467,18 @@ def cmd_ask_close(a):
     with edit() as s:
         act_as(s, a.as_)
         k = live_ask(s, a.id)
-        if not asked_by(s, k, a.as_):
-            raise Stop(4, _("{} 不是你或你手下挂的。告诉挂它的「{}」，由它撤", a.id, s["org"].get(k.get("by"), {}).get("name") or _("合伙人")))
-        if k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("issue") or k.get("idea") or k.get("up") or k.get("trust") or k.get("book"):
+        must_own(s, k, a.as_)
+        if k.get("accept") or k.get("dissolve") or k.get("resource") or k.get("autorun") or k.get("idea") or k.get("up") or k.get("trust") or k.get("book"):
             raise Stop(3, _("这条要用户拿主意，不能替用户撤。用户答过了就用 ask answer，写上原话"))
+        if k.get("issue") and not a.done:
+            raise Stop(3, _("这条是上报，要用户拿主意，不能替用户定。事情已经办完、没有要定的了，才加 --done 撤下"))
         if k.get("login"):
             raise Stop(2, _("登录的用 login ok 记，待办会自己销掉"))
         if any(k.get(x) for x in ("opens", "files", "chats")):
             raise Stop(2, _("这条由脚本管，办完一个少一个，不用撤"))
         k.update(state="done", answer=_("撤下：{}", a.why), quote="", done=ts())
+        if k.get("issue"):
+            s["issues"][k["issue"]].update(state="closed", decision=_("事情已经办完，没有请用户定：{}", a.why), closed=ts())
         free(s, k["tasks"], _("{} 待办 {} 撤下：{}", ts(), a.id, a.why))
         log(s, a.as_, _("撤下待办「{}」：{}", k["title"][:40], a.why), True)
     print(_("撤下了"))
@@ -5522,6 +5532,7 @@ def build():
     x = c("merge", cmd_ask_merge, ak); x.add_argument("id"); x.add_argument("--into", required=True); as_(x)
     x = c("check", cmd_ask_check, ak); x.add_argument("id", nargs="*"); x.add_argument("--as", dest="as_"); x.add_argument("--why"); x.add_argument("--all", action="store_true", help=_("原话不截短"))
     x = c("close", cmd_ask_close, ak); x.add_argument("id"); as_(x); x.add_argument("--why", required=True, help=_("看到什么说明办完了，或者为什么不用问了"))
+    x.add_argument("--done", action="store_true", help=_("上报转来的才用：事情已经办完，没有要用户定的了"))
     x = c("answer", cmd_ask_answer, ak); x.add_argument("id"); x.add_argument("--pick", type=int); x.add_argument("--quote", required=True)
 
     x = c("lead", cmd_lead); as_(x); x.add_argument("--key", required=True); x.add_argument("--title", required=True); x.add_argument("--source", required=True)

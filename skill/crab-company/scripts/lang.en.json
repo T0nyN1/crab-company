@@ -1718,5 +1718,8 @@
  "项目偏好": "Project preferences",
  "项目偏好是从哪几个项目看出来的，写编号，用逗号隔开": "the projects a preference is drawn from: ids separated by commas",
  "项目负责人安排工作时照着办": "Followed by project leads when planning work",
- "（只提过一次，供参考）": " (mentioned once, for reference)"
+ "（只提过一次，供参考）": " (mentioned once, for reference)",
+ "这条是上报，要用户拿主意，不能替用户定。事情已经办完、没有要定的了，才加 --done 撤下": "This to-do comes from a report and is the user's decision, so you cannot make it for them. Add --done to take it off only when the matter is already settled and nothing is left to decide",
+ "事情已经办完，没有请用户定：{}": "Already settled, the user was not asked to decide: {}",
+ "上报转来的才用：事情已经办完，没有要用户定的了": "only for a to-do made from a report: the matter is settled and nothing is left for the user to decide"
 }

@@ -75,7 +75,7 @@
 | `get usage\|progress\|project <编号>\|<公告名>` `post --as --key --text --source [--hours 24]` | 读公告板；贴一条，写明管多久 |
 | `ask add --as --kind --title --source [--urgency now\|soon\|later] [--due 日期] [--option …] [--best] [--task T001] [--show 文件]` | 挂一件等用户的事。图和视频用 `--show` 直接摆在卡片上，选项带图写 `--option "说法@图片"` |
 | `ask answer <编号> [--pick N] --quote "原话"` | 用户答了，记下并从看板撤下。谁听到谁记，再告诉管这件事的岗位 |
-| `ask close <编号> --as --why "看到什么"` | 用户已经办完、没留下话的，或者不用再问的，撤下。要用户拿主意的不能这样过 |
+| `ask close <编号> --as --why "看到什么" [--done]` | 用户已经办完、没留下话的，或者不用再问的，撤下。要用户拿主意的不能这样过；上报转来的，事情已经办完才加 `--done` 撤，上报一起了结 |
 | `ask set <编号> --as [--link 网址\|文件\|here] [--urgency] [--due] [--title] [--show]` | 改去哪办、急不急、说法、附图；`here` 是现在这个对话 |
 | `ask check [--as 岗位]` `ask reply <编号> --as --text` `ask merge <选择题> --into <要看的> --as` | 找出可能已经答过的，附原话；在卡片上回答提问；同一件活挂了两条的，并成一条 |
 | `listen --as 岗位` | 放后台，看板上有话就结束，把对话叫醒 |
